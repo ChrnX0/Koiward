@@ -144,3 +144,31 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - Publicado como nova versão do artefato do protótipo (com temas.html junto).
 - Doc do produto: grafite e Geist no Design visual, decisões novas onde o doc estava desatualizado e a seção "Fase 2: social".
 - Commit e push no GitHub (repo Tickwell). Ficaram de fora design/unslop/comparar.png e ref-copilot.jpg.
+
+## 12/12 10h27 (Brasília): teste de empacotamento do motor de dados, sem publicar
+- Conferi antes: C:\vigia-acoes na branch main (commit ecc857c), sem mudanças além de design/unslop/comparar.png e ref-copilot.jpg, que deixei como estavam.
+- `git fetch origin motor-de-dados`: só atualiza a referência da branch remota; não muda nenhum arquivo de C:\vigia-acoes.
+- `git worktree add C:\tickwell-motor FETCH_HEAD --detach`: pasta nova C:\tickwell-motor com o commit 05822af do PR #1. A pasta C:\vigia-acoes continua na main, sem troca de branch.
+- `wrangler deploy --dry-run -c wrangler.tickwell.toml --outdir C:\tickwell-motor\dist-dryrun`, com o Wrangler 4.173.1 já instalado em C:\vigia-acoes\node_modules e métricas desligadas: compilou, 111,07 KiB (32,72 KiB comprimido), bindings COORDENADOR (Durable Object), AI e as três variáveis. Saída em C:\tickwell-motor\dryrun.log. Nada enviado à Cloudflare.
+- `node --test` em C:\tickwell-motor (Node do Dell): 103 testes, 103 passaram. Saída em C:\tickwell-motor\testes.log.
+- Não instalei nada, não fiz login e não publiquei. Para apagar a pasta de teste: `git -C C:\vigia-acoes worktree remove C:\tickwell-motor --force`.
+
+## 12/12 10h35 (Brasília): PR #1 juntado e Worker "tickwell" publicado
+- Paulo escolheu "Juntar e publicar" na thread do motor (10h29).
+- `wrangler whoami`: o Wrangler do Dell já estava logado na Cloudflare dele; não foi preciso login nem clique.
+- PR #1 juntado na main do GitHub com commit de junção 13bcfd3 ("Junta o motor de dados do Tickwell (#1)").
+- Em C:\tickwell-motor (não em C:\vigia-acoes): `git fetch origin main` e `git checkout --detach` no 13bcfd3; apaguei a pasta dist-dryrun do teste anterior.
+- `wrangler deploy -c wrangler.tickwell.toml`: publicado em https://tickwell.sofalyapp.workers.dev, versão a22b5fe7-5636-4814-bdae-57ce1984fb21, 111,07 KiB. O vigia pessoal não foi publicado nem mexido.
+- Segredo do cofre: 32 bytes aleatórios gerados no PowerShell e enviados direto ao `wrangler secret put SEGREDO_COFRE` por entrada padrão. O valor não foi mostrado nem salvo em arquivo, chat, repo ou aqui; apaguei o log do comando. `wrangler secret list` mostra só o nome SEGREDO_COFRE.
+- Conferência ao vivo, do Dell: /saude responde 200 "ok"; /api/posicoes e /mcp respondem 401 (sem login, como esperado); / responde 404.
+- Falta: projeto no Firebase (conta do Paulo), depois pôr o ID em FIREBASE_PROJECT_ID no wrangler.tickwell.toml e publicar de novo.
+
+## 12/12 10h38 (Brasília): protótipo v7, Aparência e paletas claras
+- Copiei para prototipo\patches os patches p23 a p26 (enviados como um pacote base64, conferido pelo SHA-256 c08da7ff… e depois apagado, junto com o script que o abriu). Rodei p23, p24, p25 e p26 em ordem.
+- p23: ícone de Círculos no topo do celular, contorno no rótulo "seu preço médio" do gráfico, a ficha do ativo lembra os ajustes por ativo, e gurus sem credencial da CVM só dão aulas.
+- p24: Ajustes > Aparência com cores (grafite e 10 paletas), espaço entre as coisas (confortável ou compacto) e uma ou duas colunas no computador.
+- p25: versão clara de cada paleta, com contraste de texto de pelo menos 4,5:1 conferido por script; temas.html mostra as 11 no escuro e no claro.
+- p26: ?tema na URL passa a valer junto com ?paleta e não grava por cima do tema salvo; selo de credencial numa linha própria; "Ver aulas" para quem não tem credencial.
+- Hash do completo.html igual no Dell e no ambiente da Claude: 4bf01922…754c.
+- Fotos em prototipo\fotos-v7 (fotos-v7.ps1, Edge sem janela com o perfil separado edge-perfil-fotos). Apaguei o fotos-v7b.ps1 temporário.
+- Protótipo publicado de novo (versão 1797082722-4d72) e documento de produto atualizado (rev 34: Aparência e as regras de apostas e da CVM).
