@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Teste da rodada de crítica</title>
+<body style="margin:0;background:#000;color:#ccc;font:12px monospace">
+<div style="display:flex;gap:8px"><iframe id="a" src="grafite.html" width="400" height="900" style="border:0"></iframe><iframe id="b" src="grafite.html" width="400" height="900" style="border:0"></iframe><iframe id="c" src="grafite.html" width="400" height="900" style="border:0"></iframe></div>
+<pre id="out" style="margin:4px">rodando</pre>
+<script>
+// a: Hoje rolado até o fim. b: Ativo. c: Hoje com o olho ligado (valores escondidos). Anota o que aconteceu.
+const out=[];const log=m=>{out.push(m);document.getElementById('out').textContent=out.join(' | ');};
+for(const id of ['a','b','c']){const f=document.getElementById(id);f.onload=()=>{const w=f.contentWindow,d=w.document;const errs=[];w.onerror=e=>errs.push(String(e));
+ const cols=[...d.querySelectorAll('.col')];const vis=()=>cols.findIndex(c=>c.classList.contains('on'));
+ setTimeout(()=>{
+  if(id==='a'){const sc=cols[0].querySelector('.scr');sc.scrollTop=9999;log('a: rolou '+Math.round(sc.scrollTop)+' de '+sc.scrollHeight+', linhas '+cols[0].querySelectorAll('.it').length);}
+  if(id==='b'){cols[0].querySelector('.ask .btn').click();setTimeout(()=>log('b: tela '+vis()+', fonte: '+(cols[1].querySelector('.src')||{}).textContent),300);}
+  if(id==='c'){cols[0].querySelector('.bar .icb').click();log('c: escondido '+cols[0].classList.contains('hide')+', rótulo '+cols[0].querySelector('.bar .icb').getAttribute('aria-label'));
+   cols[0].querySelector('.avb').click();setTimeout(()=>{const r=cols[6].querySelectorAll('.r')[0];r.querySelector('.tx').click();log('c: linha liga/desliga: '+r.querySelector('.tg').getAttribute('aria-checked')+', erros '+(errs.join('/')||'nenhum'));},400);}
+ },700);};}
+</script>

@@ -85,3 +85,13 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - Busquei referências no Mobbin (telas de perfil e ajustes de Wealthfront, Fidelity, Crypto.com, Kraken e outros). Aproveitei: grupos com título, valor ao lado do rótulo, interruptor na linha. Deixei de fora: indicação de amigos, botões de depositar e "ganhe dinheiro", porque puxam operação.
 - Acrescentei ao proto.cjs a tela 7 "Você": conta Google (dados fictícios), Freios com liga e desliga, ritmo de olhar, aparência, idioma e fontes de dados com o atraso de cada uma. Ela abre pelo avatar no topo do Hoje.
 - Primeira foto mostrou a letra do avatar fora do círculo (um seletor de CSS pegava o avatar). Corrigi. prototipo\teste-voce.html abriu a tela, rolou, ligou e desligou um freio, trocou a aparência e voltou, sem erros. grafite.html SHA-256 030E14B0…DC93, igual ao local. Publicado como nova versão do artefato.
+
+## 12/12/2026, 07h25 a 07h35 (Brasília): design-critique e design-elevation
+
+- Paulo pediu as skills design-critique e design-elevation. Rodei as duas nas 7 telas (heurísticas de Nielsen, leis de UX, perguntas de interrogação e dados à moda de Tufte).
+- Corrigi no proto.cjs:
+  - Hoje não rolava e a lista ficava cortada atrás da barra de abas. Agora rola, e mostra os 4 ativos (BTC entrou).
+  - A tela Você dizia que o atraso aparece ao lado de cada preço, mas nenhuma tela mostrava. Agora Hoje e Ativo mostram a fonte e a hora.
+  - O olho do Hoje não fazia nada. Agora esconde e mostra os valores.
+  - Na tela Você, só a bolinha do freio era tocável. Agora a linha inteira liga e desliga.
+- Teste prototipo\teste-critica.html: rolagem, fonte no Ativo, olho e linha do freio passaram, sem erros. grafite.html SHA-256 120D69CC…3D9C, igual ao local. Publicado como nova versão do artefato.

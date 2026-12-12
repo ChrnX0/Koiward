@@ -161,6 +161,11 @@ svg.i.ch{width:16px;height:16px;color:var(--mut);flex:none}
 .seg span{flex:1;text-align:center;height:32px;line-height:32px;border-radius:9px;font-size:14px;color:var(--sec);cursor:pointer;transition:background-color 160ms var(--ease),color 160ms var(--ease)}
 .seg .on{background:var(--s3);color:var(--ink)}
 .sair{text-align:center;color:var(--sec);font-size:15px;padding:24px 0 8px;cursor:pointer}
+/* Rodada design-critique + design-elevation */
+.cap.src{padding:12px 20px 0}
+.src.m2{font:12px var(--mono);color:var(--mut);padding:6px 20px 0}
+.hide .hero .d,.hide .delta .m,.hide .chart .tag b{filter:blur(8px)}
+.hero .d,.delta .m{transition:filter 160ms var(--ease)}
 </style></head><body class="pr">
 <svg width="0" height="0" style="position:absolute"><defs>
 <symbol id="home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
@@ -312,6 +317,15 @@ document.getElementById('tc').style.top=yc+'px';document.getElementById('td').st
 // Navegação do protótipo (dados fictícios). Cada tela é um .col; mostramos um por vez.
 (function(){
 const cols=[...document.querySelectorAll('.col')];
+// Hoje rola por baixo da barra de abas, como no app de verdade, para a lista inteira ser alcançável.
+const h0=cols[0].querySelector('.ph'),hs=document.createElement('div');hs.className='scr';hs.style.paddingBottom='120px';
+[...h0.children].filter(e=>!e.matches('.edge,.tabs')).forEach(e=>hs.appendChild(e));h0.prepend(hs);
+const lst=cols[0].querySelector('.list');lst.insertAdjacentHTML('beforeend','<div class="it"><span class="tile">BT</span><div class="n">BTC<small>Bitcoin</small></div><span class="band"><i style="left:47%"></i></span><span class="v m">+0,3%</span></div>');
+// De onde vem o preço e quando: sem isso a promessa da tela Você seria falsa.
+lst.insertAdjacentHTML('afterend','<p class="cap src">Preços da B3 com 30 min de atraso. EUA e cripto em tempo real. Atualizado às 14h32.</p>');
+cols[1].querySelector('.t1').insertAdjacentHTML('afterend','<p class="src m2">B3 · atraso de 30 min · 14h32</p>');
+// Olho do Hoje esconde e mostra os valores.
+const eye=cols[0].querySelector('.bar .icb');eye.setAttribute('aria-label','Esconder valores');
 const names=['Hoje','Ativo','Carteira','Lançar venda','Alertas','Primeiro uso','Você'];
 const nav=document.createElement('nav');nav.className='nav';nav.setAttribute('aria-label','Telas do protótipo');
 names.forEach((n,i)=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>go(i);nav.appendChild(b);});
@@ -319,6 +333,7 @@ const p=document.createElement('p');p.textContent='Protótipo com dados fictíci
 document.body.appendChild(nav);
 function show(i){cols.forEach((c,j)=>c.classList.toggle('on',j===i));[...nav.querySelectorAll('button')].forEach((b,j)=>b.setAttribute('aria-current',j===i));}
 const press=(el,fn)=>{if(!el)return;el.setAttribute('role','button');el.tabIndex=0;el.addEventListener('click',fn);el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn();}});};
+press(eye,()=>{const on=cols[0].classList.toggle('hide');eye.setAttribute('aria-label',on?'Mostrar valores':'Esconder valores');});
 // abas: Hoje, Carteira, Lançar, Alertas
 cols.forEach(c=>c.querySelectorAll('.tabs span').forEach((t,k)=>press(t,()=>go([0,2,3,4][k]))));
 // Hoje: Ver WEGE3 abre o Ativo; Lembrar amanhã volta a Hoje
@@ -331,7 +346,7 @@ press(cols[1].querySelector('.bar .icb'),()=>go(0));
 const sh=cols[3];press(sh.querySelector('.sh span'),()=>go(2));
 const bs=sh.querySelectorAll('.btn');press(bs[0],()=>{bs[0].textContent='Venda registrada';setTimeout(()=>{bs[0].textContent='Registrar venda';go(2);},900);});press(bs[1],()=>go(2));
 // Alertas: interruptores
-[cols[4],cols[6]].forEach(cc=>cc.querySelectorAll('.tg').forEach(t=>{t.setAttribute('role','switch');t.setAttribute('aria-checked',!t.classList.contains('off'));t.tabIndex=0;const f=()=>{t.classList.toggle('off');t.setAttribute('aria-checked',!t.classList.contains('off'));};t.addEventListener('click',f);t.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();f();}});}));
+[cols[4],cols[6]].forEach(cc=>cc.querySelectorAll('.tg').forEach(t=>{t.setAttribute('role','switch');t.setAttribute('aria-checked',!t.classList.contains('off'));t.tabIndex=0;const f=()=>{t.classList.toggle('off');t.setAttribute('aria-checked',!t.classList.contains('off'));};t.addEventListener('click',f);if(cc===cols[6]){const rw=t.closest('.r');rw.style.cursor='pointer';rw.addEventListener('click',e=>{if(e.target!==t)f();});}t.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();f();}});}));
 // Você: avatar abre, voltar fecha, aparência troca
 press(cols[0].querySelector('.avb'),()=>go(6));press(cols[6].querySelector('.bar .icb'),()=>go(0));
 const sg=[...cols[6].querySelectorAll('.seg span')];sg.forEach(x=>{x.setAttribute('role','radio');x.setAttribute('aria-checked',x.classList.contains('on'));press(x,()=>sg.forEach(y=>{y.classList.toggle('on',y===x);y.setAttribute('aria-checked',y===x);}));});
