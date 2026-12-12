@@ -54,3 +54,12 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - 01h38: ajuste2.cjs: contraste medido e corrigido (texto apagado #8a9198 passa de 4,34 para 4,95 sobre o cinza da folha; barras do histograma fora do normal de 1,65 para 3,2; faixa do normal de ~1,5 para 3,19; barras de alocação de 2,93 para 3,74) e rótulos do fim das linhas separados. Hash conferido (BED751C1…AF29).
 - 01h40: baixei a tela de referência do Copilot pelo link do Mobbin (ref-copilot.jpg) e montei comparar.html e comparar.png (antes, referência, depois). Esses dois ficam fora do repositório, porque a imagem do Copilot é de terceiros.
 - 01h42: commit e push para origin main com acabamento e unslop.
+
+## 12/12/2026, 01h43 a 01h50 (Brasília): protótipo clicável grafite
+
+- Criei design\unslop\proto.cjs. Ele lê design\unslop\index.html, põe o modo protótipo (um aparelho por vez e 6 botões de tela) e grava prototipo\grafite.html. Rodei com node. O SHA-256 bateu com a versão publicada (A4836BF9…A290).
+- Criei prototipo\foto-grafite.ps1 (cópia do foto.ps1 apontando para grafite.html) e tirei a foto prototipo\grafite.png com o Edge sem janela e o perfil separado edge-perfil-fotos. O perfil do Edge do Paulo não foi tocado.
+- Vi que num celular de 390 px o aparelho de 390 px mais a margem ficaria cortado. Acrescentei ao proto.cjs um ajuste que reduz o aparelho quando a janela é mais estreita, e margem menor abaixo de 440 px. Rodei de novo: SHA-256 35FFD1FD…6640, igual ao arquivo local.
+- Para conferir em 390 px criei prototipo\teste-celular.html (um iframe de 390 px com o protótipo) e tirei a foto teste-celular.png. O aparelho coube inteiro.
+- Publiquei a mesma página como nova versão do artefato "Tickwell: protótipo grafite" (versão 1797050913-34c4). Continua privado.
+- Commit e push destes arquivos no repo ChrnX0/Tickwell.
