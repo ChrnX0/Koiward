@@ -175,7 +175,8 @@ no tempo (descontando o atraso declarado de cada uma) e compara:
 
 A **tolerância** é o maior de: 2 vezes o passo mínimo de preço, ou 0,3%, ou o
 que a volatilidade do momento explica para a diferença de horário entre as
-observações. A fonte que destoa da mediana perde nota de acerto.
+observações (comparadas duas a duas). A fonte que destoa da maioria perde nota
+de acerto; sem maioria, ninguém é punido, porque não dá para saber quem errou.
 
 ## 7. Filtro de Kalman e faixa de confiança
 
