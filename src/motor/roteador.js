@@ -19,6 +19,7 @@ export const PADROES = {
   esperaInicialMs: 30 * SEG, // primeira pausa depois de abrir o disjuntor
   esperaMaximaMs: 30 * MIN, // a pausa dobra a cada queda, até aqui
   exploracao: 0.05, // 5% das vezes testa a segunda melhor fonte
+  meiaVidaErroMs: 10 * MIN, // um erro antigo pesa metade a cada 10 min sem chamadas
 };
 
 /** Saúde de uma fonte: médias móveis, disjuntor e cota do dia. */
@@ -35,6 +36,18 @@ export class Saude {
     this.esperaMs = this.o.esperaInicialMs;
     this.usosHoje = 0;
     this.dia = null;
+    this.ultimoRegistro = null;
+  }
+
+  /**
+   * Taxa de erro "esquecendo" o passado: uma fonte que errou e saiu do
+   * primeiro lugar quase não é chamada de novo, então a média dela não se
+   * atualiza. Sem esquecer, ela ficaria de castigo para sempre.
+   */
+  taxaErroAgora(agora) {
+    if (this.ultimoRegistro === null) return this.taxaErro;
+    const passado = Math.max(0, agora - this.ultimoRegistro);
+    return this.taxaErro * 0.5 ** (passado / this.o.meiaVidaErroMs);
   }
 
   /** Disjuntor: a fonte pode ser usada agora? Passada a pausa, vira "meio" (uma chamada de teste). */
@@ -46,7 +59,8 @@ export class Saude {
   registrar({ ok, latenciaMs, agora }) {
     const a = this.o.alfa;
     this.contarUso(agora);
-    this.taxaErro = (1 - a) * this.taxaErro + a * (ok ? 0 : 1);
+    this.taxaErro = (1 - a) * this.taxaErroAgora(agora) + a * (ok ? 0 : 1);
+    this.ultimoRegistro = agora;
     if (ok && Number.isFinite(latenciaMs)) {
       this.latenciaMs = this.latenciaMs === null ? latenciaMs : (1 - a) * this.latenciaMs + a * latenciaMs;
     }
@@ -108,7 +122,7 @@ export class Saude {
  */
 export function nota(fonte, saude, agora) {
   if (!saude.disponivel(agora)) return 0;
-  const erro = (1 - saude.taxaErro) ** 2;
+  const erro = (1 - saude.taxaErroAgora(agora)) ** 2;
   const latencia = saude.latenciaMs === null ? 0.8 : Math.exp(-saude.latenciaMs / 2000);
   const atraso = Math.exp(-(fonte.atrasoDeclaradoMs ?? 0) / (15 * MIN));
   let cota = 1;
@@ -198,6 +212,30 @@ export class Roteador {
     const e = new Error("nenhuma fonte respondeu");
     e.tentativas = tentativas;
     throw e;
+  }
+
+  /**
+   * Como `buscar`, mas junta respostas de até `quantas` fontes (para o consenso
+   * ter com o que comparar). Para quando tiver `quantas` respostas boas.
+   */
+  async buscarVarias(pedido, executar, relogio = Date.now, quantas = 2) {
+    const respostas = [];
+    const tentativas = [];
+    for (const { fonte } of this.candidatas({ ...pedido, agora: relogio() })) {
+      if (respostas.length >= quantas) break;
+      const inicio = relogio();
+      try {
+        const dado = await executar(fonte);
+        const fim = relogio();
+        this.saudes.get(fonte.id).registrar({ ok: true, latenciaMs: fim - inicio, agora: fim });
+        respostas.push({ dado, fonte });
+        tentativas.push({ fonte: fonte.id, ok: true });
+      } catch (erro) {
+        this.saudes.get(fonte.id).registrar({ ok: false, agora: relogio() });
+        tentativas.push({ fonte: fonte.id, ok: false, erro: String(erro?.message ?? erro) });
+      }
+    }
+    return { respostas, tentativas };
   }
 
   /** Para guardar no banco do Durable Object e recuperar depois. */
