@@ -172,3 +172,26 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - Hash do completo.html igual no Dell e no ambiente da Claude: 4bf01922…754c.
 - Fotos em prototipo\fotos-v7 (fotos-v7.ps1, Edge sem janela com o perfil separado edge-perfil-fotos). Apaguei o fotos-v7b.ps1 temporário.
 - Protótipo publicado de novo (versão 1797082722-4d72) e documento de produto atualizado (rev 34: Aparência e as regras de apostas e da CVM).
+
+## 12/12 11h20 (Brasília): teste do app (PWA) no Edge sem janela e conferência de endereços
+- Paulo decidiu (10h41) pôr a tela do app na Vercel, com o motor na Cloudflare.
+- Em C:\tickwell-motor (não em C:\vigia-acoes): `git fetch origin app-pwa` e `git checkout --detach` nos commits do PR #2 (até dd5ab69).
+- Criei C:\tickwell-motor\.teste-app\teste.mjs: um servidor local de arquivos (porta 8765) e o Edge sem janela, com perfil temporário, controlado pelo protocolo de depuração (porta 9333). Nada instalado. Fotos e resultado ficam na mesma pasta.
+- Resultado: login e "Usar sem conta" funcionam, a barra do protótipo some, service worker e manifesto ok, nenhum erro de JavaScript. Corrigi a tela de login no computador (ficava espremida numa coluna).
+- Conferi (só leitura) que o SDK do Firebase 13.4.0 existe no gstatic e que tickwell.vercel.app já é de outra pessoa (outro app chamado Tickwell). tickwell-app.vercel.app parece livre.
+- Nada publicado na Vercel; o Worker não foi publicado de novo.
+
+## 12/12 14h25 (Brasília): nome Koiward no app e conferência de endereços
+- Paulo escolheu o nome Koiward (14h12) no lugar de Tickwell.
+- Em C:\tickwell-motor: `git fetch origin app-pwa` e `git checkout --detach` no commit 39f80c9 (troca do nome no PR #2). Rodei de novo C:\tickwell-motor\.teste-app\teste.mjs no Edge sem janela: o app aparece como Koiward, sem erros de JavaScript.
+- Conferi (só leitura) que koiward.vercel.app e koiward-app.vercel.app respondem "DEPLOYMENT_NOT_FOUND", ou seja, estão livres.
+- Não mexi em C:\vigia-acoes (fora este diário), não publiquei nada e não renomeei o Worker nem o repositório.
+
+## 12/12 14h25 (Brasília): Koiward, marca koi e mascote (protótipo v8)
+- Pedido do Paulo: o app passa a se chamar Koiward, com a carpa koi como logo e mascote.
+- design\marca: koi2.py desenha a marca (koi tancho visto de cima, subindo em arco, ponto vermelho na cabeça); mascote.py desenha o mascote de lado com 5 humores; gera_p27.py gera o patch; gera_marca.py gera a prancha marca.html; fix_marca.py carregou a fonte Geist na prancha.
+- Rodei p27 (nome trocado em 10 lugares, marca no topo e no menu, ícone da aba, mascote no login, na lista vazia, no mercado fechado e na nota do dia de queda forte) e p28 (login sem a coluna lateral vazia, koi da nota dentro do quadro, marca do topo maior).
+- temas.html com o nome novo. Hash do completo.html igual no Dell e no ambiente da Claude: 74e03fb7…77a4. marca.html e p27 iguais, fora as quebras de linha do Windows.
+- Fotos em prototipo\fotos-v8 (fotos-v8.ps1). Apaguei o fotos-v8b.ps1 temporário.
+- Protótipo publicado de novo com o título Koiward (versão 1797096173-c82d, com marca.html). Documento de produto na rev 36: nome, parágrafo da marca, seis destinos e link do protótipo atualizado.
+- Não usei a geração de vetores do Figma, que gasta créditos de IA da conta dele; desenhei a marca em código.
