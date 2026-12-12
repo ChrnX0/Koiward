@@ -116,3 +116,15 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - design/concorrentes/precos-e-queixas.md: resumo da 2ª pesquisa, com preços, queixas e custo por usuário. Os quatro estudos completos (BR, EUA, mundo e custo) estão no Claude, em /mnt/project-files/tickwell-design/concorrentes.
 - brainstorm.md teve 3 correções: Telegram (Quantic), isenção (Investidor10 e Grana) e explicação dos números (Sharpyield).
 - Commit e push no GitHub (repo Tickwell). Ficaram de fora design/unslop/comparar.png e ref-copilot.jpg.
+
+## 12/12 08h30 (Brasília): ideias de fora no protótipo e preços no doc
+- prototipo/patches/p13_ideias_fora.py, rodado aqui, traz quatro ideias de apps de fora:
+  - o resultado no exterior separado entre ação e dólar, com o custo pelo dólar da compra (R$ 5,10, fictício);
+  - "Ignorar nos totais" em cada ativo;
+  - % ao ano só depois de 1 ano de posição;
+  - disciplina dos aportes de 2026, mês a mês.
+- p14_negativo.py: valor negativo com o sinal antes do R$ (BBAS3 vendida aparece como −R$ 2.630,00).
+- completo.html: SHA-256 7929E795…D9C4, igual ao do Claude. Teste no Claude: 62 de 62 verificações passaram, sem erros. Foto prototipo/fotos/completo-ativo-nvda-1280.png.
+- Publicado como nova versão do artefato do protótipo.
+- O doc do produto, no Claude, ganhou duas seções: "Tipos de operação" e "Planos e preço".
+- Commit e push no GitHub (repo Tickwell).
