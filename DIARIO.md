@@ -95,3 +95,8 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
   - O olho do Hoje não fazia nada. Agora esconde e mostra os valores.
   - Na tela Você, só a bolinha do freio era tocável. Agora a linha inteira liga e desliga.
 - Teste prototipo\teste-critica.html: rolagem, fonte no Ativo, olho e linha do freio passaram, sem erros. grafite.html SHA-256 120D69CC…3D9C, igual ao local. Publicado como nova versão do artefato.
+
+## 12/12 07h35 (Brasília): brainstorm contra os concorrentes grátis
+- Criei design/concorrentes/brainstorm.md: onde o Tickwell fica na frente, 14 lacunas com quem faz melhor, diferenciais novos e o limite do "tudo grátis". Base: mapas de 35 apps (13 do Brasil, 22 de fora) guardados no Claude, em /mnt/project-files/tickwell-design/concorrentes.
+- Decisão do Paulo às 07h31: desligar um freio vale na hora.
+- Commit e push no GitHub (repo Tickwell).
