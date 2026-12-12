@@ -261,8 +261,12 @@ Cada fonte é descrita por uma ficha, sem código:
 ```
 
 Um único executor lê qualquer ficha. Antes de aceitar uma ficha nova, o motor
-confere: só `https`, o domínio da ficha é o mesmo da documentação de onde ela
-veio, a chave só vai no lugar declarado, os caminhos dos campos existem.
+confere: só `https`; o endereço da API é o da documentação ou um subdomínio da
+base dela (em hospedagem compartilhada como github.io, só o mesmo endereço);
+redirecionamento é recusado, para a chave não seguir para outro lugar; a chave
+só vai no lugar declarado; os caminhos dos campos existem; `escala` só aceita
+potência de 10; ferramenta MCP só de leitura (lista de nomes permitidos, mais a
+anotação `readOnlyHint` do servidor quando ela vier).
 
 **Com IA:** quando a pessoa cola a chave de uma API nova e o endereço da
 documentação, a IA lê a documentação e propõe a ficha. A IA nunca vê a chave.
@@ -564,7 +568,7 @@ antes de qualquer decisão.
 
 ## 18. O que já está no código (branch motor-de-dados)
 
-Tudo roda com `npm test`, só com o Node, sem pacote novo. 84 testes.
+Tudo roda com `npm test`, só com o Node, sem pacote novo. 96 testes.
 
 | Arquivo | O que faz |
 | --- | --- |
@@ -593,6 +597,14 @@ Medido nos testes ([medido]):
   alertas e 500 preços;
 - no teste de caos, nenhuma cotação confirmada ficou a mais de 0,5% da verdade
   com uma fonte mentindo 3%.
+
+Revisão independente (12/12): outro agente leu o código e achou 12 falhas
+reais, todas corrigidas, cada uma com um teste em `test/revisao.test.js`. As
+principais: um alerta podia disparar com o preço de uma fonte antes de a outra
+fonte da mesma busca ser comparada; fontes novas não entravam em quarentena; a
+chave podia ir para outro dono em hospedagem compartilhada ou seguir um
+redirecionamento; e a conferência de números aceitava número com sinal trocado
+ou citado com o id de outro número.
 
 Falta ligar as peças nos Durable Objects do Worker (Coordenador, Mercado, rotas,
 login Google, transporte HTTP do MCP) e publicar, o que espera o sim do Paulo.

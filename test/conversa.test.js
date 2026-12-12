@@ -29,20 +29,46 @@ test("a carteira vem calculada pelas ferramentas, por moeda", async () => {
 });
 
 test("conferência: lê números em pt-BR e en e ignora códigos de ativo", () => {
-  assert.deepEqual(extrairNumeros("PETR4 está em 1.234,56").map((n) => n.leituras).flat().includes(1234.56), true);
-  const permitidos = [{ id: "n1", valor: 37.42 }, { id: "n2", valor: 4342 }];
+  assert.equal(extrairNumeros("PETR4 está em 1.234,56")[0].leituras[0].valor, 1234.56);
+  assert.equal(extrairNumeros("PETR4 está em 1.234,56").length, 1); // o 4 do PETR4 não conta
+  const permitidos = [{ id: "n1", valor: 37.42 }, { id: "n2", valor: 4342.4 }];
   assert.equal(conferir("PETR4 está em R$ 37,42 [n1].", permitidos).ok, true);
-  assert.equal(conferir("PETR4 is at 37.42 [n1].", permitidos).ok, true);
-  assert.equal(conferir("Total de 4.342,00 [n2].", permitidos).ok, true);
+  assert.equal(conferir("PETR4 is at 37.42 [n1].", permitidos, { idioma: "en" }).ok, true);
+  assert.equal(conferir("Total de 4.342 [n2].", permitidos).ok, true); // milhar em pt-BR, arredondado
+  assert.equal(conferir("Total de 4.342,40 [n2].", permitidos).ok, true);
 });
 
 test("conferência: número inventado, citação falsa e número sem citação são recusados", () => {
-  const permitidos = [{ id: "n1", valor: 37.42 }];
-  assert.match(conferir("PETR4 está em 38,10 [n1].", permitidos).problemas.join(), /sem origem: 38,10/);
+  const permitidos = [{ id: "n1", valor: 37.42 }, { id: "n2", valor: 100 }];
+  assert.match(conferir("PETR4 está em 38,10 [n1].", permitidos).problemas.join(), /não bate com \[n1\]: 38,10/);
   assert.match(conferir("PETR4 está em 37,42 [n9].", permitidos).problemas.join(), /inexistente/);
-  assert.match(conferir("PETR4 está em 37,42.", permitidos).problemas.join(), /sem nenhuma citação/);
-  // número que a própria pessoa escreveu na pergunta pode voltar
-  assert.equal(conferir("Seu alerta de 40 [n1] continua armado; o preço está em 37,42 [n1].", permitidos, { pergunta: "e o alerta de 40?" }).ok, true);
+  assert.match(conferir("PETR4 está em 37,42.", permitidos).problemas.join(), /sem origem/);
+  // número que a própria pessoa escreveu na pergunta pode voltar sem citação
+  assert.equal(conferir("Seu alerta de 40 continua armado; o preço está em 37,42 [n1].", permitidos, { pergunta: "e o alerta de 40?" }).ok, true);
+});
+
+test("conferência (revisão): o número tem de bater com a SUA citação, não com qualquer uma", () => {
+  const permitidos = [{ id: "n1", valor: 37.42 }, { id: "n2", valor: 100 }];
+  assert.equal(conferir("PETR4 está em R$ 100 [n1].", permitidos).ok, false); // 100 existe, mas é o n2
+  assert.equal(conferir("Total de 1004999 [n3].", [{ id: "n3", valor: 1000000 }]).ok, false); // sem folga de 0,5%
+});
+
+test("conferência (revisão): sinal escrito tem de bater; hífen entre números é intervalo", () => {
+  const p = [{ id: "n1", valor: 3.2 }, { id: "n2", valor: -500 }, { id: "n3", valor: 37.3, fonte: "estimativa" }, { id: "n4", valor: 37.55, fonte: "estimativa" }];
+  assert.equal(conferir("Sua carteira rendeu -3,2% [n1].", p).ok, false);
+  assert.equal(conferir("Sua carteira rendeu 3,2% [n1].", p).ok, true);
+  assert.equal(conferir("Lucro de +500 [n2].", p).ok, false);
+  assert.equal(conferir("Prejuízo de 500 [n2].", p).ok, true); // sem sinal: vale o tamanho
+  assert.equal(conferir("Faixa estimada: 37,30 [n3]-37,55 [n4].", p).ok, true);
+});
+
+test("conferência (revisão): estimativa não passa como preço; códigos e dígitos estranhos não escondem número", () => {
+  const p = [{ id: "n1", valor: 37.42 }, { id: "n3", valor: 37.55, fonte: "estimativa" }];
+  assert.match(conferir("PETR4 está cotada a R$ 37,55 [n3].", p).problemas.join(), /estimativa apresentada como preço/);
+  assert.equal(conferir("A faixa vai até 37,55 [n3].", p).ok, true);
+  assert.equal(conferir("Seu lucro foi BRL5000 [n1].", p).ok, false);
+  assert.equal(conferir("R$ ３８,１０ [n1]", p).ok, false);
+  assert.match(conferir("R$ ٣٨ [n1]", p).problemas.join(), /dígitos fora do padrão/);
 });
 
 test("reconhecedor entende as perguntas comuns em pt e en", () => {

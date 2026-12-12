@@ -19,7 +19,8 @@ async function chaveDaPessoa(segredoDoWorker, uid) {
 }
 
 /** Cifra um texto. Devolve "v1.<iv>.<cifrado>" em base64url. */
-export async function cifrar(texto, { segredoDoWorker, uid, contexto = "" }) {
+export async function cifrar(texto, { segredoDoWorker, uid, contexto }) {
+  if (!contexto) throw new Error("contexto obrigatório (ex.: o id da fonte)");
   const k = await chaveDaPessoa(segredoDoWorker, uid);
   const iv = crypto.getRandomValues(new Uint8Array(12)); // um número novo a cada cifra
   // `contexto` (ex.: o id da fonte) vai como dado autenticado: o texto cifrado
@@ -28,7 +29,8 @@ export async function cifrar(texto, { segredoDoWorker, uid, contexto = "" }) {
   return `v1.${b64(iv)}.${b64(new Uint8Array(c))}`;
 }
 
-export async function decifrar(guardado, { segredoDoWorker, uid, contexto = "" }) {
+export async function decifrar(guardado, { segredoDoWorker, uid, contexto }) {
+  if (!contexto) throw new Error("contexto obrigatório (ex.: o id da fonte)");
   const [versao, iv, c] = String(guardado).split(".");
   if (versao !== "v1" || !iv || !c) throw new Error("formato do cofre desconhecido");
   const k = await chaveDaPessoa(segredoDoWorker, uid);

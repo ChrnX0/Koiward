@@ -96,7 +96,7 @@ test("TRAVA: estimativa não pode ser formatada como cotação", () => {
 });
 
 test("cotação do consenso é formatada com fonte e hora de Brasília", () => {
-  const r = formatarCotacao({ preco: 37.42, fonte: "brapi", tsBolsa: Date.UTC(2026, 11, 14, 17, 2), moeda: "BRL" });
+  const r = formatarCotacao({ preco: 37.42, fonte: "brapi", tsBolsa: Date.UTC(2026, 11, 14, 17, 2), moeda: "BRL", ref: "PETR4|brapi|app|1|0" });
   assert.match(r.texto, /^R\$\s?37,42, brapi, 14:02$/);
 });
 

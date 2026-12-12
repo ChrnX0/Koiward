@@ -58,7 +58,7 @@ export async function responder(pergunta, { ferramentas, provedor = null, ativos
       provedor.anexarResultados(estado, resultados);
       continue;
     }
-    const conf = conferir(resp.texto, caderno.permitidos(), { pergunta });
+    const conf = conferir(resp.texto, caderno.permitidos(), { pergunta, idioma: idioma ?? "pt-BR" });
     if (conf.ok) return finalizar(resp.texto, provedor.nome);
     if (correcoes++ >= 1) return dadosSemTexto(caderno, finalizar, `números sem origem: ${conf.problemas.join("; ")}`);
     provedor.pedirCorrecao(estado, resp.texto, conf.problemas);

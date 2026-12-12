@@ -34,7 +34,8 @@ export async function proporFicha({ docsUrl, docsTexto, ia, exemploDeResposta = 
   }
   // O que a IA não decide:
   ficha.docs = docsUrl;
-  ficha.licenca = { redistribuir: false, escopo: "usuario" };
+  ficha.licenca = { redistribuir: false, escopo: "usuario" }; // o dono entra com fichaDaPessoa(ficha, uid)
+  ficha.quarentena = true; // fonte nova: não dispara alerta até concordar com as outras
   ficha.http && delete ficha.http.metodo;
   return { ficha, erros: validarFicha(ficha) };
 }

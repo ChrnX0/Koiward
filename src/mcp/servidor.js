@@ -97,7 +97,10 @@ export function criarServidorMcp({ uid, ferramentas, pedidos, relogio = Date.now
     if (!def) throw erroRpc(-32602, `ferramenta desconhecida: ${nome}`);
     const erros = validar(def.input_schema, args);
     if (erros.length) return { content: [{ type: "text", text: `Argumentos inválidos: ${erros.join("; ")}` }], isError: true };
-    const id = pedidos.criar({ uid, tipo: nome, dados: args, origem: nomeCliente, agora: relogio() });
+    // Guarda só os campos declarados, copiados um a um (nada de campos a mais
+    // nem nomes especiais como __proto__).
+    const dados = Object.fromEntries(Object.keys(def.input_schema.properties).filter((k) => Object.hasOwn(args, k)).map((k) => [k, args[k]]));
+    const id = pedidos.criar({ uid, tipo: nome, dados, origem: nomeCliente, agora: relogio() });
     const texto = `Pedido ${id} criado. Nada mudou ainda: a pessoa precisa confirmar no app do Tickwell (o pedido vale por 24 horas).`;
     return { content: [{ type: "text", text: texto }], structuredContent: { pedido: id, estado: "pendente" } };
   }
@@ -153,9 +156,11 @@ function validar(esquema, args) {
   const erros = [];
   if (!args || typeof args !== "object" || Array.isArray(args)) return ["argumentos devem ser um objeto"];
   for (const r of esquema.required ?? []) if (args[r] === undefined) erros.push(`falta ${r}`);
-  for (const [k, v] of Object.entries(args)) {
+  for (const k of Reflect.ownKeys(args)) {
+    // Object.hasOwn: "__proto__", "constructor" etc. não contam como declarados.
+    if (typeof k !== "string" || !Object.hasOwn(esquema.properties, k)) { erros.push(`campo não aceito: ${String(k)}`); continue; }
     const p = esquema.properties[k];
-    if (!p) { erros.push(`campo não aceito: ${k}`); continue; }
+    const v = args[k];
     if (p.type === "number" && !Number.isFinite(v)) erros.push(`${k} deve ser número`);
     if (p.type === "string" && typeof v !== "string") erros.push(`${k} deve ser texto`);
     if (p.enum && !p.enum.includes(v)) erros.push(`${k} deve ser ${p.enum.join(" ou ")}`);

@@ -14,8 +14,8 @@ export function formatarCotacao(cotacao, { idioma = "pt-BR", fusoHorario = "Amer
   if (cotacao.tipo === "estimativa") {
     throw new Error("estimativa não pode ser mostrada como cotação");
   }
-  if (!(cotacao.preco > 0) || !cotacao.fonte || !Number.isFinite(cotacao.tsBolsa) || !cotacao.moeda) {
-    throw new Error("cotação incompleta: faltam preço, fonte, hora ou moeda");
+  if (!(cotacao.preco > 0) || !cotacao.fonte || !Number.isFinite(cotacao.tsBolsa) || !cotacao.moeda || !cotacao.ref) {
+    throw new Error("cotação incompleta: faltam preço, fonte, hora, moeda ou origem (ref)");
   }
   const valor = new Intl.NumberFormat(idioma, { style: "currency", currency: cotacao.moeda }).format(cotacao.preco);
   const hora = new Intl.DateTimeFormat(idioma, { hour: "2-digit", minute: "2-digit", timeZone: fusoHorario })

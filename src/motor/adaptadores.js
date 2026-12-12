@@ -18,8 +18,16 @@
 // Ficha MCP: troca "http" por { "mcp": { "servidor": "https://...", "ferramenta": "...",
 //   "argumentos": { "ticker": "{ativo}" } } }.
 
-// Nomes de ferramentas MCP que mexem em dinheiro ou na conta: nunca entram numa ficha.
-const FERRAMENTA_PROIBIDA = /(order|ordem|trade|buy|sell|compra|venda|transfer|withdraw|saque|send|envi|cancel|place|stake|convert|pay|pag)/i;
+// Ferramentas MCP numa ficha: só nomes de leitura (lista de permitidos) e,
+// por garantia, nenhuma palavra de ordem ou dinheiro (lista de proibidos).
+const FERRAMENTA_LEITURA = /^(get|list|search|quote|read|fetch|lookup|consultar|buscar|listar|obter|ler)[_-]/i;
+const PALAVRA_PROIBIDA = new Set(["order", "orders", "ordem", "trade", "buy", "sell", "compra", "venda", "transfer", "withdraw",
+  "saque", "send", "enviar", "cancel", "place", "stake", "unstake", "convert", "pay", "pagar", "close", "liquidate", "exercise",
+  "swap", "wrap", "mint", "deploy", "redeem", "resgatar", "aplicar", "deposit", "position", "positions"]);
+// Hospedagens onde cada subdomínio é de um dono diferente: aí só vale o mesmo endereço exato.
+const HOSPEDAGEM_COMPARTILHADA = ["github.io", "gitbook.io", "readme.io", "vercel.app", "netlify.app", "workers.dev",
+  "pages.dev", "herokuapp.com", "web.app", "firebaseapp.com", "azurewebsites.net", "cloudfront.net", "onrender.com",
+  "fly.dev", "glitch.me", "repl.co", "ngrok.io", "ngrok-free.app", "blogspot.com", "wordpress.com", "notion.site"];
 const CAMINHO = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
 const ATIVO = /^[A-Za-z0-9.\-^=_]{1,24}$/;
 
@@ -45,13 +53,18 @@ export function validarFicha(f) {
     endereco = lerUrl(f.mcp?.servidor);
     if (!endereco) erros.push("mcp.servidor deve ser um endereço https");
     if (!f.mcp?.ferramenta) erros.push("mcp.ferramenta é obrigatória");
-    else if (FERRAMENTA_PROIBIDA.test(f.mcp.ferramenta)) erros.push(`ferramenta proibida numa ficha: ${f.mcp.ferramenta}`);
+    else if (!ferramentaDeLeitura(f.mcp.ferramenta)) erros.push(`ferramenta proibida numa ficha (só leitura): ${f.mcp.ferramenta}`);
     for (const v of Object.values(f.mcp?.argumentos ?? {})) {
       if (typeof v === "string" && /\{[^}]*\}/.test(v) && v !== "{ativo}") erros.push("argumentos só aceitam a marca {ativo}");
     }
   }
   if (docs && endereco && !mesmoDominio(docs.hostname, endereco.hostname)) {
     erros.push(`o endereço (${endereco.hostname}) não é do mesmo domínio da documentação (${docs.hostname})`);
+  }
+  if (f.resposta?.escala !== undefined) {
+    // Só potência de 10 (centavos para reais, por exemplo). Outro número mudaria todos os preços.
+    const e = f.resposta.escala;
+    if (!(e > 0) || !Number.isInteger(Math.round(Math.log10(e) * 1e9) / 1e9)) erros.push("resposta.escala só aceita potência de 10");
   }
 
   const chave = f.chave ?? { onde: "nenhuma" };
@@ -94,11 +107,17 @@ export async function executarFicha(f, ativo, { chave, fetch = globalThis.fetch,
     if (c.onde === "query") url.searchParams.set(c.nome, chave);
     if (c.onde === "header") cabecalhos[c.nome] = chave;
     if (c.onde === "bearer") cabecalhos.authorization = `Bearer ${chave}`;
-    const resp = await fetch(url, { method: "GET", headers: cabecalhos });
+    // redirect "manual": um redirecionamento poderia levar a chave para outro endereço.
+    const resp = await fetch(url, { method: "GET", headers: cabecalhos, redirect: "manual" });
+    if (resp.type === "opaqueredirect" || (resp.status >= 300 && resp.status < 400)) throw new Error(`redirecionamento recusado (HTTP ${resp.status})`);
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     corpo = await resp.json();
   } else {
     if (!chamarMcp) throw new Error("sem cliente MCP");
+    // Se o cliente MCP trouxe a descrição da ferramenta, ela precisa se declarar só de leitura.
+    if (f.mcp.anotacoes && (f.mcp.anotacoes.readOnlyHint !== true || f.mcp.anotacoes.destructiveHint === true)) {
+      throw new Error("a ferramenta MCP não se declara só de leitura");
+    }
     const args = Object.fromEntries(Object.entries(f.mcp.argumentos ?? {})
       .map(([k, v]) => [k, v === "{ativo}" ? ativo : v]));
     const res = await chamarMcp(f.mcp.servidor, f.mcp.ferramenta, args);
@@ -128,20 +147,33 @@ export async function executarFicha(f, ativo, { chave, fetch = globalThis.fetch,
 /**
  * Quarentena de fontes novas: os números delas não disparam alerta até
  * concordarem com as fontes conhecidas N vezes seguidas (padrão 20).
+ * Com `sql`, a contagem fica no banco e sobrevive quando o objeto sai da memória.
  */
 export class Quarentena {
-  constructor({ necessarias = 20 } = {}) {
+  constructor({ necessarias = 20, sql = null } = {}) {
     this.necessarias = necessarias;
-    this.seguidas = new Map(); // fonte -> acertos seguidos
-    this.liberadas = new Set();
+    this.sql = sql;
+    this.seguidas = new Map(); // fonte -> acertos seguidos (Infinity = liberada)
+    if (sql) {
+      sql.exec("CREATE TABLE IF NOT EXISTS quarentena (fonte TEXT PRIMARY KEY, seguidas INTEGER NOT NULL, liberada INTEGER NOT NULL DEFAULT 0)");
+      for (const l of sql.exec("SELECT * FROM quarentena").toArray()) this.seguidas.set(l.fonte, l.liberada ? Infinity : l.seguidas);
+    }
   }
-  entrar(id) { this.seguidas.set(id, 0); this.liberadas.delete(id); }
-  emQuarentena(id) { return this.seguidas.has(id) && !this.liberadas.has(id); }
+  entrar(id) {
+    if (this.seguidas.has(id)) return; // já está (ou já foi liberada): não recomeça sozinha
+    this.gravar(id, 0);
+  }
+  emQuarentena(id) { const n = this.seguidas.get(id); return n !== undefined && n !== Infinity; }
   registrar(id, concordou) {
     if (!this.emQuarentena(id)) return;
     const n = concordou ? this.seguidas.get(id) + 1 : 0;
+    this.gravar(id, n >= this.necessarias ? Infinity : n);
+  }
+  gravar(id, n) {
     this.seguidas.set(id, n);
-    if (n >= this.necessarias) this.liberadas.add(id);
+    this.sql?.exec(
+      "INSERT INTO quarentena (fonte, seguidas, liberada) VALUES (?, ?, ?) ON CONFLICT(fonte) DO UPDATE SET seguidas = excluded.seguidas, liberada = excluded.liberada",
+      id, n === Infinity ? this.necessarias : n, n === Infinity ? 1 : 0);
   }
 }
 
@@ -156,15 +188,35 @@ function lerUrl(texto) {
   }
 }
 
-// Mesmo domínio registrável: compara as duas últimas partes (brapi.dev) ou as
-// três quando a penúltima é genérica num país (exemplo.com.br).
-export function mesmoDominio(a, b) {
-  const base = (h) => {
-    const p = h.toLowerCase().split(".");
-    const generico = ["com", "net", "org", "gov", "edu", "co"].includes(p[p.length - 2]) && p[p.length - 1].length === 2;
-    return p.slice(generico ? -3 : -2).join(".");
-  };
-  return base(a) === base(b);
+/** Nome de ferramenta MCP aceito numa ficha: começa como leitura e não tem palavra de ordem ou dinheiro. */
+export function ferramentaDeLeitura(nome) {
+  if (!FERRAMENTA_LEITURA.test(nome ?? "")) return false;
+  return !String(nome).toLowerCase().split(/[^a-z]+/).some((p) => PALAVRA_PROIBIDA.has(p));
+}
+
+/**
+ * O endereço da API pode receber a chave? Só se for o mesmo endereço da
+ * documentação ou um subdomínio da "base" dela, que é o endereço da
+ * documentação sem um primeiro pedaço como docs., www., developers. ou api.
+ * Em hospedagem compartilhada (github.io, vercel.app...) só vale o mesmo endereço.
+ *   docs.exemplo.com.br → api.exemplo.com.br   aceito
+ *   minha-api.github.io → atacante.github.io   recusado
+ */
+export function mesmoDominio(docsHost, apiHost) {
+  const d = docsHost.toLowerCase(), a = apiHost.toLowerCase();
+  if (d === a) return true;
+  const partes = d.split(".");
+  const base = ["docs", "www", "developer", "developers", "api", "dev"].includes(partes[0]) && partes.length > 2
+    ? partes.slice(1).join(".") : d;
+  if (HOSPEDAGEM_COMPARTILHADA.some((h) => base === h || base.endsWith(`.${h}`))) return false;
+  if (base.split(".").length < 2) return false;
+  return a === base || a.endsWith(`.${base}`);
+}
+
+/** Uma ficha com escopo "usuario" só vale ligada à pessoa dona da chave. */
+export function fichaDaPessoa(ficha, uid) {
+  if (!uid) throw new Error("uid obrigatório");
+  return { ...ficha, licenca: { ...ficha.licenca, escopo: "usuario", dono: uid } };
 }
 
 function pegar(obj, caminho) {
