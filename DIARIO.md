@@ -128,3 +128,19 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - Publicado como nova versão do artefato do protótipo.
 - O doc do produto, no Claude, ganhou duas seções: "Tipos de operação" e "Planos e preço".
 - Commit e push no GitHub (repo Tickwell).
+
+## 12/12 09h15 (Brasília): freios revistos, revisão completa, paletas e Fase 2 social
+- Patches novos em prototipo/patches, rodados aqui em ordem, do p15 ao p22:
+  - p15_freios.py: os freios viram informação neutra, um por vez, com "Não mostrar mais" ali mesmo. Nenhum manda esperar.
+  - p16_periodo.py: os botões 1D, 1S, 1M, 6M e 1A do gráfico do ativo passam a funcionar (eram os únicos botões mortos entre 630 cliques testados).
+  - p17_paletas.py: ?paleta= troca as cores para comparar. prototipo/temas.html mostra o grafite ao lado das 10 paletas da theme-factory. Grafite continua o tema.
+  - p18_correcoes.py: risco calculado dos dados com limite escolhido, rótulo da B3 com a conta certa, modo privado escondendo quantidades, campo de hora com 16 px, aviso da brapi antes de acabar, selo offline com o tempo, botão Lançar nos alertas, "30 min" nas linhas da B3.
+  - p19_faltas.py: os 23 itens do doc que faltavam (ao vivo em um aparelho por vez, compartilhar lista, Telegram por código, apagar conta, painel do dono, fuso, ícone de lista, compra em partes, máxima de 52 semanas, validade, desdobramento, projeção e lançamento de proventos, alvos e tolerância, escada, pico e stop de aviso, Open Finance, aviso de prejuízo acumulado, diário de 90 dias, simulador "e se", alerta do dólar, Ctrl+K com texto livre, plano e bloco Tempo real e dados).
+  - p20_social.py: Fase 2 social com dados fictícios: perfil, círculos de amigos (só %), palpites sem dinheiro com placar de calibração, gurus com selo e custo de copiar, grupos, desafio com dinheiro de mentira, palpite coletivo, parceiro de freio.
+  - p21_fotos.py e p22_proventos.py: consertos vistos nas fotos (colunas do social, sobreposições, números da ficha que não fechavam, resultado do mês igual ao do Início, botões de Ajustes).
+  - temas_eager.py: tira o carregamento preguiçoso de temas.html.
+- completo.html: SHA-256 EEF1C753...82A1, igual ao do Claude. Teste no Claude: todas as verificações passaram, sem erros de JS.
+- Fotos: prototipo/fotos-v5 (22 fotos) e fotos-v6 (depois dos consertos), tiradas com fotos-v5.ps1 e fotos-v6.ps1 no Edge sem janela, perfil separado. ls.html grava o estado salvo pedido antes da foto.
+- Publicado como nova versão do artefato do protótipo (com temas.html junto).
+- Doc do produto: grafite e Geist no Design visual, decisões novas onde o doc estava desatualizado e a seção "Fase 2: social".
+- Commit e push no GitHub (repo Tickwell). Ficaram de fora design/unslop/comparar.png e ref-copilot.jpg.

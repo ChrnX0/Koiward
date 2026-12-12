@@ -1,0 +1,6 @@
+<!DOCTYPE html><meta charset="utf-8"><script>
+// Ajuda para fotos: grava (ou apaga, com v vazio) o estado salvo do protótipo e vai para a página pedida.
+const q=new URLSearchParams(location.search),v=q.get('v')||'';
+if(v)localStorage.setItem('tickwell-completo',v);else localStorage.removeItem('tickwell-completo');
+location.replace(q.get('go')||'completo.html');
+</script>
