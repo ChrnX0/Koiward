@@ -156,6 +156,10 @@ chamada:
 depois de 30 s, 1 min, 2 min… (dobra a cada nova queda, até 30 min), com uma
 chamada de teste antes de voltar de vez.
 
+**Esquecimento:** um erro antigo pesa metade a cada 10 minutos. Sem isso, uma
+fonte que errou duas vezes e perdeu o primeiro lugar quase nunca seria chamada
+de novo e ficaria de castigo para sempre (o teste de caos mostrou isso).
+
 **Exploração:** em 5% das buscas o roteador experimenta a segunda melhor fonte,
 para a nota dela não ficar velha. É a ideia do "multi-armed bandit": quase
 sempre usar a melhor, às vezes testar as outras. Custa pouco e evita ficar
@@ -478,6 +482,10 @@ que serve.
 O servidor MCP (caminho 1) corre em paralelo: é a pessoa que pergunta na IA
 dela, fora do app.
 
+**Recomendação de investimento:** a conversa não recomenda comprar nem
+vender. [não verificado] As regras da CVM sobre quem pode fazer recomendação de
+investimento; conferir antes de mudar isso.
+
 **Privacidade:** pelo caminho 2, a pergunta e os dados da carteira vão ao
 provedor que a pessoa escolheu. Pelo caminho 3 na nuvem, ficam na Cloudflare.
 Pelo caminho 1, a IA da pessoa recebe o que as ferramentas devolvem. A
@@ -553,6 +561,41 @@ plano pago da Cloudflare quando o grátis não couber.
 O preço final soma os itens que o plano pago incluir. Os números de
 agregadores vêm de um relato de desenvolvedor e precisam de cotação oficial
 antes de qualquer decisão.
+
+## 18. O que já está no código (branch motor-de-dados)
+
+Tudo roda com `npm test`, só com o Node, sem pacote novo. 84 testes.
+
+| Arquivo | O que faz |
+| --- | --- |
+| `src/motor/origem.js` | Registro de origem em blocos, imutável, com correções |
+| `src/motor/alertas.js` | Índice ordenado de alertas, rearme com margem, guardado no banco |
+| `src/motor/roteador.js` | Nota de saúde, disjuntor, esquecimento, exploração, licença |
+| `src/motor/consenso.js` | Confirmado, fonte única, em dúvida, velho; último confirmado no banco |
+| `src/motor/kalman.js` | Filtro de Kalman com faixa de confiança |
+| `src/motor/exibir.js` | Trava: estimativa nunca sai como cotação |
+| `src/motor/agendador.js` | Busca adaptativa e divisão da cota |
+| `src/motor/adaptadores.js` | Fichas de fontes (HTTP e MCP) e quarentena |
+| `src/motor/mercado.js` | Linha de montagem: busca, origem, Kalman, consenso, alertas |
+| `src/motor/cofre.js` | Chaves da pessoa cifradas (AES-GCM com HKDF) |
+| `src/motor/propor-ficha.js` | A IA propõe a ficha de uma API nova, com travas |
+| `src/conversa/` | Ferramentas, reconhecedor, conferência de números, provedores de IA |
+| `src/mcp/servidor.js` | Servidor MCP de mão dupla, com pedidos pendentes |
+| `scripts/agente-noturno.js` | Confere as fichas e prepara o PR |
+| `fontes/` | Fichas da brapi (REST e MCP), ainda não conferidas numa chamada real |
+
+Medido nos testes ([medido]):
+- a faixa de 95% contém o preço verdadeiro em 95,6% das vezes (simulação de
+  40 pregões);
+- a busca adaptativa fez 791 buscas num pregão simulado de 30 ativos, contra
+  11.700 buscando a cada minuto, sem perder nenhum alerta;
+- o índice de alertas deu o mesmo resultado que conferir um por um em 2.000
+  alertas e 500 preços;
+- no teste de caos, nenhuma cotação confirmada ficou a mais de 0,5% da verdade
+  com uma fonte mentindo 3%.
+
+Falta ligar as peças nos Durable Objects do Worker (Coordenador, Mercado, rotas,
+login Google, transporte HTTP do MCP) e publicar, o que espera o sim do Paulo.
 
 ## Fontes consultadas em 12/12/2026
 

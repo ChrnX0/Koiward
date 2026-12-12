@@ -1,4 +1,18 @@
-# Vigia de ações
+# Tickwell
+
+## Motor de dados (em construção)
+
+O desenho completo está em [docs/arquitetura.md](docs/arquitetura.md). O código fica em `src/motor`, `src/conversa` e `src/mcp`, e os testes rodam com:
+
+```
+npm test
+```
+
+Só precisa do Node 22 ou mais novo; nenhum pacote extra.
+
+---
+
+# Vigia de ações (versão pessoal, protótipo)
 
 Um Worker com um único Durable Object na Cloudflare (plano grátis). Ele:
 

@@ -1,0 +1,48 @@
+# Agente noturno: confere as fichas de fontes e abre um PR quando uma quebra.
+# Começa só com disparo manual. Para rodar toda noite, tire o "#" das linhas de
+# "schedule" (decisão do Paulo: gasta minutos do Actions de um repo privado e,
+# com IA, chamadas pagas).
+name: Agente noturno
+
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "17 8 * * *"   # 5h17 em Brasília
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Testes do motor
+        run: npm test
+      - name: Conferir fichas contra as fontes reais
+        id: conferir
+        continue-on-error: true
+        env:
+          TICKWELL_CHAVE_BRAPI_COTACAO: ${{ secrets.TICKWELL_CHAVE_BRAPI_COTACAO }}
+          TICKWELL_IA_CHAVE: ${{ secrets.TICKWELL_IA_CHAVE }}
+          TICKWELL_IA_MODELO: ${{ vars.TICKWELL_IA_MODELO }}
+        run: node scripts/agente-noturno.js
+      - name: Abrir PR com o diagnóstico (e a correção, se a IA propôs)
+        if: steps.conferir.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ramo="agente/fontes-$(date +%Y%m%d-%H%M)"
+          git config user.name "agente-noturno"
+          git config user.email "agente-noturno@users.noreply.github.com"
+          git checkout -b "$ramo"
+          mkdir -p docs/agente && mv relatorio-agente.md "docs/agente/$(date +%Y-%m-%d).md"
+          git add docs/agente fontes
+          git commit -m "Agente noturno: fontes quebradas em $(date +%Y-%m-%d)"
+          git push -u origin "$ramo"
+          gh pr create --draft --title "Agente noturno: fontes quebradas" \
+            --body "O agente noturno achou fichas quebradas. O relatório está em docs/agente. Se a IA propôs uma correção, ela está em fontes/ e entra em quarentena até concordar com as outras fontes."
