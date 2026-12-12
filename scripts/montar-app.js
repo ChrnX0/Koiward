@@ -21,6 +21,13 @@ trocar("</head>", `<link rel="manifest" href="/manifest.webmanifest">
 <style>.proto{display:none!important}</style>
 <script src="/config.js"></script>
 </head>`);
+// O script do protótipo fica dentro de um bloco { ... }, então as variáveis dele
+// não são vistas de fora. Esta "porta" entrega à ponte só o que ela usa.
+const fimDoBloco = html.lastIndexOf("}\n</script>");
+if (fimDoBloco < 0) throw new Error("não achei o fim do bloco do script do protótipo");
+html = html.slice(0, fimDoBloco) +
+  "window.TW={ST,POS,A,render:()=>render(),toast:(t)=>toast(t),num:(s)=>num(s),$:(s)=>$(s)};\n" +
+  html.slice(fimDoBloco);
 // A ponte roda depois do script do protótipo (precisa das funções dele já criadas).
 const fim = html.lastIndexOf("</body>");
 if (fim < 0) throw new Error("não achei </body> no protótipo");

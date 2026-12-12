@@ -6,6 +6,8 @@
 // protótipo muda, scripts/montar-app.js gera um index.html novo e esta ponte segue igual.
 (() => {
   "use strict";
+  // O que o protótipo entrega pela "porta" (ver scripts/montar-app.js).
+  const { ST, POS, A, render, toast, num, $ } = window.TW;
   const CFG = window.TICKWELL_CONFIG || {};
   const fb = CFG.firebase || {};
   const loginLigado = !!(fb.apiKey && fb.projectId && fb.appId);
