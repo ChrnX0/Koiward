@@ -29,3 +29,10 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - O perfil edge-perfil-fotos ocupa uns 8,5 MB e pode ser apagado sem problema. Eu só o recriaria se for tirar fotos de novo. Os outros arquivos em C:\vigia-acoes\prototipo também podem ser apagados, mas servem para repetir as fotos.
 
 - 12/12/2026 00:39 - Repositorio privado ChrnX0/Tickwell criado com 'gh repo create' (pedido do Paulo). .gitignore ganhou dist/, *.log e prototipo/edge-perfil-fotos/. 'git init -b main', varredura de segredos sem achados, primeiro commit e push para origin/main.
+
+## 12/12/2026, 00h55 a 01h00 (Brasília): 3 direções novas de design do Tickwell
+- Por quê: o Paulo achou as primeiras direções genéricas e pediu escuro e identidade própria.
+- Criei a pasta C:\vigia-acoes\design\direcoes-2 com index.html (as 3 telas lado a lado, dados fictícios) e foto.ps1 (tira a foto com o Edge sem janela, usando o perfil separado C:\vigia-acoes\prototipo\edge-perfil-fotos; o perfil do Paulo não foi tocado).
+- Rodei foto.ps1 duas vezes: a primeira foto serviu para a auditoria; depois apliquei 12 pequenas edições no index.html (números, mostrador, títulos, espaçamento) e tirei a foto final lado-a-lado.png.
+- Um comando PowerShell direto falhou antes de rodar (erro de sintaxe com $null); troquei pelo script foto.ps1. Nada foi alterado por esse erro.
+- Commit e push dessa pasta para github.com/ChrnX0/Tickwell (branch main).
