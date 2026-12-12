@@ -36,3 +36,9 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - Rodei foto.ps1 duas vezes: a primeira foto serviu para a auditoria; depois apliquei 12 pequenas edições no index.html (números, mostrador, títulos, espaçamento) e tirei a foto final lado-a-lado.png.
 - Um comando PowerShell direto falhou antes de rodar (erro de sintaxe com $null); troquei pelo script foto.ps1. Nada foi alterado por esse erro.
 - Commit e push dessa pasta para github.com/ChrnX0/Tickwell (branch main).
+
+## 12/12/2026, 01h05 a 01h12 (Brasília): telas do Tickwell a partir dos vieses
+- Por quê: o Paulo pediu telas eficientes e óbvias, com um estudo de vieses comportamentais aplicado ao app inteiro.
+- Criei C:\vigia-acoes\design\vieses com index.html (6 telas com anotações e a tabela dos 14 vieses com fontes) e foto.ps1 (foto com o Edge sem janela, perfil separado de fotos).
+- Rodei foto.ps1 duas vezes. Entre elas mudei o título da tela de venda, que quebrava no meio do preço.
+- Commit e push para github.com/ChrnX0/Tickwell (branch main).
