@@ -10,6 +10,12 @@ npm test
 
 Só precisa do Node 22 ou mais novo; nenhum pacote extra.
 
+O Worker do app é o `wrangler.tickwell.toml` (separado do `wrangler.toml`, que é o vigia pessoal). Para testar no computador, sem publicar:
+
+```
+npx wrangler dev -c wrangler.tickwell.toml
+```
+
 ---
 
 # Vigia de ações (versão pessoal, protótipo)

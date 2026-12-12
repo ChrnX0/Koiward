@@ -568,7 +568,7 @@ antes de qualquer decisão.
 
 ## 18. O que já está no código (branch motor-de-dados)
 
-Tudo roda com `npm test`, só com o Node, sem pacote novo. 96 testes.
+Tudo roda com `npm test`, só com o Node, sem pacote novo. 103 testes.
 
 | Arquivo | O que faz |
 | --- | --- |
@@ -587,6 +587,10 @@ Tudo roda com `npm test`, só com o Node, sem pacote novo. 96 testes.
 | `src/mcp/servidor.js` | Servidor MCP de mão dupla, com pedidos pendentes |
 | `scripts/agente-noturno.js` | Confere as fichas e prepara o PR |
 | `fontes/` | Fichas da brapi (REST e MCP), ainda não conferidas numa chamada real |
+| `src/worker/tickwell.js` | Worker de entrada: confere o login e chama o Coordenador da pessoa |
+| `src/worker/auth.js` | Confere o token do Firebase (RS256, chaves públicas do Google) |
+| `src/worker/coordenador.js` | Durable Object por pessoa: fontes, chaves, alertas, carteira, notas, conversa, MCP, pedidos, avisos e alarme adaptativo |
+| `wrangler.tickwell.toml` | Configuração do Worker "tickwell" (separado do vigia pessoal) |
 
 Medido nos testes ([medido]):
 - a faixa de 95% contém o preço verdadeiro em 95,6% das vezes (simulação de
@@ -606,8 +610,32 @@ chave podia ir para outro dono em hospedagem compartilhada ou seguir um
 redirecionamento; e a conferência de números aceitava número com sinal trocado
 ou citado com o id de outro número.
 
-Falta ligar as peças nos Durable Objects do Worker (Coordenador, Mercado, rotas,
-login Google, transporte HTTP do MCP) e publicar, o que espera o sim do Paulo.
+### Ligado no Worker, sem publicar
+
+O Worker "tickwell" já tem as rotas do app (`/api/...`) e do MCP (`/mcp`), com
+um Coordenador por pessoa. Os testes de ponta a ponta (`test/worker.test.js`)
+rodam o Worker inteiro no Node: login com token assinado, fonte do catálogo
+com chave cifrada, cotação, alerta disparado pelo alarme, conversa, carteira
+com preço médio, e um pedido do MCP que só vale depois de confirmado.
+
+Ainda não feito:
+- o login OAuth que o Claude e o ChatGPT pedem para adicionar um conector
+  (hoje o `/mcp` aceita o mesmo token do app);
+- o cliente MCP de verdade (as fichas MCP ainda não são executadas);
+- o Mercado compartilhado, que espera uma fonte grátis que permita
+  redistribuir;
+- aviso fora do app (Telegram, notificação no celular); hoje os avisos ficam
+  em `/api/avisos`;
+- [não verificado] o pacote montado pelo Wrangler: este computador não tem o
+  Wrangler, e instalar pede o seu sim. O `npx wrangler deploy --dry-run -c
+  wrangler.tickwell.toml` no Dell confere isso.
+
+Passos seus para publicar (cada um espera o seu sim):
+1. criar o projeto no Firebase, ligar o login Google e pôr o id em
+   `FIREBASE_PROJECT_ID`;
+2. `npx wrangler secret put SEGREDO_COFRE -c wrangler.tickwell.toml` com um
+   texto aleatório de 32 caracteres ou mais;
+3. `npx wrangler deploy -c wrangler.tickwell.toml`.
 
 ## Fontes consultadas em 12/12/2026
 

@@ -1,0 +1,166 @@
+// Testes de ponta a ponta do Worker do Tickwell, no Node, com um Coordenador
+// de verdade (banco SQLite do teste), login com token assinado por uma chave de
+// teste e uma fonte de cotações falsa.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createSign } from "node:crypto";
+import { criarSqlDeTeste } from "./apoio/sqlite-do.js";
+import { criarWorker, Coordenador } from "../src/worker/tickwell.js";
+import { conferirToken, chaveDoCertificado } from "../src/worker/auth.js";
+
+const dir = new URL("./apoio/chave-de-teste/", import.meta.url);
+const PRIVADA = readFileSync(new URL("chave-privada-de-teste.pem", dir), "utf8");
+const CERT = readFileSync(new URL("certificado-de-teste.pem", dir), "utf8");
+const PROJETO = "tickwell-teste";
+let agora = Date.UTC(2026, 11, 14, 15, 0);
+
+function token(dados = {}, { kid = "k1" } = {}) {
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const s = Math.floor(agora / 1000);
+  const corpo = `${b64({ alg: "RS256", kid, typ: "JWT" })}.${b64({
+    aud: PROJETO, iss: `https://securetoken.google.com/${PROJETO}`, sub: "ana", iat: s - 10, auth_time: s - 10, exp: s + 3600, ...dados })}`;
+  const assinatura = createSign("RSA-SHA256").update(corpo).sign(PRIVADA).toString("base64url");
+  return `${corpo}.${assinatura}`;
+}
+
+const chaves = async () => new Map([["k1", await chaveDoCertificado(CERT)]]);
+
+// Fonte falsa no formato da ficha da brapi do catálogo.
+let precoFalso = 37.42;
+const pedidosExternos = [];
+const fetchExterno = async (url) => {
+  pedidosExternos.push(String(url));
+  return { ok: true, status: 200, type: "basic", json: async () => ({ results: [{ symbol: "PETR4", regularMarketPrice: precoFalso, regularMarketTime: new Date(agora - 60_000).toISOString(), currency: "BRL" }] }) };
+};
+
+function ambiente() {
+  const objetos = new Map();
+  const alarmes = new Map();
+  const env = {
+    FIREBASE_PROJECT_ID: PROJETO, SEGREDO_COFRE: "c".repeat(40),
+    __relogio: () => agora, __fetch: fetchExterno,
+    COORDENADOR: {
+      idFromName: (nome) => nome,
+      get: (nome) => {
+        if (!objetos.has(nome)) {
+          const ctx = { storage: { sql: criarSqlDeTeste(), setAlarm: async (t) => alarmes.set(nome, t), deleteAlarm: async () => alarmes.delete(nome) } };
+          objetos.set(nome, new Coordenador(ctx, env));
+        }
+        return objetos.get(nome);
+      },
+    },
+  };
+  return { env, objetos, alarmes, worker: criarWorker({ obterChaves: chaves }) };
+}
+
+async function chamar(amb, metodo, caminho, corpo, tok = token()) {
+  const r = await amb.worker.fetch(new Request(`https://tickwell.exemplo${caminho}`, {
+    method: metodo, headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+  }), amb.env);
+  return { status: r.status, json: await r.json() };
+}
+
+test("login: token bom passa; vencido, de outro projeto, adulterado ou sem token não", async () => {
+  const ok = await conferirToken(token(), { projeto: PROJETO, obterChaves: chaves, agora });
+  assert.equal(ok.uid, "ana");
+  await assert.rejects(conferirToken(token({ exp: Math.floor(agora / 1000) - 3600 }), { projeto: PROJETO, obterChaves: chaves, agora }), /vencido/);
+  await assert.rejects(conferirToken(token({ aud: "outro" }), { projeto: PROJETO, obterChaves: chaves, agora }), /outro projeto/);
+  await assert.rejects(conferirToken(token({}, { kid: "k9" }), { projeto: PROJETO, obterChaves: chaves, agora }), /desconhecida/);
+  const [c, , a] = token().split(".");
+  const falso = `${c}.${Buffer.from(JSON.stringify({ sub: "beto", aud: PROJETO })).toString("base64url")}.${a}`;
+  await assert.rejects(conferirToken(falso, { projeto: PROJETO, obterChaves: chaves, agora }), /assinatura/);
+  const amb = ambiente();
+  assert.equal((await chamar(amb, "GET", "/api/alertas", undefined, "")).status, 401);
+});
+
+test("o cabeçalho interno de uid enviado pelo cliente é ignorado", async () => {
+  const amb = ambiente();
+  const r = await amb.worker.fetch(new Request("https://tickwell.exemplo/api/alertas", {
+    headers: { authorization: `Bearer ${token()}`, "x-tickwell-uid": "beto" } }), amb.env);
+  assert.equal(r.status, 200);
+  assert.ok(amb.objetos.has("ana") && !amb.objetos.has("beto"));
+});
+
+test("fluxo completo: fonte do catálogo com chave, cotação, alerta, aviso e conversa", async () => {
+  const amb = ambiente();
+  // a chave vai cifrada e nunca volta na listagem
+  assert.equal((await chamar(amb, "POST", "/api/fontes", { catalogo: "brapi-cotacao", chave: "segredo-da-ana" })).json.quarentena, false);
+  const fontes = (await chamar(amb, "GET", "/api/fontes")).json;
+  assert.doesNotMatch(JSON.stringify(fontes), /segredo-da-ana/);
+  const banco = amb.objetos.get("ana").sql.exec("SELECT chave FROM fontes_pessoa").one().chave;
+  assert.doesNotMatch(banco, /segredo-da-ana/);
+
+  const c = (await chamar(amb, "GET", "/api/cotacao/petr4")).json;
+  assert.equal(c.estado, "fonte_unica");
+  assert.equal(c.mostrar.preco, 37.42);
+  assert.match(pedidosExternos.at(-1), /brapi\.dev\/api\/quote\/PETR4\?token=segredo-da-ana/);
+
+  // alerta, alarme marcado pelo agendador e disparo no alarme
+  assert.ok((await chamar(amb, "POST", "/api/alertas", { ativo: "PETR4", lado: "acima", limite: 38 })).json.ok);
+  assert.ok(amb.alarmes.get("ana") > agora);
+  precoFalso = 38.5;
+  // longe do alerta (1,5%), o agendador espera até 15 min; depois disso o alarme busca
+  agora += 16 * 60_000;
+  await amb.objetos.get("ana").alarm();
+  const avisos = (await chamar(amb, "GET", "/api/avisos")).json.avisos;
+  assert.match(avisos[0].texto, /PETR4 passou de 38/);
+
+  // conversa sem IA: o reconhecedor responde com fonte e hora
+  const conv = (await chamar(amb, "POST", "/api/conversa", { pergunta: "quanto está PETR4?" })).json;
+  assert.equal(conv.via, "reconhecedor");
+  assert.match(conv.texto, /38,50 \(brapi-cotacao, \d\d:\d\d\)/);
+  precoFalso = 37.42;
+});
+
+test("carteira: compra, compra e venda dão o preço médio certo", async () => {
+  const amb = ambiente();
+  await chamar(amb, "POST", "/api/lancamentos", { ativo: "VALE3", tipo: "compra", quantidade: 10, preco: 60, data: "2026-12-01" });
+  await chamar(amb, "POST", "/api/lancamentos", { ativo: "VALE3", tipo: "compra", quantidade: 30, preco: 70, data: "2026-12-02", taxas: 10 });
+  const v = (await chamar(amb, "POST", "/api/lancamentos", { ativo: "VALE3", tipo: "venda", quantidade: 20, preco: 80, data: "2026-12-03" })).json;
+  assert.equal(v.quantidade, 20);
+  assert.equal(v.precoMedio, (10 * 60 + 30 * 70 + 10) / 40);
+  assert.equal((await chamar(amb, "POST", "/api/lancamentos", { ativo: "VALE3", tipo: "venda", quantidade: 99, preco: 80, data: "2026-12-03" })).status, 400);
+});
+
+test("MCP pelo Worker: a IA de fora propõe, a pessoa confirma no app e só então vale", async () => {
+  const amb = ambiente();
+  const lista = (await chamar(amb, "POST", "/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list" })).json;
+  assert.ok(lista.result.tools.length >= 8);
+  const r = (await chamar(amb, "POST", "/mcp", { jsonrpc: "2.0", id: 2, method: "tools/call",
+    params: { name: "lancar_operacao", arguments: { ativo: "ITSA4", tipo: "compra", quantidade: 100, preco: 10, data: "2026-12-10" } } })).json;
+  const pedido = r.result.structuredContent.pedido;
+  assert.equal((await chamar(amb, "GET", "/api/posicoes")).json.posicoes.length, 0); // nada mudou ainda
+  // outra pessoa não consegue confirmar o pedido da Ana
+  assert.equal((await chamar(amb, "POST", `/api/pedidos/${pedido}`, { confirmar: true }, token({ sub: "beto" }))).status, 400);
+  const ok = (await chamar(amb, "POST", `/api/pedidos/${pedido}`, { confirmar: true })).json;
+  assert.equal(ok.estado, "confirmado");
+  assert.deepEqual((await chamar(amb, "GET", "/api/posicoes")).json.posicoes, [{ ativo: "ITSA4", quantidade: 100, precoMedio: 10, moeda: "BRL" }]);
+});
+
+test("conversa: sem chave de IA e sem reserva, pergunta livre recebe a orientação", async () => {
+  const amb = ambiente();
+  const r = (await chamar(amb, "POST", "/api/conversa", { pergunta: "qual a melhor estratégia para dividendos?" })).json;
+  assert.equal(r.via, "nenhum");
+  assert.match(r.texto, /cadastre sua chave de IA/);
+});
+
+test("conversa com a chave de IA da pessoa: a chave só vai para o provedor dela", async () => {
+  const amb = ambiente();
+  const visto = [];
+  amb.env.__fetch = async (url, init) => {
+    visto.push({ url: String(url), init });
+    if (String(url).startsWith("https://api.anthropic.com/")) {
+      const n = visto.filter((v) => v.url.startsWith("https://api.anthropic.com/")).length;
+      const content = n === 1 ? [{ type: "tool_use", id: "t1", name: "alertas", input: {} }] : [{ type: "text", text: "Você tem 0 [n1] alertas." }];
+      return { ok: true, json: async () => ({ content, stop_reason: n === 1 ? "tool_use" : "end_turn" }) };
+    }
+    return fetchExterno(url);
+  };
+  await chamar(amb, "POST", "/api/ia", { provedor: "anthropic", modelo: "modelo-de-teste", chave: "sk-da-ana" });
+  const r = (await chamar(amb, "POST", "/api/conversa", { pergunta: "tenho algum aviso configurado?" })).json;
+  assert.equal(r.via, "anthropic");
+  assert.ok(visto.every((v) => !JSON.stringify(v).includes("sk-da-ana") || v.url === "https://api.anthropic.com/v1/messages"));
+  assert.equal((await chamar(amb, "POST", "/api/ia", { provedor: "meu-servidor", modelo: "m", chave: "k" })).status, 400);
+});

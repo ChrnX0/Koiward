@@ -1,0 +1,28 @@
+# Configuração do Tickwell (o app para todo mundo) na Cloudflare.
+# O wrangler.toml continua sendo o vigia pessoal do Paulo; este é outro Worker.
+# Nada disto foi publicado. Para testar no computador: npx wrangler dev -c wrangler.tickwell.toml
+name = "tickwell"
+main = "src/worker/tickwell.js"
+compatibility_date = "2026-11-01"
+
+# Um Coordenador (Durable Object em SQLite) por pessoa
+[[durable_objects.bindings]]
+name = "COORDENADOR"
+class_name = "Coordenador"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Coordenador"]
+
+# IA da Cloudflare (reserva grátis da conversa, 10.000 neurons/dia para a conta inteira).
+# Só é usada se MODELO_RESERVA tiver um modelo; vazio = reserva desligada.
+[ai]
+binding = "AI"
+
+[vars]
+FIREBASE_PROJECT_ID = ""        # id do projeto Firebase (o Paulo cria o projeto)
+MODELO_RESERVA = ""             # ex.: "@cf/meta/llama-3.1-8b-instruct-fp8-fast" (testar ferramentas antes)
+PERGUNTAS_RESERVA_POR_DIA = "5" # por pessoa
+
+# Segredo (não vai aqui): npx wrangler secret put SEGREDO_COFRE -c wrangler.tickwell.toml
+# (32 caracteres ou mais; cifra as chaves das pessoas)
