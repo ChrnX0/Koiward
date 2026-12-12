@@ -18,7 +18,7 @@ trocar("</head>", `<link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icone-192.png">
 <meta name="theme-color" content="#111317">
-<style>.proto{display:none!important}</style>
+<style>.proto{display:none!important}.nologin .app{grid-template-columns:minmax(0,1fr)!important}</style>
 <script src="/config.js"></script>
 </head>`);
 // O script do protótipo fica dentro de um bloco { ... }, então as variáveis dele
