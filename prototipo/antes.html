@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vigia de ações: protótipo</title>
+<meta name="claude:search" content="Protótipo clicável de um painel pessoal de ações, ETFs e cripto, com carteira, listas personalizáveis, alertas e status do sistema. Funciona no celular e no computador, com dados fictícios. Lembra um app de corretora ou um rastreador de investimentos como Yahoo Finance ou Kinvo.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#0d0d0c,#f1f1ee);--mute:light-dark(#5f5f5a,#a3a39d);
+--plane:light-dark(#d8d8d4,#2a2a28);--plane2:light-dark(#efefec,#222221);--line:light-dark(#c6c6c1,#3a3a37);
+--y:#ffe600;--up:light-dark(#137a45,#56c98d);--dn:light-dark(#bd2f17,#ff7d61);--calm:light-dark(#6d6d67,#9c9c95)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.proto{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:6px 16px;background:var(--plane);font-size:13px}
+.proto b{font-weight:600}.proto select{font-size:14px;padding:4px 6px;border:1px solid var(--line);background:var(--bg);border-radius:6px}
+.proto label{display:flex;gap:6px;align-items:center}
+.app{display:grid;grid-template-columns:minmax(0,1fr);min-height:calc(100dvh - 40px)}
+.side{display:none}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+.mark{font-weight:700;font-size:20px;letter-spacing:-.02em;margin-right:auto}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:99px;font-size:13px;font-weight:600;background:var(--y);color:#0d0d0c;white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:#0d0d0c}
+.pill.closed{background:var(--plane);color:var(--ink)}.pill.closed i{background:var(--mute)}
+.pill.off{background:var(--dn);color:#fff}.pill.off i{background:#fff}
+.ib{width:44px;height:44px;display:grid;place-items:center;border:0;background:none;border-radius:10px}
+.ib{color:inherit}.ib:hover{background:var(--plane2)}
+.ib svg,.nav svg,.side svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{padding:16px 16px 110px;max-width:1240px;width:100%;margin:0 auto}
+h1{font-size:clamp(30px,6vw,44px);line-height:1.05;margin:0;font-weight:600;letter-spacing:-.02em}
+h2{font-size:19px;margin:0;font-weight:600}
+h3{font-size:16px;margin:0;font-weight:600}
+.sub{color:var(--mute);font-size:14px}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 10px;font-size:12px;color:var(--mute);text-decoration:none;min-height:56px}
+.nav a[aria-current]{color:var(--ink);font-weight:600}
+.nav .fab{align-self:center;justify-self:center;width:52px;height:52px;border-radius:16px;border:0;background:var(--ink);color:var(--bg);display:grid;place-items:center}
+.nav .fab svg{stroke:var(--bg)}
+.grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.card{background:var(--plane2);border-radius:14px;padding:16px}
+.card.flat{background:none;border:1px solid var(--line)}
+.hero{padding:6px 0 4px}
+.big{font-size:clamp(36px,9vw,52px);font-weight:600;letter-spacing:-.03em;line-height:1.05}
+.row{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.wrap{flex-wrap:wrap}
+.up{color:var(--up)}.dn{color:var(--dn)}.calm{color:var(--calm)}
+.tag{display:inline-block;font-size:12px;padding:2px 7px;border-radius:6px;background:var(--plane);color:var(--ink);white-space:nowrap}
+.tag.live{background:var(--ink);color:var(--bg)}
+.seg{display:inline-flex;background:var(--plane);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:none;padding:8px 12px;border-radius:8px;font-size:14px;min-height:38px}
+.seg button[aria-pressed=true]{background:var(--bg);font-weight:600}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 14px;min-height:44px;font-size:15px}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.btn.ghost{border-color:transparent;background:none;text-decoration:underline;text-underline-offset:3px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 14px;font-size:14px;min-height:40px;display:inline-flex;gap:6px;align-items:center}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.list{display:flex;flex-direction:column}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);background:none;border-left:0;border-right:0;border-top:0;text-align:left;width:100%}
+.it:last-child{border-bottom:0}
+.it:hover{background:var(--plane2)}
+.tk{font-weight:600}.nm{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.px{text-align:right}.px small{display:block;font-size:12px;color:var(--mute)}
+.chg{min-width:70px;text-align:right;font-weight:600}
+.bar{height:8px;border-radius:4px;background:var(--plane);position:relative;overflow:hidden}
+.bar>i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);border-radius:4px}
+.bar>b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--dn)}
+.meter{display:grid;grid-template-columns:repeat(30,1fr);gap:3px}
+.meter i{aspect-ratio:1;border-radius:3px;background:var(--plane)}
+.meter i.on{background:var(--ink)}.meter i.auto{background:var(--y);outline:1px solid #0d0d0c}
+.money{transition:filter .2s}
+.priv .money{filter:blur(7px)}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.kv div{display:flex;flex-direction:column}.kv span{font-size:13px;color:var(--mute)}.kv strong{font-size:18px;font-weight:600}
+.blk{position:relative}
+.blk .ctl{display:none;gap:6px;margin-top:10px}
+.editing .blk{outline:2px dashed var(--line);outline-offset:3px}
+.editing .blk .ctl{display:flex}
+.alert{border-left:4px solid var(--ink);padding:12px 14px;background:var(--plane2);border-radius:0 12px 12px 0;display:flex;flex-direction:column;gap:8px}
+.alert.urg{border-left-color:var(--dn)}
+.banner{padding:12px 14px;border-radius:12px;background:var(--plane);font-size:15px;margin-bottom:14px}
+.banner.off{background:var(--dn);color:#fff}
+.sk{background:linear-gradient(90deg,var(--plane2),var(--plane),var(--plane2));background-size:200% 100%;animation:sh 1.2s linear infinite;border-radius:10px;color:transparent!important}
+@keyframes sh{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.sk{animation:none}.money{transition:none}}
+.stale{opacity:.55}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:13px;color:var(--mute);font-weight:500;text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{padding:10px 6px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+svg.ch{width:100%;height:190px;display:block}
+.sheet{position:fixed;inset:0;z-index:20;display:none;background:rgb(0 0 0/.45);align-items:end;justify-content:center}
+.sheet.open{display:flex}
+.panel{background:var(--bg);width:100%;max-width:560px;max-height:92dvh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.field>span{font-size:13px;color:var(--mute)}
+.field input,.field select,.field textarea{font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:46px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:30;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;display:none;gap:14px;align-items:center;font-size:15px;max-width:92vw}
+.toast.show{display:flex}.toast button{background:none;border:0;color:var(--y);font-weight:600;text-decoration:underline}
+.note{font-size:13px;color:var(--mute)}
+.stack3{display:flex;height:14px;border-radius:4px;overflow:hidden}
+.stack3 i{display:block;height:100%}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.sw:last-child{border-bottom:0}
+.tog{appearance:none;width:46px;height:28px;border-radius:99px;background:var(--plane);position:relative;flex:none;border:0}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--bg);box-shadow:0 1px 2px rgb(0 0 0/.3);transition:left .15s}
+.tog:checked{background:var(--ink)}.tog:checked::after{left:21px}
+.frame main{max-width:420px}
+.nologin .nav,.nologin .side,.nologin .top .ib,.nologin #pill{display:none!important}
+.nologin .app{grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){
+ .app{grid-template-columns:232px minmax(0,1fr)}
+ .side{display:flex;flex-direction:column;gap:4px;padding:18px 14px;border-right:1px solid var(--line);position:sticky;top:0;height:100dvh}
+ .side .mark{margin:0 0 18px 8px}
+ .side a{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:10px;color:var(--mute);text-decoration:none;font-size:15px}
+ .side a[aria-current]{background:var(--plane2);color:var(--ink);font-weight:600}
+ .side .btn{margin-top:14px}
+ .side .foot{margin-top:auto;font-size:13px;color:var(--mute);padding:8px}
+ .top .mark{visibility:hidden}
+ .hide-d{display:none}
+ .nav{display:none}
+ main{padding:24px 28px 60px}
+ .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .g3{grid-template-columns:2fr 1fr}
+ .span2{grid-column:1/-1}
+ .sheet{align-items:center}.panel{border-radius:18px}
+ .toast{bottom:28px}
+ .frame .app{grid-template-columns:minmax(0,1fr);max-width:420px;margin:16px auto;border:10px solid var(--ink);border-radius:36px;overflow:hidden;height:820px;overflow-y:auto;position:relative}
+ .frame .side{display:none}.frame .nav{display:grid;position:sticky}.frame .top .mark{visibility:visible}
+ .frame .hide-d{display:grid}
+ .frame .g2,.frame .g3{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){table{font-size:14px}.hide-s{display:none}}
+</style>
+</head>
+<body>
+<div class="proto" role="region" aria-label="Controles do protótipo">
+ <b>Protótipo · todos os números são fictícios</b>
+ <label>Estado <select id="st"><option value="normal">Mercado aberto</option><option value="loading">Carregando</option><option value="closed">Mercado fechado</option><option value="off">Vigia offline</option><option value="empty">Primeiro uso (vazio)</option><option value="login">Sem login</option></select></label>
+ <label class="hide-s"><input type="checkbox" id="fr"> Ver como celular</label>
+</div>
+<div class="app" id="app">
+ <nav class="side" aria-label="Navegação">
+  <div class="mark">Vigia</div>
+  <a href="#inicio" data-r="inicio"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</a>
+  <a href="#listas" data-r="listas"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Listas</a>
+  <a href="#carteira" data-r="carteira"><svg viewBox="0 0 24 24"><path d="M3 7h18v13H3zM3 7l3-4h12l3 4M16 13h2"/></svg>Carteira</a>
+  <a href="#alertas" data-r="alertas"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg>Alertas</a>
+  <a href="#dados" data-r="dados"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Dados e ajustes</a>
+  <button class="btn pri" data-open="lanc">+ Lançar operação</button>
+  <div class="foot">Ctrl+K abre a busca e os comandos</div>
+ </nav>
+ <div>
+  <header class="top">
+   <div class="mark">Vigia</div>
+   <span class="pill" id="pill"><i></i><span id="pillt">Ao vivo · EUA e cripto</span></span>
+   <button class="ib" id="eye" aria-label="Esconder valores" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+   <a class="ib hide-d" href="#dados" aria-label="Dados e ajustes"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></a><button class="ib" data-open="cmd" aria-label="Buscar e comandos"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
+  </header>
+  <main id="main" tabindex="-1"></main>
+ </div>
+ <nav class="nav" aria-label="Navegação">
+  <a href="#inicio" data-r="inicio"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</a>
+  <a href="#listas" data-r="listas"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Listas</a>
+  <button class="fab" data-open="lanc" aria-label="Lançar operação"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <a href="#carteira" data-r="carteira"><svg viewBox="0 0 24 24"><path d="M3 7h18v13H3zM3 7l3-4h12l3 4M16 13h2"/></svg>Carteira</a>
+  <a href="#alertas" data-r="alertas"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg>Alertas</a>
+ </nav>
+</div>
+
+<div class="sheet" id="sh" role="dialog" aria-modal="true" aria-labelledby="sht"><div class="panel" id="shp"></div></div>
+<div class="toast" id="toast" role="status"><span id="toastt"></span><button id="undo">Desfazer</button></div>
+
+<script>
+{
+const FX=5.42; // dólar fictício
+const A={
+PETR4:{n:'Petrobras PN',m:'B3',p:37.42,d:-0.84,w:-1.2,s:1.8},
+ITUB4:{n:'Itaú Unibanco PN',m:'B3',p:34.10,d:0.62,w:1.9,s:1.3},
+WEGE3:{n:'WEG ON',m:'B3',p:44.85,d:-2.95,w:-6.4,s:1.6},
+VALE3:{n:'Vale ON',m:'B3',p:58.20,d:0.15,w:-2.1,s:1.7},
+BBAS3:{n:'Banco do Brasil ON',m:'B3',p:26.30,d:-0.40,w:-5.6,s:1.5},
+TAEE11:{n:'Taesa Unit',m:'B3',p:35.60,d:0.20,w:0.8,s:0.9},
+AAPL:{n:'Apple',m:'EUA',p:241.30,d:0.90,w:2.2,s:1.5},
+NVDA:{n:'NVIDIA',m:'EUA',p:138.40,d:-2.40,w:-3.1,s:3.0},
+MSFT:{n:'Microsoft',m:'EUA',p:422.10,d:0.35,w:-1.0,s:1.4},
+VOO:{n:'Vanguard S&P 500 ETF',m:'EUA',p:548.20,d:0.40,w:1.1,s:1.0},
+AMZN:{n:'Amazon',m:'EUA',p:205.70,d:1.20,w:3.4,s:2.0},
+BTC:{n:'Bitcoin',m:'Cripto',p:96400,d:-1.90,w:-4.0,s:3.2},
+ETH:{n:'Ethereum',m:'Cripto',p:3420,d:2.40,w:6.2,s:4.0}};
+const POS={PETR4:[200,33.80],ITUB4:[300,29.50],WEGE3:[120,47.90],TAEE11:[150,34.00],AAPL:[20,185],NVDA:[30,112],VOO:[12,470],BTC:[0.06,68000]};
+const CAIXA=8000;
+const CLS={'Ações BR':{m:'B3',alvo:40},'EUA':{m:'EUA',alvo:40},'Cripto':{m:'Cripto',alvo:10},'Caixa':{alvo:10}};
+let LISTS=[
+ {id:'fav',nome:'Favoritas',cor:'#0d0d0c',star:1,itens:['PETR4','AAPL','NVDA','BTC'],ent:{PETR4:35.1,AAPL:228,NVDA:121,BTC:71000}},
+ {id:'acomp',nome:'Acompanhando',cor:'#7a7a74',itens:['VALE3','BBAS3','MSFT','AMZN','ETH'],ent:{VALE3:61,BBAS3:27.4,MSFT:410,AMZN:190,ETH:2900}},
+ {id:'comprar',nome:'Quero comprar',cor:'#bd2f17',alvo:{WEGE3:[40,42],MSFT:[395,410],AMZN:[188,196]},itens:['WEGE3','MSFT','AMZN'],ent:{WEGE3:48.2,MSFT:415,AMZN:199}},
+ {id:'quedas',nome:'Caíram mais de 5% na semana',cor:'#c9a400',regra:'Variação em 7 dias abaixo de −5%',itens:null}];
+const DEF_BLOCKS=[['acao','Precisa de você',1],['lista','Lista fixada: Favoritas',1],['imposto','Imposto do mês',1],['vagas','Tempo real e dados',1],['metas','Meta de patrimônio',0],['prov','Próximos proventos',0],['risco','Risco em uma linha',0]];
+let ST={r:'inicio',state:'normal',priv:false,edit:false,lst:'fav',cols:{dia:1,ent:1,alvo:1},per:'6M',ctab:'pos',atab:'disp',bench:{CDI:1,IBOV:0,'S&P 500':1},cur:'BRL',blocks:DEF_BLOCKS.map(b=>b.slice()),aporte:3000,freq:{cart:'1h',list:'1d'},snoozed:{},bias:{semana:1,ruido:1,disp:1,checagem:1},tema:'dark',lang:'pt'};
+try{const s=JSON.parse(localStorage.getItem('vigia-proto')||'null');if(s){ST.blocks=s.blocks||ST.blocks;ST.bias=s.bias||ST.bias;ST.tema=s.tema||ST.tema;ST.lang=s.lang||ST.lang;ST.cols=s.cols||ST.cols;ST.freq=s.freq||ST.freq}}catch(e){}
+const save=()=>{try{localStorage.setItem('vigia-proto',JSON.stringify({blocks:ST.blocks,cols:ST.cols,freq:ST.freq,bias:ST.bias,tema:ST.tema,lang:ST.lang}))}catch(e){}};
+const $=s=>document.querySelector(s);
+const nf=(v,d=2)=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const brl=v=>'R$ '+nf(v,v>=10000?0:2);
+const pct=v=>(v>0?'+':v<0?'−':'')+nf(Math.abs(v),1)+'%';
+const px=t=>{const a=A[t];return a.m==='B3'?'R$ '+nf(a.p):'US$ '+nf(a.p,a.p>=1000?0:2)};
+const toBRL=t=>A[t].m==='B3'?1:FX;
+// cor por ruído: movimento menor que a oscilação diária típica fica neutro
+const cls=(v,s)=>ST.bias.ruido&&s&&Math.abs(v)<s?'calm':v>=0?'up':'dn';
+const srcTag=t=>{const m=A[t].m;if(ST.state==='closed')return '<span class="tag">fechamento</span>';return m==='B3'?'<span class="tag">B3 · 30 min</span>':'<span class="tag live">ao vivo</span>'};
+function rnd(seed){let x=seed;return()=>{x=(x*16807)%2147483647;return(x-1)/2147483646}}
+function series(seed,drift,vol,n=260){const r=rnd(seed);let v=100,o=[];for(let i=0;i<n;i++){v*=1+drift+(r()-.5)*vol;o.push(v)}return o}
+const SER={Carteira:series(7,.0007,.022),CDI:series(3,.00043,0),IBOV:series(11,.0003,.026),'S&P 500':series(5,.0006,.02)};
+function posVal(){let rows=[];for(const t in POS){const[q,pm]=POS[t],f=toBRL(t),v=q*A[t].p*f,c=q*pm*f;rows.push({t,q,pm,v,c,res:v-c,rp:(v/c-1)*100,dayv:v*A[t].d/100})}return rows}
+function totals(){const r=posVal();const v=r.reduce((a,b)=>a+b.v,0)+CAIXA,c=r.reduce((a,b)=>a+b.c,0)+CAIXA,day=r.reduce((a,b)=>a+b.dayv,0);let byc={};for(const k in CLS)byc[k]=0;r.forEach(x=>{const m=A[x.t].m;byc[m==='B3'?'Ações BR':m]+=x.v});byc.Caixa=CAIXA;const usd=r.filter(x=>A[x.t].m!=='B3').reduce((a,b)=>a+b.v,0);return{r,v,c,day,byc,usd}}
+function spark(arr,w=300,h=60){const mn=Math.min(...arr),mx=Math.max(...arr);return arr.map((v,i)=>(i/(arr.length-1)*w).toFixed(1)+','+(h-(v-mn)/(mx-mn||1)*h).toFixed(1)).join(' ')}
+function lineChart(id,sets,opts={}){requestAnimationFrame(()=>{const svg=document.getElementById(id);if(!svg)return;const W=svg.clientWidth||600,H=svg.clientHeight||190,pad=34;let all=sets.flatMap(s=>s.d);if(opts.band)all=all.concat(opts.band);if(opts.ref)all.push(opts.ref);const mn=Math.min(...all),mx=Math.max(...all);const y=v=>8+(H-26)*(1-(v-mn)/(mx-mn||1));const x=i=>(i/(sets[0].d.length-1))*(W-pad-6);let g='';if(opts.band)g+=`<rect x="0" width="${W-pad-6}" y="${y(opts.band[1])}" height="${y(opts.band[0])-y(opts.band[1])}" fill="var(--y)" opacity=".35"/><text x="4" y="${y(opts.band[1])-4}" font-size="12" fill="var(--ink)">zona de compra</text>`;if(opts.ref)g+=`<line x1="0" x2="${W-pad-6}" y1="${y(opts.ref)}" y2="${y(opts.ref)}" stroke="var(--mute)" stroke-dasharray="4 4"/><text x="4" y="${y(opts.ref)-4}" font-size="12" fill="var(--mute)">seu preço médio</text>`;sets.forEach(s=>{g+=`<polyline fill="none" stroke="${s.c}" stroke-width="${s.w||2}" ${s.dash?'stroke-dasharray="5 4"':''} points="${s.d.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ')}"/>`;const lv=s.d[s.d.length-1];g+=`<text x="${W-pad}" y="${y(lv)+4}" font-size="12" fill="${s.c}">${s.l||''}</text>`});svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g})}
+const ro=new ResizeObserver(()=>render());
+// ---------- telas ----------
+function vInicio(){
+ if(ST.state==='empty')return vVazio();
+ const T=totals(),mes=T.v*0.0118,dayp=T.day/T.v*100,noise=Math.abs(dayp)<0.9;
+ const per={'1M':22,'6M':130,'1A':260,'Tudo':260}[ST.per];
+ let h=(ST.bias.checagem&&ST.state==='normal'?`<p class="note" style="margin:0 0 10px">Você abriu o vigia há 2 h. Desde então, 1 coisa pede atenção e o resto é oscilação normal.</p>`:'')+`<div class="hero"><div class="sub">Patrimônio, em reais</div><div class="big money">${brl(T.v)}</div>
+ <div class="row wrap" style="margin-top:6px"><span class="up money" style="font-weight:600">+${brl(mes)} no mês</span><span class="up">(+1,2%)</span>
+ <span class="calm">· hoje ${pct(dayp)}${noise?', dentro da oscilação normal':''}</span></div></div>
+ <div class="card" style="margin:14px 0"><div class="row between wrap"><h2>Carteira contra o CDI</h2><div class="seg" role="group" aria-label="Período">${['1M','6M','1A','Tudo'].map(p=>`<button aria-pressed="${ST.per===p}" data-per="${p}">${p}</button>`).join('')}</div></div>
+ <svg class="ch" id="chHome" role="img" aria-label="Gráfico da carteira contra o CDI"></svg>
+ <div class="note">A carteira rende ${nf((SER.Carteira.at(-1)/SER.Carteira.at(-per)-1)*100,1)}% e o CDI ${nf((SER.CDI.at(-1)/SER.CDI.at(-per)-1)*100,1)}% no período. O dia a dia fica em segundo plano de propósito.</div></div>
+ <div class="grid g2 ${ST.edit?'editing':''}" id="blocks">`;
+ const vis=ST.blocks.filter(b=>b[2]);
+ vis.forEach((b,i)=>{h+=`<section class="card blk" aria-label="${b[1]}">${block(b[0],T)}<div class="ctl"><button class="btn" data-mv="${b[0]}" data-d="-1" ${i===0?'disabled':''} aria-label="Subir bloco">↑ Subir</button><button class="btn" data-mv="${b[0]}" data-d="1" ${i===vis.length-1?'disabled':''} aria-label="Descer bloco">↓ Descer</button><button class="btn" data-hide="${b[0]}">Ocultar</button></div></section>`});
+ h+='</div>';
+ const hid=ST.blocks.filter(b=>!b[2]);
+ h+=`<div style="margin-top:18px" class="row wrap">${ST.edit?`<span class="sub">Adicionar bloco:</span>${hid.map(b=>`<button class="chip" data-show="${b[0]}">+ ${b[1]}</button>`).join('')}<button class="btn" data-reset>Restaurar padrão</button><button class="btn pri" data-edit>Concluir</button>`:`<button class="btn" data-edit>Personalizar esta tela</button><span class="note">Arrume, esconda ou adicione blocos. A tela já funciona sem mexer em nada.</span>`}</div>`;
+ lineChart('chHome',[{d:SER.Carteira.slice(-per),c:'var(--ink)',l:'Carteira',w:2.5},{d:SER.CDI.slice(-per),c:'var(--mute)',l:'CDI',dash:1}]);
+ return h}
+function block(id,T){
+ if(id==='acao'){const n=alertsFired().filter(a=>!ST.snoozed[a.id]);return `<div class="row between"><h2>Precisa de você</h2><a href="#alertas" class="sub">Todos</a></div>`+(n.length?`<div class="grid" style="margin-top:10px">${n.slice(0,2).map(alertCard).join('')}</div>`:`<p class="sub">Nada pede ação agora. O resumo do pregão chega às 17h30.</p>`)}
+ if(id==='lista'){const L=LISTS[0];return `<div class="row between"><h2>★ Favoritas</h2><a href="#listas" class="sub">Abrir</a></div><div class="list">${L.itens.map(t=>rowItem(t,L)).join('')}</div>`}
+ if(id==='imposto'){const v=14300;return `<h2>Imposto do mês</h2><p class="sub" style="margin:4px 0 10px">Vendas de ações na B3 em dezembro</p><div class="bar"><i style="width:${v/200}%"></i></div><div class="row between" style="margin-top:8px"><span class="money">${brl(v)} vendidos</span><span class="sub">isenção até R$ 20.000</span></div><p class="note">Você ainda pode vender <span class="money">${brl(20000-v)}</span> em ações este mês sem DARF. ETFs não entram na isenção.</p>`}
+ if(id==='vagas'){const used=Object.keys(A).filter(t=>A[t].m==='EUA').length;return `<div class="row between"><h2>Tempo real e dados</h2><a href="#dados" class="sub">Detalhes</a></div><p class="sub" style="margin:4px 0 8px">${used} de 30 vagas de tempo real dos EUA</p><div class="meter" aria-hidden="true">${Array.from({length:30},(_,i)=>`<i class="${i<used-1?'on':i===used-1?'auto':''}"></i>`).join('')}</div><p class="note" style="margin-top:8px">B3: ${b3Used()} de 47 chamadas de hoje planejadas. Vigia online 99,2% do pregão nesta semana.</p>`}
+ if(id==='metas')return `<h2>Meta de patrimônio</h2><p class="sub">R$ 300 mil até dez/2028</p><div class="bar" style="margin:10px 0"><i style="width:${T.v/3000}%"></i></div><p class="note">No ritmo atual, aporte de <span class="money">R$ 2.900</span> por mês fecha a meta.</p>`;
+ if(id==='prov')return `<h2>Próximos proventos</h2><div class="list">${[['ITUB4','JCP · data com 15/12','R$ 61,20'],['TAEE11','Dividendos · pago 22/12','R$ 118,50']].map(p=>`<div class="it"><div><div class="tk">${p[0]}</div><div class="nm">${p[1]}</div></div><span></span><span class="money">${p[2]}</span></div>`).join('')}</div>`;
+ if(id==='risco')return `<h2>Risco em uma linha</h2><p>Maior posição: AAPL com 13% · <span class="money">${nf(T.usd/T.v*100,0)}%</span> em dólar · 3% em cripto</p><p class="note">Seu limite: nenhuma posição acima de 15%.</p>`;
+ return ''}
+function vVazio(){return `<h1>Vamos montar seu vigia</h1><p class="sub" style="max-width:60ch">Quatro passos e a tela já mostra alguma coisa útil. Dá para pular qualquer um, ou só olhar a carteira de demonstração.</p><button class="btn" data-demo style="margin-top:8px">Ver a demonstração</button>
+ <div class="grid" style="margin-top:18px;max-width:640px">
+ <div class="card"><h2>1. De onde vêm seus dados?</h2><p class="sub">Dá para começar sem nenhuma chave: cripto pela Coinbase e dólar e CDI pelo Banco Central já funcionam. Cada chave que você conectar destrava mais.</p><div class="list" style="margin-top:6px">${[['Sem chave','Cripto ao vivo, dólar e CDI','pronto'],['brapi','Ações da B3, 30 min de atraso','conectar'],['Alpaca','Ações dos EUA ao vivo','conectar']].map(f=>`<div class="it"><div><div class="tk">${f[0]}</div><div class="nm">${f[1]}</div></div><span></span>${f[2]==='pronto'?'<span class="tag">pronto</span>':'<button class="btn" data-open="fonte">Conectar</button>'}</div>`).join('')}</div><p class="note">Cada fonte tem um passo a passo com o link certo. A chave é testada na hora e depois só aparece o final dela.</p></div>
+ <div class="card"><h2>2. O que você quer acompanhar?</h2><p class="sub">Toque para pôr nas Favoritas.</p><div class="chips" style="flex-wrap:wrap">${['PETR4','ITUB4','VALE3','WEGE3','AAPL','NVDA','VOO','BTC'].map(t=>`<button class="chip" aria-pressed="false" data-pick>${t}</button>`).join('')}</div></div>
+ <div class="card"><h2>3. Você já tem alguma dessas?</h2><p class="sub">Escreva como falaria, por exemplo "comprei 100 ITUB4 a 29,50 em março".</p><button class="btn pri" data-open="lanc" style="margin-top:6px">Lançar minha primeira compra</button></div>
+ <div class="card"><h2>4. Onde avisar?</h2><div class="row wrap" style="margin-top:6px"><button class="chip" aria-pressed="true">Aqui no chat</button><button class="chip" aria-pressed="false">Telegram</button><button class="chip" aria-pressed="false">Notificação do celular</button></div><p class="note">No iPhone a notificação pede o app na Tela de Início.</p></div></div>`}
+function rowItem(t,L,extra){const a=A[t],wk=ST.bias.semana,vv=wk?a.w:a.d,c=cls(vv,wk?a.s*Math.sqrt(5):a.s),pos=POS[t];let right='';
+ if(L&&L.alvo&&L.alvo[t]&&ST.cols.alvo){const[lo,hi]=L.alvo[t],dist=(a.p/hi-1)*100;right=`<div style="width:110px" class="hide-s"><div class="bar" title="distância até a zona"><i style="width:${Math.max(4,100-dist*8)}%;background:${dist<=0?'var(--up)':'var(--ink)'}"></i></div><div class="note">${dist<=0?'na zona':nf(dist,1)+'% acima da zona'}</div></div>`}
+ else if(L&&L.ent&&L.ent[t]&&ST.cols.ent){const d=(a.p/L.ent[t]-1)*100;right=`<div class="note hide-s" style="text-align:right">desde que entrou<br><b class="${d>=0?'up':'dn'}">${pct(d)}</b></div>`}
+ return `<button class="it" data-go="ativo-${t.toLowerCase()}"><div><div class="row"><span class="tk">${t}</span>${pos?'<span class="tag">na carteira</span>':''}</div><div class="nm">${a.n} · ${a.m}</div></div>${right||'<span></span>'}<div class="px ${ST.state==='off'?'stale':''}"><div class="${ST.state==='loading'?'sk':''}">${px(t)}</div>${ST.cols.dia?`<small class="${c}" style="font-weight:600">${ST.state==='closed'&&!wk?'':pct(vv)+(wk?' sem.':' hoje')}</small>`:''}</div></button>`}
+function vListas(){
+ if(ST.state==='empty')return `<h1>Listas</h1><div class="card" style="margin-top:16px;max-width:560px"><h2>Nenhuma lista ainda</h2><p class="sub">Comece pelas Favoritas: toque na estrela de qualquer ativo. Ou crie uma lista com regra, que se enche sozinha.</p><button class="btn pri" data-open="newlist">Criar lista</button></div>`;
+ const L=LISTS.find(l=>l.id===ST.lst);const itens=L.itens||Object.keys(A).filter(t=>A[t].w<-5);
+ return `<div class="row between wrap"><h1>Listas</h1><button class="btn" data-open="cols">Colunas</button></div>
+ <div class="chips" style="margin:16px 0" role="group" aria-label="Listas">${LISTS.map(l=>`<button class="chip" aria-pressed="${l.id===ST.lst}" data-lst="${l.id}"><span class="dot" style="background:${l.cor}"></span>${l.star?'★ ':''}${l.nome}${l.regra?' ⚙':''}</button>`).join('')}<button class="chip" data-open="newlist">+ Nova lista</button></div>
+ ${L.regra?`<div class="banner">Lista com regra: <b>${L.regra}</b>. Ela se atualiza sozinha.</div>`:''}
+ ${L.alvo?`<div class="banner">Cada ativo tem uma zona de compra. A barra mostra quanto falta.</div>`:''}
+ <div class="card flat"><div class="list">${itens.map(t=>rowItem(t,L)).join('')||'<p class="sub">Nenhum ativo cumpre a regra agora.</p>'}</div></div>
+ <p class="note" style="margin-top:12px">Toque num ativo para abrir a ficha. No celular, segure para favoritar, mover de lista ou criar alerta.</p>`}
+function vAtivo(t){const a=A[t];if(!a)return '<p>Ativo não encontrado.</p>';const pos=POS[t],c=cls(a.d,a.s);
+ const d=series(t.length*97+a.p|0,a.d/400,a.s/60,130).map(v=>v/100*a.p/ (series(t.length*97+a.p|0,a.d/400,a.s/60,130).at(-1)/100));
+ const L=LISTS[2],zone=L.alvo[t];
+ let h=`<a href="#listas" class="sub">← Listas</a><div class="row between wrap" style="margin-top:8px"><div><h1>${t}</h1><div class="sub">${a.n} · ${a.m}</div></div><div style="text-align:right"><div class="big ${ST.state==='off'?'stale':''}" style="font-size:34px">${px(t)}</div><div class="row" style="justify-content:flex-end"><b class="${c}">${ST.state==='closed'?'fechado':pct(a.d)}</b>${srcTag(t)}</div></div></div>
+ <p class="note">${Math.abs(a.d)<a.s?`Movimento de hoje dentro da oscilação normal deste ativo (${nf(a.s,1)}% por dia).`:`Movimento de hoje maior que a oscilação normal deste ativo (${nf(a.s,1)}% por dia).`}</p>
+ <div class="grid g3" style="margin-top:12px"><div class="card"><svg class="ch" id="chA" role="img" aria-label="Gráfico de preço"></svg><div class="seg" style="margin-top:8px">${['1D','1S','1M','6M','1A'].map(p=>`<button aria-pressed="${p==='6M'}">${p}</button>`).join('')}</div></div>
+ <div class="grid">`;
+ if(pos){const f=toBRL(t),v=pos[0]*a.p*f,cst=pos[0]*pos[1]*f;h+=`<div class="card"><h2>Sua posição</h2><div class="kv" style="margin-top:10px"><div><span>Quantidade</span><strong>${nf(pos[0],pos[0]<1?2:0)}</strong></div><div><span>Preço médio</span><strong class="money">${a.m==='B3'?'R$ ':'US$ '}${nf(pos[1])}</strong></div><div><span>Valor hoje</span><strong class="money">${brl(v)}</strong></div><div><span>Resultado</span><strong class="${v>=cst?'up':'dn'} money">${pct((v/cst-1)*100)}</strong></div></div>
+ <details style="margin-top:12px"><summary class="sub">Se eu não tivesse, compraria hoje?</summary><p class="note">Sua tese de ${t==='WEGE3'?'maio':'março'}: "${t==='WEGE3'?'Exportação e margem acima dos pares.':'Caixa forte e dividendos.'}" O preço médio não muda a resposta.</p></details></div>`}
+ else h+=`<div class="card"><h2>Você não tem ${t}</h2><button class="btn pri" data-open="lanc" style="margin-top:10px">Lançar compra</button></div>`;
+ h+=`<div class="card"><h2>Zona de compra</h2><div class="two" style="margin-top:10px"><label class="field"><span>De</span><input inputmode="decimal" value="${zone?nf(zone[0]):''}" placeholder="—"></label><label class="field"><span>Até</span><input inputmode="decimal" value="${zone?nf(zone[1]):''}" placeholder="—"></label></div><p class="note">Ao entrar na zona, avisa e ganha vaga de tempo real.</p></div></div></div>
+ <div class="grid g2" style="margin-top:14px"><div class="card"><h2>Listas</h2><div class="chips" style="flex-wrap:wrap;margin-top:10px">${LISTS.filter(l=>!l.regra).map(l=>`<button class="chip" aria-pressed="${l.itens.includes(t)}" data-tg="${l.id}:${t}"><span class="dot" style="background:${l.cor}"></span>${l.nome}</button>`).join('')}</div></div>
+ <div class="card"><div class="row between"><h2>Alertas deste ativo</h2><button class="btn" data-open="newalert">+ Alerta</button></div><p class="sub" style="margin-top:8px">${t==='PETR4'?'Acima de R$ 40,00 · Telegram':t==='WEGE3'?'Entrar na zona de compra · urgente':'Nenhum ainda'}</p></div>
+ <label class="card field" style="margin:0"><h2>Por que acompanho</h2><textarea rows="2" placeholder="Uma linha basta. Ela volta para você em 90 dias.">${pos?'Caixa forte e dividendos.':''}</textarea></label>
+ <div class="card"><h2>Tempo real</h2><p class="sub">${a.m==='B3'?'A B3 chega com cerca de 30 min de atraso em qualquer plano grátis.':a.m==='Cripto'?'Cripto vem da Coinbase e não ocupa vaga.':'Ocupa uma das 30 vagas da Alpaca.'}</p></div></div>`;
+ lineChart('chA',[{d,c:'var(--ink)',w:2.5}],{ref:pos?pos[1]:null,band:zone||null});
+ return h}
+function vCarteira(){
+ if(ST.state==='empty')return `<h1>Carteira</h1><div class="card" style="margin-top:16px;max-width:560px"><h2>Nada lançado ainda</h2><p class="sub">Lance uma compra ou mande a nota de corretagem no chat. Eu leio e mostro antes de lançar.</p><button class="btn pri" data-open="lanc">Lançar operação</button></div>`;
+ const T=totals();
+ let h=`<div class="row between wrap"><h1>Carteira</h1><div class="seg" role="group" aria-label="Moeda">${['BRL','USD'].map(c=>`<button aria-pressed="${ST.cur===c}" data-cur="${c}">${c}</button>`).join('')}</div></div>
+ <div class="row wrap" style="margin:10px 0 16px;gap:18px"><div><div class="sub">Total</div><div class="big money" style="font-size:36px">${ST.cur==='BRL'?brl(T.v):'US$ '+nf(T.v/FX,0)}</div></div><div><div class="sub">Resultado aberto</div><div class="up money" style="font-size:22px;font-weight:600">+${brl(T.v-T.c)}</div></div><div><div class="sub">Em dólar</div><div style="font-size:22px;font-weight:600">${nf(T.usd/T.v*100,0)}%</div></div></div>
+ <div class="seg" role="tablist" style="margin-bottom:14px">${[['pos','Posições'],['des','Desempenho'],['prov','Proventos'],['imp','Imposto']].map(([k,l])=>`<button role="tab" aria-pressed="${ST.ctab===k}" data-ctab="${k}">${l}</button>`).join('')}</div>`;
+ if(ST.ctab==='pos'){
+  h+=`<div class="grid g3"><div class="card"><h2>Por classe, contra o seu alvo</h2><div style="margin-top:10px">${Object.keys(CLS).map(k=>{const w=T.byc[k]/T.v*100,al=CLS[k].alvo,out=Math.abs(w-al)>5;return `<div style="margin:12px 0"><div class="row between"><span>${k}</span><span><b>${nf(w,0)}%</b> <span class="sub">alvo ${al}%</span> ${out?'<span class="tag" style="background:var(--dn);color:#fff">fora da faixa</span>':''}</span></div><div class="bar" style="margin-top:6px"><i style="width:${w}%"></i><b style="left:${al}%"></b></div></div>`}).join('')}</div><p class="note">O traço vermelho é o alvo. Faixa de tolerância: 5 pontos.</p></div>
+  <div class="card"><h2>Aportar sem vender</h2><label class="field" style="margin-top:10px"><span>Quanto vai aportar</span><input id="aporte" inputmode="numeric" value="${ST.aporte}"></label><div id="sug">${sugAporte(T)}</div><p class="note">Só compras: aproxima do alvo sem gerar imposto de venda.</p></div></div>
+  <div class="card flat scroll" style="margin-top:14px"><table class="stack"><thead><tr><th>Ativo</th><th>Qtd</th><th>Preço médio</th><th>Preço</th><th>Valor</th><th>Resultado</th></tr></thead><tbody>${T.r.sort((a,b)=>b.v-a.v).map(x=>`<tr data-go="ativo-${x.t.toLowerCase()}" style="cursor:pointer"><td><b>${x.t}</b></td><td>${nf(x.q,x.q<1?2:0)}</td><td class="money">${nf(x.pm)}</td><td class="${ST.state==='off'?'stale':''}">${nf(A[x.t].p)}</td><td class="money">${brl(x.v)}</td><td class="${x.res>=0?'up':'dn'}">${pct(x.rp)}</td></tr>`).join('')}<tr><td><b>Caixa</b></td><td></td><td></td><td></td><td class="money">${brl(CAIXA)}</td><td></td></tr></tbody></table></div>`}
+ if(ST.ctab==='des'){const keys=['Carteira',...Object.keys(ST.bench).filter(k=>ST.bench[k])];
+  h+=`<div class="card"><div class="row between wrap"><h2>Rentabilidade por cota, 12 meses</h2><div class="chips">${Object.keys(ST.bench).map(k=>`<button class="chip" aria-pressed="${!!ST.bench[k]}" data-bench="${k}">${k}</button>`).join('')}</div></div><svg class="ch" id="chD" style="height:230px" role="img" aria-label="Carteira contra índices"></svg></div>
+  <div class="grid g2" style="margin-top:14px"><div class="card"><h2>De onde veio o resultado do mês</h2><div class="list" style="margin-top:8px">${[['Preço dos ativos','+R$ 1.480','up'],['Câmbio (dólar subiu 0,9%)','+R$ 720','up'],['Proventos','+R$ 180','up'],['Taxas','−R$ 240','dn']].map(r=>`<div class="it"><span>${r[0]}</span><span></span><b class="${r[2]} money">${r[1]}</b></div>`).join('')}</div></div>
+  <div class="card"><h2>E se tudo tivesse ido para o CDI?</h2><p style="font-size:22px;font-weight:600;margin:8px 0" class="up money">Você está R$ 6.900 à frente</p><p class="note">Mesmos aportes, nos mesmos dias, aplicados no CDI. Conta feita a partir dos seus lançamentos.</p></div></div>`;
+  const cols={Carteira:'var(--ink)',CDI:'var(--mute)',IBOV:'#c9a400','S&P 500':'#3d6fd9'};
+  lineChart('chD',keys.map(k=>({d:SER[k],c:cols[k],l:k,dash:k==='CDI',w:k==='Carteira'?2.5:1.6})))}
+ if(ST.ctab==='prov'){const m=[90,40,210,60,35,180,110,45,230,70,60,300];h+=`<div class="card"><h2>Recebido por mês, 12 meses</h2><div style="display:grid;grid-template-columns:repeat(12,1fr);gap:6px;align-items:end;height:150px;margin-top:14px">${m.map(v=>`<div title="R$ ${v}" style="height:${v/3}%;background:var(--ink);border-radius:4px 4px 0 0"></div>`).join('')}</div><div style="display:grid;grid-template-columns:repeat(12,1fr);gap:6px" class="note">${'jdfmamjjasond'.slice(1).split('').map(c=>`<span style="text-align:center">${c}</span>`).join('')}</div><p class="note">Total: <span class="money">R$ 1.430</span> · yield sobre o custo 1,1%. Lançados à mão ou pela nota.</p></div>`}
+ if(ST.ctab==='imp'){h+=`<div class="grid g2"><div class="card"><h2>Ações na B3 · dezembro</h2><div class="kv" style="margin-top:10px"><div><span>Vendas no mês</span><strong class="money">R$ 14.300</strong></div><div><span>Lucro realizado</span><strong class="money">R$ 1.150</strong></div><div><span>Prejuízo a compensar</span><strong class="money">R$ 2.400</strong></div><div><span>DARF estimado</span><strong>R$ 0 (isento)</strong></div></div><p class="note">Isenção até R$ 20 mil de vendas no mês, operação comum. 15% comum, 20% day trade. DARF até o último dia útil do mês seguinte.</p></div>
+ <div class="card"><h2>Exterior · 2026</h2><div class="kv" style="margin-top:10px"><div><span>Ganho realizado no ano</span><strong class="money">R$ 3.860</strong></div><div><span>Estimativa a 15%</span><strong class="money">R$ 579</strong></div></div><p class="note">Pela Lei 14.754, vai na declaração anual, sem isenção mensal. Estimativa, não substitui contador.</p></div></div>`}
+ return h}
+function sugAporte(T){const tot=T.v+ST.aporte;let need=Object.keys(CLS).map(k=>[k,Math.max(0,tot*CLS[k].alvo/100-T.byc[k])]);const s=need.reduce((a,b)=>a+b[1],0)||1;return `<div class="list">${need.filter(n=>n[1]>0).map(n=>`<div class="it"><span>${n[0]}</span><span></span><b class="money">${brl(ST.aporte*n[1]/s)}</b></div>`).join('')||'<p class="sub">Tudo no alvo.</p>'}</div>`}
+function alertsFired(){return[
+ {id:'a1',urg:1,t:'WEGE3',h:'10:42',tit:'WEGE3 caiu 2,95% hoje',txt:'Maior que a oscilação normal dela (1,6% por dia). Está 6,8% acima da sua zona de compra (R$ 40 a R$ 42).',src:'B3 · 30 min de atraso'},
+ {id:'a2',urg:0,t:null,h:'11:05',tit:'EUA passou do peso alvo',txt:'46% da carteira contra alvo de 40%. Um aporte em Ações BR corrige sem vender.',src:'calculado agora'},
+ {id:'a3',urg:0,t:'NVDA',h:'12:10',tit:'NVDA −2,4% hoje',txt:'Dentro da oscilação normal dela (3,0% por dia). Fica para o resumo das 17h30.',src:'ao vivo, Alpaca IEX'}]}
+function alertCard(a){return `<div class="alert ${a.urg?'urg':''}"><div class="row between"><b>${a.tit}</b><span class="note">${a.h}</span></div><div style="font-size:15px">${a.txt}</div><div class="note">${a.urg?'Urgente · ':''}${a.src}</div><div class="row wrap">${a.t?`<button class="btn" data-go="ativo-${a.t.toLowerCase()}">Ver ${a.t}</button>`:''}<button class="btn" data-snz="${a.id}">Adiar 1 h</button><button class="btn ghost" data-snz="${a.id}">Desligar hoje</button></div></div>`}
+function vAlertas(){
+ let h=`<h1>Alertas</h1><div class="seg" style="margin:16px 0" role="tablist">${[['disp','Disparados'],['reg','Regras'],['can','Canais e silêncio']].map(([k,l])=>`<button aria-pressed="${ST.atab===k}" data-atab="${k}">${l}</button>`).join('')}</div>`;
+ if(ST.state==='off')h+=`<div class="banner off">O vigia está offline desde 10:42. Nenhum alerta é conferido até ele voltar. O Telegram avisou você às 10:47.</div>`;
+ if(ST.atab==='disp'){const f=ST.state==='empty'?[]:alertsFired().filter(a=>!ST.snoozed[a.id]);h+=f.length?`<div class="grid g2">${f.map(alertCard).join('')}</div><p class="note" style="margin-top:12px">Hoje: 3 de 5 alertas do seu limite diário. O que não é urgente espera o resumo das 17h30.</p>`:`<div class="card"><h2>Tudo calmo</h2><p class="sub">Nenhum alerta disparado hoje. Você abriu o app há 2 h e nada relevante mudou.</p></div>`}
+ if(ST.atab==='reg'){const R=[['PETR4 acima de R$ 40,00','Telegram',1,0],['WEGE3 entra na zona de compra','Telegram e push',1,1],['ITUB4 15% abaixo do preço médio','Aqui',1,0],['BTC varia mais de 5% no dia','Telegram',0,0],['Classe fora da faixa do peso alvo','Resumo',1,0]];h+=`<div class="card"><div class="row between"><h2>Regras</h2><button class="btn pri" data-open="newalert">+ Novo alerta</button></div>${R.map(r=>`<div class="sw"><div><div>${r[0]} ${r[3]?'<span class="tag" style="background:var(--dn);color:#fff">urgente</span>':''}</div><div class="note">${r[1]}</div></div><input type="checkbox" class="tog" ${r[2]?'checked':''} aria-label="Ligar ${r[0]}"></div>`).join('')}</div>`}
+ if(ST.atab==='can')h+=`<div class="grid g2"><div class="card"><h2>Por onde avisar</h2>${[['Aqui no chat do Claude','a cada rodada da rotina',1],['Telegram','na hora',1],['Notificação do celular','precisa do app na Tela de Início',0]].map(c=>`<div class="sw"><div><div>${c[0]}</div><div class="note">${c[1]}</div></div><input type="checkbox" class="tog" ${c[2]?'checked':''} aria-label="${c[0]}"></div>`).join('')}</div>
+ <div class="card"><h2>Atenção</h2><label class="field" style="margin-top:10px"><span>Limite de alertas por dia</span><select><option>3</option><option selected>5</option><option>10</option><option>Sem limite</option></select></label><div class="two"><label class="field"><span>Silêncio a partir de</span><input type="time" value="22:00"></label><label class="field"><span>Até</span><input type="time" value="07:00"></label></div><label class="field"><span>Resumo do que não é urgente</span><select><option selected>17h30, depois do pregão</option><option>Só de manhã</option><option>Nunca</option></select></label><p class="note">Urgente fura o silêncio. Só é urgente o que você marcar.</p></div></div>`;
+ return h}
+function b3Used(){const f={'1h':7,'2h':4,'2d':2,'1d':1};const cart=Object.keys(POS).filter(t=>A[t].m==='B3').length,list=3;return cart*f[ST.freq.cart]+list*f[ST.freq.list]}
+function vConta(){const F=[['Alpaca','Ações e ETFs dos EUA em tempo real','Sua chave · conta de papel',1],['brapi','Ações da B3, 30 min de atraso','Sua chave · 1.000 chamadas/mês',1],['Coinbase','Cripto em tempo real','Pública, sem chave',1],['Banco Central','Dólar PTAX e CDI','Pública, sem chave',1],['CoinGecko','Cripto, reserva','Não adicionada',0]];
+ return `<div class="card"><h2>Sua conta</h2><div class="row" style="margin-top:12px"><div style="width:44px;height:44px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:600">P</div><div><div>Paulo</div><div class="note">Entrou com Google · seus dados ficam só no seu perfil</div></div></div>
+ <div class="field" style="margin-top:14px"><span>Tema</span><div class="seg" role="group" aria-label="Tema">${[['dark','Escuro'],['light','Claro'],['auto','Automático']].map(([k,l])=>`<button aria-pressed="${ST.tema===k}" data-tema="${k}">${l}</button>`).join('')}</div></div>
+ <div class="field"><span>Idioma</span><div class="seg" role="group" aria-label="Idioma">${[['pt','Português'],['en','English']].map(([k,l])=>`<button aria-pressed="${ST.lang===k}" data-lang="${k}">${l}</button>`).join('')}</div></div>
+ <button class="btn" data-logout>Sair</button></div>
+ <div class="card"><div class="row between"><h2>Suas fontes</h2><button class="btn" data-open="fonte">+ Fonte</button></div>${F.map(f=>`<div class="sw"><div><div>${f[0]} <span class="note">· ${f[1]}</span></div><div class="note">${f[2]}</div></div>${f[3]?'<span class="tag">ativa</span>':'<button class="btn" data-open="fonte">Adicionar</button>'}</div>`).join('')}<p class="note">As chaves ficam criptografadas no seu perfil e nunca aparecem para outra pessoa.</p></div>`}
+function vLogin(){return `<div style="max-width:420px;margin:8vh auto 0;text-align:center"><div class="mark" style="font-size:40px;margin:0">Vigia</div><p class="sub" style="margin:10px 0 24px">Sua carteira, suas listas e seus alertas, num perfil só seu.</p><button class="btn pri" style="width:100%" data-login><span style="font-weight:700;margin-right:8px">G</span>Entrar com Google</button><p class="note" style="margin-top:16px">Na primeira vez você conecta as suas fontes de dados. Cada um usa as próprias chaves.</p></div>`}
+function vDados(){const used=b3Used();
+ const days=[[62,36,2],[63,37,0],[60,39,1],[64,36,0],[58,35,7],[100,0,0],[100,0,0]].map((x,i)=>i>4?[0,100,0]:x);
+ return `<h1>Dados e ajustes</h1><p class="sub" style="margin-top:6px">Sua conta, suas fontes, a aparência, e o que o vigia consegue ver.</p>
+ <div class="grid g2" style="margin-top:16px">${vConta()}
+ <div class="card"><h2>Vagas de tempo real dos EUA</h2><p class="sub">5 de 30 em uso. Amarelo: promovido sozinho por estar perto de um gatilho.</p><div class="meter" style="margin:12px 0">${Array.from({length:30},(_,i)=>`<i class="${i<4?'on':i===4?'auto':''}"></i>`).join('')}</div><p class="note">Ordem: carteira, Favoritas, depois o resto. Cripto não ocupa vaga.</p></div>
+ <div class="card"><h2>Chamadas da B3 por dia</h2><div class="bar" style="margin:12px 0"><i style="width:${Math.min(100,used/47*100)}%;${used>47?'background:var(--dn)':''}"></i></div><p><b>${used}</b> de 47 por dia útil ${used>47?'<span class="dn">· passa do limite, a brapi grátis vai recusar</span>':''}</p>
+ <div class="two"><label class="field"><span>Ativos da carteira (4)</span><select data-freq="cart">${[['1h','De hora em hora'],['2h','A cada 2 h'],['2d','2 vezes por dia'],['1d','1 vez por dia']].map(o=>`<option value="${o[0]}" ${ST.freq.cart===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label><label class="field"><span>Listas (3)</span><select data-freq="list">${[['1h','De hora em hora'],['2h','A cada 2 h'],['2d','2 vezes por dia'],['1d','1 vez por dia']].map(o=>`<option value="${o[0]}" ${ST.freq.list===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label></div></div>
+ <div class="card"><h2>Vigia online, últimos 7 dias</h2><div style="margin-top:12px">${days.map((d,i)=>`<div class="row" style="margin:6px 0"><span class="note" style="width:34px">${['seg','ter','qua','qui','sex','sáb','dom'][i]}</span><div class="stack3" style="flex:1"><i style="width:${d[0]}%;background:var(--ink)"></i><i style="width:${d[1]}%;background:var(--plane)"></i><i style="width:${d[2]}%;background:var(--dn)"></i></div></div>`).join('')}</div><p class="note">Preto: online com mercado aberto · cinza: mercado fechado · vermelho: offline. Sexta caiu 7% (47 min).</p></div>
+ <div class="card"><h2>Cota grátis da Cloudflare hoje</h2>${[['Tempo ligado do objeto',85],['Requisições',2],['Linhas lidas',1],['Linhas gravadas',3]].map(q=>`<div style="margin:10px 0"><div class="row between"><span>${q[0]}</span><b>${q[1]}%</b></div><div class="bar"><i style="width:${q[1]}%"></i></div></div>`).join('')}<p class="note">Zera à meia-noite UTC, 21h em Brasília.</p></div>
+ <div class="card span2"><h2>Freios contra vieses</h2><p class="sub">Cada um empurra para a decisão pensada, sem proibir nada. Todos ligados por padrão.</p>${[['semana','Variação da semana nas listas','O número do minuto convida a reagir a ruído.'],['ruido','Cor neutra para oscilação normal','Movimento menor que o desvio típico do ativo fica cinza, não vermelho.'],['disp','Aviso de efeito disposição','Ao vender um ativo no lucro enquanto outro segue no prejuízo.'],['checagem','O que mudou desde a última visita','Diz quando nada relevante mudou, para você poder fechar o app.']].map(b=>`<div class="sw"><div><div>${b[1]}</div><div class="note">${b[2]}</div></div><input type="checkbox" class="tog" data-bias="${b[0]}" ${ST.bias[b[0]]?'checked':''} aria-label="${b[1]}"></div>`).join('')}</div></div>`}
+function sheet(k){}
+function tr(root){}
+function render(){const r=ST.r,M=$('#main');let h='';
+ if(ST.state==='closed'&&!r.startsWith('ativo'))h+=`<div class="banner">Mercado fechado. Os preços são do fechamento. A bolsa dos EUA abre às 11h30 de Brasília; a B3, às 10h.</div>`;
+ h+=r==='inicio'?vInicio():r==='listas'?vListas():r==='carteira'?vCarteira():r==='alertas'?vAlertas():r==='dados'?vDados():r.startsWith('ativo-')?vAtivo(r.slice(6).toUpperCase()):vInicio();
+ M.innerHTML=h;
+ document.querySelectorAll('[data-r]').forEach(a=>a.toggleAttribute('aria-current',a.dataset.r===r||(r.startsWith('ativo')&&a.dataset.r==='listas')))}
+function route(){const h=location.hash.slice(1);ST.r=/^(inicio|listas|carteira|alertas|dados|ativo-[a-z0-9]+)$/.test(h)?h:'inicio';const q=new URLSearchParams(location.search);if(q.get('s'))ST.state=q.get('s');render()}
+window.addEventListener('hashchange',route);
+ro.observe(document.body);
+route();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# Configuração do vigia de ações na Cloudflare
+name = "vigia-acoes"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# O vigia: um único Durable Object guardado em SQLite (o plano grátis só aceita SQLite)
+[[durable_objects.bindings]]
+name = "VIGIA"
+class_name = "Vigia"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Vigia"]
+
+# Cron a cada 5 minutos: acorda o vigia se ele tiver parado
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Valores que não são segredo. As chaves vão como secrets (wrangler secret put).
+[vars]
+ALPACA_URL = "https://stream.data.alpaca.markets/v2/iex"
+COINBASE_URL = "https://advanced-trade-ws.coinbase.com"
+TELEGRAM_API = "https://api.telegram.org"

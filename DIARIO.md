@@ -1,0 +1,31 @@
+# Diário do vigia: tudo o que o Claude fez neste Dell
+
+Cada ação feita pelo Desktop Commander fica registrada aqui, com data e hora (Brasília).
+
+## 11/12/2026
+
+- 22h40: li a versão do Windows (Windows 11 Pro, build 26300) e as versões do Node (v24.22.1), do npm (11.19.1) e do git (2.55.0).
+- 22h45: criei a pasta C:\vigia-acoes, rodei `npm init -y` e instalei o Wrangler 4.173.1 como dependência de desenvolvimento (79 pacotes, 0 vulnerabilidades segundo o npm).
+- 22h46: aprovei os scripts de instalação do esbuild 0.28.2 e do workerd 1.20261208.1, que o Wrangler precisa, e rodei `npm rebuild`. Testei o esbuild: funcionou.
+- 23h02: copiei o código do vigia, que a thread escreveu e testou: src/index.js, src/painel.js, apps-script/Ponte.gs, wrangler.toml, README.md, .gitignore e .dev.vars.example. A cópia foi conferida por hash SHA-256.
+- 23h03: troquei o package.json pelo do projeto, mantendo as aprovações do npm. Apaguei os arquivos temporários da cópia e os logs da instalação.
+- 23h04: rodei `wrangler deploy --dry-run`, que só compila e não publica nada. Compilou sem erro (31,89 KiB). Nada foi enviado à Cloudflare.
+
+Observação: o Wrangler envia telemetria anônima à Cloudflare por padrão. Dá para desligar com `npx wrangler telemetry disable`.
+- 23h08: a seu pedido, desliguei a telemetria do Wrangler com `wrangler telemetry disable`. A ferramenta confirmou: "Wrangler is no longer collecting telemetry about your usage." A configuração vale para todo o Dell.
+
+## 12/12/2026, fotos do protótipo do Tickwell (thread de design)
+
+Por quê: conferir de verdade a aparência do protótipo, antes e depois do redesenho. O navegador da nuvem não consegue abrir o link do protótipo, então usei o Edge deste Dell.
+
+- 00h13: criei a pasta C:\vigia-acoes\prototipo.
+- 00h14: gravei antes.html, uma cópia da versão antiga do protótipo só para foto (sem os botões funcionando).
+- 00h15: gravei fotos.ps1, foto1.ps1 e moldura.html. A moldura mostra as telas em quadros de 390 px, porque o Edge sem janela não reduz abaixo de uns 500 px.
+- 00h15 a 00h16: rodei o Edge sem janela (`msedge --headless=new`) com um perfil separado, em C:\vigia-acoes\prototipo\edge-perfil-fotos. Ele não usa nem mexe no seu perfil do Edge, nas senhas ou no histórico. As fotos ficaram em C:\vigia-acoes\prototipo\fotos.
+- 00h20 a 00h28: gravei depois.html, a versão nova (só para foto: sem os botões funcionando e sem a tradução para o inglês), e ren.cjs, que troca o nome para Tickwell. Rodei `node ren.cjs`.
+- 00h30: gravei p1.cjs, com 13 ajustes de visual, rodei `node p1.cjs` e depois-fotos.ps1, que tirou as fotos do depois.
+- 00h33: erro meu. Troquei um número no depois.html com Get-Content do PowerShell sem pedir UTF-8, e os acentos do arquivo quebraram. Converti de volta para UTF-8, conferi que "Patrimônio" voltou certo e tirei a foto de novo. Só a cópia de teste foi afetada; o protótipo publicado não.
+- Nada foi instalado. Nada foi enviado para fora do Dell, a não ser as imagens que eu li pela ferramenta.
+- O perfil edge-perfil-fotos ocupa uns 8,5 MB e pode ser apagado sem problema. Eu só o recriaria se for tirar fotos de novo. Os outros arquivos em C:\vigia-acoes\prototipo também podem ser apagados, mas servem para repetir as fotos.
+
+- 12/12/2026 00:39 - Repositorio privado ChrnX0/Tickwell criado com 'gh repo create' (pedido do Paulo). .gitignore ganhou dist/, *.log e prototipo/edge-perfil-fotos/. 'git init -b main', varredura de segredos sem achados, primeiro commit e push para origin/main.

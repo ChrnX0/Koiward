@@ -1,0 +1,8 @@
+# Só para testar no computador (npm run dev). Copie para .dev.vars e preencha.
+# Na Cloudflare, estes valores vão como secrets: npx wrangler secret put NOME
+ALPACA_KEY_ID=
+ALPACA_SECRET_KEY=
+TELEGRAM_TOKEN=
+TELEGRAM_CHAT_ID=
+PAINEL_SENHA=
+PONTE_CHAVE=

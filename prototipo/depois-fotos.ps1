@@ -1,0 +1,7 @@
+$f='C:\vigia-acoes\prototipo\foto1.ps1'
+& $f -nome depois-celular -url 'moldura.html?f=depois&r=inicio,listas,carteira,dados&h=1560' -tam '1700x1600'
+& $f -nome depois-pc -url 'depois.html#inicio' -tam '1280x900'
+& $f -nome depois-pc-carteira -url 'depois.html#carteira' -tam '1280x900'
+& $f -nome depois-primeiro-uso -url 'moldura.html?f=depois&r=inicio&h=1100&x=%3Fs%3Dempty%26ob%3D1%26pick%3DPETR4%2CAAPL%2CBTC' -tam '430x1140'
+& $f -nome depois-primeiro-uso2 -url 'moldura.html?f=depois&r=inicio&h=1100&x=%3Fs%3Dempty%26ob%3D2%26pick%3DPETR4%2CAAPL%2CBTC%26hold%3DPETR4' -tam '430x1140'
+& $f -nome depois-claro -url 'moldura.html?f=depois&r=inicio,ativo-wege3&h=1500&x=%3Ftema%3Dlight' -tam '850x1540'
