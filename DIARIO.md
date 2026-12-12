@@ -77,3 +77,11 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
   - hover do botão secundário só em aparelhos com mouse.
 - Criei prototipo\teste-movimento.html: abre o protótipo num iframe, toca nos botões e anota as animações. Rodei com o Edge sem janela (--dump-dom). O primeiro teste mostrou que a tela travava se o fim da animação da folha não fosse avisado; pus uma garantia por tempo. No segundo teste todas as trocas passaram e não houve erros.
 - prototipo\grafite.html novo: SHA-256 3E6DD34A…FCC0, igual ao local. Publicado como nova versão do artefato "Tickwell: protótipo grafite".
+
+## 12/12/2026, 07h08 a 07h25 (Brasília): tema grafite fixo e tela Você
+
+- Paulo escolheu "Fixar o grafite como tema". Criei design\tema\ com: tickwell-grafite.md (o tema no formato do theme-factory, com cores, fontes, regras e contraste medido), tokens.css (as variáveis de cor, fonte, curva e raio) e index.html (a ficha visual). Foto: design\tema\ficha.png.
+- Paulo apontou que o protótipo não tinha perfil. Conferi a imagem das direções: o perfil era o "P" no topo da B e se perdeu na rodada dos vieses.
+- Busquei referências no Mobbin (telas de perfil e ajustes de Wealthfront, Fidelity, Crypto.com, Kraken e outros). Aproveitei: grupos com título, valor ao lado do rótulo, interruptor na linha. Deixei de fora: indicação de amigos, botões de depositar e "ganhe dinheiro", porque puxam operação.
+- Acrescentei ao proto.cjs a tela 7 "Você": conta Google (dados fictícios), Freios com liga e desliga, ritmo de olhar, aparência, idioma e fontes de dados com o atraso de cada uma. Ela abre pelo avatar no topo do Hoje.
+- Primeira foto mostrou a letra do avatar fora do círculo (um seletor de CSS pegava o avatar). Corrigi. prototipo\teste-voce.html abriu a tela, rolou, ligou e desligou um freio, trocou a aparência e voltou, sem erros. grafite.html SHA-256 030E14B0…DC93, igual ao local. Publicado como nova versão do artefato.

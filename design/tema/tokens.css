@@ -1,0 +1,11 @@
+/* Tickwell Grafite: as variáveis do tema. Use var(--nome) no lugar de cores soltas. */
+:root{
+  --fundo:#111317;--s1:#171a1f;--s2:#1f2329;--s3:#2a2f36;
+  --linha:rgba(236,238,240,.08);
+  --tinta:#eceef0;--sec:#a3a9b0;--apagado:#8a9198;
+  --ambar:#f5c542; /* só fora do normal ou do alvo */
+  --g-dentro:#8b929a;--g-fora:#5f666e;--g-faixa:#6a7179;--g-alocacao:#757c84;
+  --fonte:Geist,system-ui,sans-serif;--fonte-mono:"Geist Mono",ui-monospace,monospace;
+  --ease:cubic-bezier(.23,1,.32,1);--ease-gaveta:cubic-bezier(.32,.72,0,1);
+  --raio-controle:12px;--raio-cartao:20px;
+}

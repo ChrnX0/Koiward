@@ -150,6 +150,17 @@ body.pr .btn.s:hover{background:var(--s2)}
 .opt .rd{transition:box-shadow 160ms var(--ease)}
 .it{transition:background-color 160ms var(--ease)}.it:active{background:var(--s1)}
 @media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
+/* Tela Você */
+.scr{position:absolute;inset:0;overflow-y:auto;padding-bottom:40px;scrollbar-width:none}.scr::-webkit-scrollbar{display:none}
+.me{display:flex;gap:14px;align-items:center;padding:20px 20px 4px}
+.av{width:56px;height:56px;border-radius:28px;background:var(--s2);display:grid;place-items:center;font-size:20px;font-weight:500;color:var(--ink);flex:none}
+.me b{display:block;font-size:20px;font-weight:500;letter-spacing:-.015em}.me div span{display:block;font-size:13px;color:var(--mut)}
+.icb.avb{font-size:13px;font-weight:500;color:var(--ink);cursor:pointer}
+svg.i.ch{width:16px;height:16px;color:var(--mut);flex:none}
+.seg{flex:1;display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--s1)}
+.seg span{flex:1;text-align:center;height:32px;line-height:32px;border-radius:9px;font-size:14px;color:var(--sec);cursor:pointer;transition:background-color 160ms var(--ease),color 160ms var(--ease)}
+.seg .on{background:var(--s3);color:var(--ink)}
+.sair{text-align:center;color:var(--sec);font-size:15px;padding:24px 0 8px;cursor:pointer}
 </style></head><body class="pr">
 <svg width="0" height="0" style="position:absolute"><defs>
 <symbol id="home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
@@ -162,7 +173,7 @@ body.pr .btn.s:hover{background:var(--s2)}
 <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
 <symbol id="tag" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/></symbol>
 <symbol id="moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
-<symbol id="wave" viewBox="0 0 24 24"><path d="M2 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol><symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol><symbol id="db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol><symbol id="half" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/></symbol><symbol id="chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol><symbol id="wave" viewBox="0 0 24 24"><path d="M2 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/></symbol>
 </defs></svg>
 
 <div class="top"><b>Tickwell, 6 telas</b><span>Dados fictícios</span></div>
@@ -170,7 +181,7 @@ body.pr .btn.s:hover{background:var(--s2)}
 <div class="row">
 <!-- 1. HOJE -->
 <div class="col"><div class="ph">
- <div class="bar"><div class="wm"><svg width="22" height="14" viewBox="0 0 22 14"><rect x="1" y="4" width="20" height="6" rx="3" fill="#6a7179"/><circle cx="17" cy="7" r="4" fill="#f5c542" stroke="#111317" stroke-width="2"/></svg>Tickwell</div><div style="display:flex;align-items:center;gap:12px"><span class="live"><i></i>B3 aberta</span><span class="icb"><svg class="i"><use href="#eye"/></svg></span></div></div>
+ <div class="bar"><div class="wm"><svg width="22" height="14" viewBox="0 0 22 14"><rect x="1" y="4" width="20" height="6" rx="3" fill="#6a7179"/><circle cx="17" cy="7" r="4" fill="#f5c542" stroke="#111317" stroke-width="2"/></svg>Tickwell</div><div style="display:flex;align-items:center;gap:12px"><span class="live"><i></i>B3 aberta</span><span class="icb"><svg class="i"><use href="#eye"/></svg></span><span class="icb avb" aria-label="Você">M</span></div></div>
  <h1 class="t1">1 coisa pede você hoje</h1>
  <p class="t2">Os outros 8 ativos ficaram dentro do normal.</p>
  <div class="ask"><span class="st"><i></i>Fora do normal</span>
@@ -267,7 +278,7 @@ body.pr .btn.s:hover{background:var(--s2)}
   <div class="opt"><i class="rd"></i><div><b>Só quando algo pedir</b><span>O app fica quieto até um alerta.</span></div></div>
  </div>
  <div style="position:absolute;left:16px;right:16px;bottom:32px"><span class="btn p w">Continuar</span></div>
-</div><h2>6. Primeiro uso</h2><p class="k">Uma pergunta por tela, com a resposta recomendada já marcada e o motivo em uma linha.</p></div>
+</div><h2>6. Primeiro uso</h2><p class="k">Uma pergunta por tela, com a resposta recomendada já marcada e o motivo em uma linha.</p></div><div class="col"><div class="ph"><div class="scr"><div class="bar"><span class="icb"><svg class="i"><use href="#back"/></svg></span><div class="wm" style="font-size:15px;font-weight:500">Você</div><span style="width:36px"></span></div><div class="me"><span class="av">M</span><div><b>Marina Costa</b><span>Entrou com Google · marina@exemplo.com</span></div></div><p class="lbl">Freios</p><div class="grp"><div class="r"><span class="ic"><svg class="i"><use href="#shield"/></svg></span><span class="tx">Perguntar antes de vender o que ganha<small>Mostra o que você mantém no prejuízo</small></span><i class="tg"></i></div><div class="r"><span class="ic"><svg class="i"><use href="#pulse"/></svg></span><span class="tx">No máximo 5 avisos por dia<small>Só o que sai do normal</small></span><i class="tg"></i></div><div class="r"><span class="ic"><svg class="i"><use href="#target"/></svg></span><span class="tx">Mês sempre ao lado do dia<small>O dia nunca aparece sozinho</small></span><i class="tg"></i></div><div class="r"><span class="ic"><svg class="i"><use href="#tag"/></svg></span><span class="tx">Pedir a tese ao adicionar um ativo<small>E o que faria você vender</small></span><i class="tg"></i></div><div class="r"><span class="ic"><svg class="i"><use href="#eye"/></svg></span><span class="tx">Esconder valores ao abrir<small>Toque no olho para ver</small></span><i class="tg off"></i></div></div><p class="cap">Cada freio protege contra uma decisão por impulso. Você pode desligar qualquer um.</p><p class="lbl">Ritmo</p><div class="grp"><div class="r"><span class="ic"><svg class="i"><use href="#clock"/></svg></span><span class="tx">Olhar a carteira</span><span class="vl">Toda semana</span><svg class="i ch"><use href="#chev"/></svg></div><div class="r"><span class="ic"><svg class="i"><use href="#moon"/></svg></span><span class="tx">Resumo do dia</span><span class="vl">19h, dias úteis</span><svg class="i ch"><use href="#chev"/></svg></div></div><p class="lbl">Aparência e idioma</p><div class="grp"><div class="r"><span class="ic"><svg class="i"><use href="#half"/></svg></span><div class="seg" role="radiogroup" aria-label="Aparência"><span class="on">Escuro</span><span>Claro</span><span>Automático</span></div></div><div class="r"><span class="ic"><svg class="i"><use href="#globe"/></svg></span><span class="tx">Idioma</span><span class="vl">Português</span><svg class="i ch"><use href="#chev"/></svg></div></div><p class="lbl">Fontes de dados</p><div class="grp"><div class="r"><span class="ic"><svg class="i"><use href="#db"/></svg></span><span class="tx">brapi<small>Ações da B3 · preço com 30 min de atraso</small></span><svg class="i ch"><use href="#chev"/></svg></div><div class="r"><span class="ic"><svg class="i"><use href="#db"/></svg></span><span class="tx">Alpaca<small>Ações dos EUA · tempo real da bolsa IEX</small></span><svg class="i ch"><use href="#chev"/></svg></div></div><p class="cap">O atraso aparece ao lado de cada preço, para você não decidir com um número velho.</p><p class="sair">Sair da conta</p></div></div><h2>7. Você</h2><p class="k">Perfil e ajustes. Os freios contra vieses ficam aqui, cada um com liga e desliga.</p></div>
 </div>
 <script>
 // Desenha os dois gráficos (dados fictícios). Histograma: dias do último ano por faixa de variação. Linha: carteira contra o CDI.
@@ -301,7 +312,7 @@ document.getElementById('tc').style.top=yc+'px';document.getElementById('td').st
 // Navegação do protótipo (dados fictícios). Cada tela é um .col; mostramos um por vez.
 (function(){
 const cols=[...document.querySelectorAll('.col')];
-const names=['Hoje','Ativo','Carteira','Lançar venda','Alertas','Primeiro uso'];
+const names=['Hoje','Ativo','Carteira','Lançar venda','Alertas','Primeiro uso','Você'];
 const nav=document.createElement('nav');nav.className='nav';nav.setAttribute('aria-label','Telas do protótipo');
 names.forEach((n,i)=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>go(i);nav.appendChild(b);});
 const p=document.createElement('p');p.textContent='Protótipo com dados fictícios. Toque nas abas, nos botões e nos interruptores.';nav.appendChild(p);
@@ -320,7 +331,10 @@ press(cols[1].querySelector('.bar .icb'),()=>go(0));
 const sh=cols[3];press(sh.querySelector('.sh span'),()=>go(2));
 const bs=sh.querySelectorAll('.btn');press(bs[0],()=>{bs[0].textContent='Venda registrada';setTimeout(()=>{bs[0].textContent='Registrar venda';go(2);},900);});press(bs[1],()=>go(2));
 // Alertas: interruptores
-cols[4].querySelectorAll('.tg').forEach(t=>{t.setAttribute('role','switch');t.setAttribute('aria-checked',!t.classList.contains('off'));t.tabIndex=0;const f=()=>{t.classList.toggle('off');t.setAttribute('aria-checked',!t.classList.contains('off'));};t.addEventListener('click',f);t.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();f();}});});
+[cols[4],cols[6]].forEach(cc=>cc.querySelectorAll('.tg').forEach(t=>{t.setAttribute('role','switch');t.setAttribute('aria-checked',!t.classList.contains('off'));t.tabIndex=0;const f=()=>{t.classList.toggle('off');t.setAttribute('aria-checked',!t.classList.contains('off'));};t.addEventListener('click',f);t.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();f();}});}));
+// Você: avatar abre, voltar fecha, aparência troca
+press(cols[0].querySelector('.avb'),()=>go(6));press(cols[6].querySelector('.bar .icb'),()=>go(0));
+const sg=[...cols[6].querySelectorAll('.seg span')];sg.forEach(x=>{x.setAttribute('role','radio');x.setAttribute('aria-checked',x.classList.contains('on'));press(x,()=>sg.forEach(y=>{y.classList.toggle('on',y===x);y.setAttribute('aria-checked',y===x);}));});
 // Primeiro uso: opções e continuar
 const opts=[...cols[5].querySelectorAll('.opt')];opts.forEach(o=>{o.setAttribute('role','radio');o.tabIndex=0;const f=()=>{opts.forEach(x=>{x.classList.toggle('on',x===o);x.setAttribute('aria-checked',x===o);});};o.addEventListener('click',f);o.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();f();}});o.setAttribute('aria-checked',o.classList.contains('on'));});
 press(cols[5].querySelector('.btn'),()=>go(0));press(cols[5].querySelector('.bar .icb'),()=>go(4));
@@ -342,7 +356,7 @@ show(i);cur=i;enter(i,from);}
 function enter(i,from){const c=cols[i],rm=RM.matches;
 if(i===3){c.querySelector('.scrim').animate([{opacity:0},{opacity:1}],{duration:rm?160:300,easing:EO});
 c.querySelector('.sheet').animate(rm?[{opacity:0},{opacity:1}]:[{transform:'translateY(100%)'},{transform:'translateY(0)'}],{duration:rm?160:420,easing:DR});}
-else if((i===1&&from===0)||(i===0&&from===1)){const dx=i===1?24:-24;
+else if(((i===1||i===6)&&from===0)||(i===0&&(from===1||from===6))){const dx=i===0?-24:24;
 kids(c).forEach(e=>e.animate(rm?[{opacity:0},{opacity:1}]:[{opacity:0,transform:'translateX('+dx+'px)'},{opacity:1,transform:'none'}],{duration:rm?160:260,easing:EO}));}
 if(i===0&&first){first=false;
 c.querySelector('.ask').animate(rm?[{opacity:0},{opacity:1}]:[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:320,delay:120,easing:EO,fill:'backwards'});

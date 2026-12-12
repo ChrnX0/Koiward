@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>Teste da tela Você</title>
+<body style="margin:0;background:#000;color:#ccc;font:12px monospace">
+<div style="display:flex;gap:8px"><iframe id="a" src="grafite.html" width="400" height="900" style="border:0"></iframe><iframe id="b" src="grafite.html" width="400" height="900" style="border:0"></iframe></div>
+<pre id="out" style="margin:4px">rodando</pre>
+<script>
+// Abre a tela Você pelo avatar nos dois quadros; no da direita rola até o fim. Anota o que aconteceu.
+const out=[];const log=m=>{out.push(m);document.getElementById('out').textContent=out.join(' | ');};
+let n=0;
+for(const id of ['a','b']){const f=document.getElementById(id);f.onload=()=>{const w=f.contentWindow,d=w.document;const errs=[];w.onerror=e=>errs.push(String(e));
+ const cols=[...d.querySelectorAll('.col')];const vis=()=>cols.findIndex(c=>c.classList.contains('on'));
+ setTimeout(()=>{d.querySelector('.avb').click();
+  setTimeout(()=>{log(id+': tela '+vis());
+   if(id==='b'){const sc=cols[6].querySelector('.scr');sc.scrollTop=9999;log('rolou '+sc.scrollTop+' de '+sc.scrollHeight);
+    const t=cols[6].querySelectorAll('.tg')[0];t.click();log('freio 1 ligado? '+t.getAttribute('aria-checked'));
+    cols[6].querySelectorAll('.seg span')[2].click();log('aparência: '+cols[6].querySelector('.seg .on').textContent);
+    cols[6].querySelector('.bar .icb').click();setTimeout(()=>{log('voltar: tela '+vis());cols[0].querySelector('.avb').click();setTimeout(()=>{log('de novo: tela '+vis());cols[6].querySelector('.scr').scrollTop=9999;log('erros '+(errs.join('/')||'nenhum'));},400);},400);}
+  },500);},600);};}
+</script>
