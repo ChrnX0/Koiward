@@ -1,6 +1,6 @@
 # Arquitetura do motor de dados do Tickwell
 
-Versão 1, 12/12/2026. Este documento descreve como o Tickwell busca, confere,
+Versão 3, 12/12/2026 (sem o Zero; três caminhos para a conversa; MCP de mão dupla). Este documento descreve como o Tickwell busca, confere,
 guarda e explica cada número que mostra, e como a pessoa conversa com o app em
 linguagem natural.
 
@@ -48,7 +48,9 @@ flowchart LR
 | **Worker de entrada** | Worker sem estado | Confere o login (Firebase), manda cada pedido para o Coordenador certo. |
 | **Coordenador** | 1 Durable Object por usuário (`getByName(uid)`) | Guarda as chaves cifradas, as cotas, as fontes próprias, os ativos, as posições e os alertas da pessoa. Busca com as chaves dela. É o único lugar onde os dados da chave dela existem. |
 | **Mercado** | Durable Object compartilhado, um por grupo de ativos | Roteador com nota de saúde, agendador, consenso, Kalman, índice de alertas e registro de origem dos dados que podem ser compartilhados. |
-| **Conversa** | Dentro do Coordenador | Recebe a pergunta, chama ferramentas determinísticas, pede à IA só a redação, e confere cada número da resposta. |
+| **Conversa** | Reconhecedor no aparelho; IA no Coordenador | Recebe a pergunta, chama ferramentas determinísticas, pede à IA só a redação, e confere cada número da resposta. |
+| **Servidor MCP** | Worker | Deixa a IA que a pessoa já usa (Claude, por exemplo) ler os dados dela e propor alertas, notas e lançamentos, que ela confirma no app. |
+| **Cliente MCP** | Coordenador | Liga ao Tickwell os servidores MCP da pessoa (brapi, por exemplo) como fontes, só para leitura. |
 | **Agente noturno** | GitHub Actions (manual até o Paulo ligar o agendamento) | Testa cada fonte contra o contrato dela e abre um PR quando uma fonte muda de formato. |
 
 O orquestrador que o Paulo propôs vive **dentro** do Mercado, como o
@@ -263,6 +265,40 @@ A ficha nova entra em **quarentena**: seus números aparecem como `fonte_unica`
 de origem nova e não disparam alertas, até concordar com as fontes conhecidas
 em 20 comparações seguidas.
 
+### Fontes por MCP (o Tickwell como cliente MCP)
+
+A outra mão da via: a pessoa conecta ao Tickwell os servidores MCP que ela já
+usa (corretora, exchange, provedor de dados). Cada servidor vira uma fonte no
+roteador, com as mesmas regras das fontes por chave:
+- **escopo `usuario`**: os dados ficam só no Coordenador dela;
+- **nota de saúde, disjuntor e cota** iguais aos das outras fontes;
+- **quarentena e teste de consenso** antes de disparar alertas;
+- **ficha declarativa**: a ficha diz qual ferramenta do servidor chamar e em
+  que campo está o preço. A IA propõe a ficha lendo a lista de ferramentas do
+  servidor, como faz com a documentação de uma API.
+
+Regras de segurança:
+- O Tickwell só **lê** por MCP. Ferramentas que enviam ordem, transferem ou
+  mudam a conta ficam fora da ficha, e o executor recusa chamar ferramenta que
+  não está na ficha.
+- O texto que o servidor devolve nunca vai para uma IA que tem ferramentas de
+  escrita. O executor só extrai os campos numéricos da ficha.
+- Só servidores remotos (HTTPS) servem, porque o Coordenador roda na nuvem. Um
+  servidor que roda só no computador da pessoa não alcança o Tickwell.
+
+Quem tem servidor MCP hoje:
+
+| Provedor | Situação | Origem |
+| --- | --- | --- |
+| brapi | Oficial e remoto, login pela conta brapi ou chave; 92 ferramentas (ações, câmbio, cripto, Selic, IPCA, CDI, FIIs, Tesouro, opções). Usa a mesma cota da API: grátis com 1.000 requisições por mês. | [verificado] 12/12, documentação da brapi |
+| Alpaca | Servidor publicado na documentação da Alpaca, com cotações e ordens. A configuração descrita roda no computador da pessoa (local), não num endereço remoto. | [verificado] 12/12, documentação da Alpaca. [não verificado] versão remota |
+| Coinbase | Existe um conector MCP da Coinbase que eu uso nesta sessão, com cotações e ordens. | [verificado] pela lista de ferramentas desta sessão. [não verificado] o endereço público e o login para terceiros |
+| Belvo (Open Finance Brasil) | Existe um conector MCP com contas e investimentos. | [verificado] pela lista de ferramentas desta sessão. [não verificado] uso por terceiros |
+| Interactive Brokers, Binance, XP, BTG, Rico, Clear | Só achei servidores de terceiros em diretórios, sem confirmação oficial. | [não verificado] |
+
+Consequência: a brapi por MCP dá às pessoas um jeito de ligar a conta brapi
+delas ao Tickwell sem copiar chave, com login pelo navegador.
+
 ## 11. Agente noturno
 
 Um programa (`scripts/agente-noturno.js`) roda cada ficha contra uma chamada de
@@ -270,6 +306,10 @@ teste e confere o contrato: os campos existem, os tipos batem, o preço está na
 faixa dos últimos dias. Se uma ficha quebrou, ele escreve o diagnóstico e,
 com IA, propõe a ficha corrigida e os testes. Depois abre um PR no repo
 Tickwell. Ninguém junta nada sem o Paulo.
+
+Roda no GitHub Actions, na nuvem: não depende de nenhuma máquina ligada. A IA
+dele é a reserva do Workers AI ou uma chave guardada nos segredos do repo. Sem
+IA, ele ainda abre o PR com o diagnóstico e o teste que falhou.
 
 O arquivo do GitHub Actions começa só com disparo manual. Ligar o agendamento
 noturno e guardar as chaves nos segredos do repositório é escolha do Paulo,
@@ -293,71 +333,132 @@ alerta dispara com dado em dúvida.
 ## 13. Conversa em linguagem natural
 
 A pessoa pergunta ("quanto a minha carteira subiu esta semana?", "por que a
-PETR4 está em dúvida?") e o app responde com os dados do sistema.
+PETR4 está em dúvida?") e recebe a resposta com os dados do sistema. Há três
+caminhos, e os três obedecem às mesmas regras:
+- a IA só chama **ferramentas determinísticas** do Tickwell (`cotacao`,
+  `carteira`, `historico`, `alertas`, `origem_do_numero`, `estado_das_fontes`)
+  e nunca calcula: somas, variações e médias vêm das ferramentas;
+- cada resultado de ferramenta volta com uma referência (`ref`) que guarda a
+  fonte e a hora;
+- todo número na resposta leva a fonte e a hora.
 
-### Como funciona
+### Caminho 1: a IA que a pessoa já usa conversa com o Tickwell (servidor MCP)
 
-1. **Atalho sem IA.** Um reconhecedor de frases resolve as perguntas mais comuns
-   (preço de um ativo, carteira hoje, alertas ativos), em português e inglês,
-   sem custo.
-2. **IA com ferramentas.** O resto vai para a IA, que só pode chamar
-   ferramentas determinísticas: `cotacao`, `carteira`, `historico`, `alertas`,
-   `origem_do_numero`, `estado_das_fontes`. Cada resultado volta com uma
-   referência (`ref`) que guarda fonte e hora.
-3. **Conferência dos números.** Antes de mostrar, o motor confere cada número
-   da resposta contra os números que as ferramentas devolveram. Número que não
-   veio de ferramenta faz a resposta ser recusada e refeita uma vez. Se falhar
-   de novo, o app mostra só os dados das ferramentas, sem texto da IA.
-4. **Fonte e hora em todo número.** A tela troca cada `[ref]` pela fonte e a
-   hora ("R$ 37,42, brapi, 14h02, 30 min de atraso").
+O Tickwell publica um **servidor MCP remoto** (o protocolo que Claude, ChatGPT e
+outros usam para ligar ferramentas externas). A pessoa adiciona o endereço do
+Tickwell na IA dela e entra com a conta Google do Tickwell. É uma via de mão
+dupla:
 
-A IA nunca calcula: somas, variações e médias vêm das ferramentas.
+- **Ler:** carteira, alertas, notas da linha do tempo, cotações com o estado
+  (`confirmado`, `em_duvida`), fontes e a origem de cada número.
+- **Escrever o que o app permite:** criar ou mudar alerta, anotar na linha do
+  tempo de um ativo, lançar uma operação já feita na carteira. Cada escrita
+  vira um **pedido pendente** no Coordenador da pessoa, e só vale depois que ela
+  confirma dentro do app (aviso no celular com "Confirmar" e "Recusar"). Um
+  pedido não confirmado em 24 h expira.
+- **Nunca:** enviar ordem a corretora, mover dinheiro ou mudar chaves e fontes.
+  Essas ferramentas não existem no servidor MCP do Tickwell, então nenhuma IA
+  consegue pedir isso.
 
-### Quanto custa
+Mais:
+- **Vantagem:** usa a assinatura que a pessoa já paga (assinatura não é chave
+  de API) e não custa nada ao Tickwell além de algumas requisições do Worker.
+- **Login:** OAuth com a mesma conta Google do app. Cada pessoa só vê e só
+  escreve nos dados dela.
+- **Limite:** o Tickwell não controla o texto final que a IA de fora escreve.
+  Ele garante que os números das ferramentas venham com fonte, hora e estado;
+  a conferência de números do caminho 2 não alcança uma IA de fora.
 
-Premissas [estimativa]: uma pergunta usa 2 chamadas à IA, somando 6.000 tokens
-de entrada e 400 de saída.
+Quem aceita MCP remoto hoje:
 
-| Opção | Preço [verificado 12/12] | Por pergunta [estimativa] | Grátis por dia [estimativa] |
+| Produto | Situação | Origem |
+| --- | --- | --- |
+| Claude | Aceita em todos os planos, inclusive o grátis (o grátis com 1 conector próprio). Adiciona-se na web e no app de computador; depois funciona também no celular. OAuth, chave ou sem login. | [verificado] 12/12, central de ajuda do Claude |
+| ChatGPT | Só nos planos Business e Enterprise/Edu, e só na web. | [verificado] 12/12, central de ajuda da OpenAI |
+| Gemini (app) | Aceita, mas só para maiores de 18 anos nos EUA, com conta Google pessoal, histórico ligado e em inglês. | [verificado] 12/12, central de ajuda do Gemini |
+| Grok | A API da xAI aceita MCP remoto. | [verificado] 12/12, documentação da xAI. [não verificado] o app do Grok |
+| Perplexity | A API (Agent API) aceita MCP remoto. | [verificado] 12/12, documentação da Perplexity. [não verificado] o app da Perplexity |
+
+Consequência para o Brasil hoje: pelo app de consumo, só o Claude atende a
+qualquer pessoa. Os outros aceitam pela API, o que leva ao caminho 2.
+
+### Caminho 2: a chave de IA da pessoa, dentro do chat do Tickwell
+
+A pessoa cadastra a chave de API dela (Anthropic, OpenAI, Gemini, Grok,
+Perplexity e afins) e conversa com a IA dela dentro do Tickwell.
+
+- A chave fica cifrada no Coordenador dela, igual às chaves de fontes de dados,
+  e só é usada nas chamadas daquela pessoa.
+- Um adaptador por formato de API: o formato da Anthropic e o formato
+  compatível com o da OpenAI. A xAI oferece uma API compatível com a da
+  OpenAI ([verificado] 12/12, documentação da xAI). [não verificado] o formato
+  e o suporte a ferramentas do Gemini e da Perplexity.
+- Aqui o Tickwell controla a resposta, então vale a **conferência de
+  números**: antes de mostrar, o motor confere cada número do texto contra os
+  números que as ferramentas devolveram. Número que não veio de ferramenta faz
+  a resposta ser recusada e refeita uma vez. Se falhar de novo, o app mostra só
+  os dados das ferramentas, sem o texto da IA.
+- A tela troca cada `[ref]` pela fonte e a hora ("R$ 37,42, brapi, 14h02, 30
+  min de atraso").
+- Custo para o Tickwell: zero. Paga a pessoa, no provedor dela.
+
+### Caminho 3: o modelo simples do app
+
+O Tickwell responde um conjunto fechado de perguntas: preço, carteira,
+variação, alertas, proventos, fontes. Para isso, o "modelo" do app é em
+primeiro lugar um **reconhecedor de perguntas** sem IA generativa: ele acha a
+intenção ("quanto está", "minha carteira", "por que em dúvida") e as entidades
+(ativo, período, valor) com regras e um dicionário de tickers, em português e
+inglês. Roda no aparelho, não custa nada, responde na hora e não inventa
+número, porque a resposta é um modelo de frase preenchido pelas ferramentas.
+
+Para perguntas que o reconhecedor não entende, há duas opções de IA pequena:
+
+| Opção | Custo | Limites |
+| --- | --- | --- |
+| **Na nuvem: Workers AI**, modelo pequeno com ferramentas | Grátis até 10.000 neurons por dia para a conta inteira ([verificado] 12/12); acima disso US$ 0,011 por 1.000 neurons, só no plano pago | Cota grátis dividida entre todos (tabela abaixo) |
+| **No aparelho: Prompt API do Chrome** (Gemini Nano) | Zero | Chrome 148 em diante, só Windows, Mac, Linux e ChromeOS; Android depois; sem ferramentas no lançamento ([verificado] 12/12, anúncio do Chrome de abr/2026). Não serve para celular hoje |
+| **No aparelho: modelo baixado no navegador** (WebLLM, Transformers.js) | Zero | [não verificado] tamanho do download (algumas centenas de MB, pelo que sei) e se roda bem em celular comum. Precisa de WebGPU |
+
+Por isso a escolha é: reconhecedor no aparelho para quase tudo, e Workers AI
+como reserva para o que ele não entender, com limite de perguntas por pessoa
+por dia. Quando a reserva do dia acaba, o reconhecedor continua funcionando e
+o app diz quando a reserva volta.
+
+Custo da reserva na nuvem. Premissas [estimativa]: uma pergunta usa 2
+chamadas, somando 6.000 tokens de entrada e 400 de saída.
+
+| Modelo do Workers AI | Preço [verificado 12/12] por milhão (entrada/saída) | Por pergunta [estimativa] | Grátis por dia [estimativa] |
 | --- | --- | --- | --- |
-| Workers AI, `llama-3.1-8b-instruct-fp8-fast` | US$ 0,045 / 0,384 por milhão (entrada/saída) | US$ 0,00042 | ~260 perguntas para o app inteiro |
-| Workers AI, `qwen3-30b-a3b-fp8` | US$ 0,051 / 0,335 | US$ 0,00044 | ~250 |
-| Workers AI, `gemma-4-26b-a4b-it` | US$ 0,10 / 0,30 | US$ 0,00072 | ~150 |
-| Workers AI, `gpt-oss-120b` | US$ 0,35 / 0,75 | US$ 0,0024 | ~45 |
-| Claude Haiku 5.5 (chave da pessoa) | US$ 0,10 / 0,50 | US$ 0,0008 | 0 (paga a pessoa) |
-| Zero local | luz e máquina do Paulo | 0 | só para o Paulo, com a máquina ligada |
+| `llama-3.1-8b-instruct-fp8-fast` | US$ 0,045 / 0,384 | US$ 0,00042 | ~260 perguntas para o app inteiro |
+| `qwen3-30b-a3b-fp8` | US$ 0,051 / 0,335 | US$ 0,00044 | ~250 |
+| `gemma-4-26b-a4b-it` | US$ 0,10 / 0,30 | US$ 0,00072 | ~150 |
+| `gpt-oss-120b` | US$ 0,35 / 0,75 | US$ 0,0024 | ~45 |
 
-- O Workers AI dá **10.000 neurons por dia** grátis, para a conta inteira, nos
-  dois planos; acima disso, US$ 0,011 por 1.000 neurons, só no plano pago
-  ([verificado] 12/12). A coluna "grátis por dia" converte os preços em
-  neurons por essa tabela.
-- [estimativa] Com 1.000 pessoas fazendo 3 perguntas por dia: cerca de
-  US$ 38 por mês no `llama-3.1-8b`, ou US$ 72 por mês se todas usassem o
-  Haiku.
+- A coluna "grátis por dia" converte os preços em neurons pela tabela da
+  Cloudflare.
+- [estimativa] Se o reconhecedor resolver a maior parte das perguntas, a
+  reserva grátis aguenta bem mais gente. Medir a fração real quando houver uso.
 - [não verificado] Quais modelos do Workers AI aceitam ferramentas: a página
   de "function calling" cita só o `hermes-2-pro-mistral-7b` e manda ver o
-  catálogo. Isso precisa de teste antes de escolher.
-- [não verificado] Se um modelo de 8B acerta a escolha de ferramentas com
-  frequência suficiente. A conferência dos números protege contra número
-  inventado, mas não contra resposta fraca.
+  catálogo. Testar antes de escolher.
 - [não verificado] O preço mínimo do plano pago do Workers.
 
 ### Ordem de uso (a conversa também é roteada)
 
-A conversa usa a mesma ideia do roteador de dados: começa pela opção mais
-barata que serve.
-1. Atalho sem IA.
+A conversa usa a mesma ideia do roteador de dados: começa pelo mais barato
+que serve.
+1. Reconhecedor sem IA, no aparelho.
 2. Chave de IA da própria pessoa, se ela cadastrou.
-3. Cota grátis do Workers AI do app, com limite de perguntas por pessoa por
-   dia e limite total do app.
-4. Para o Paulo: o Zero local, quando a máquina estiver ligada.
+3. Reserva do Workers AI do app, com limite por pessoa e limite total.
 
-Quando a cota grátis do dia acaba, a pessoa vê o atalho sem IA funcionando e o
-aviso de quando a conversa volta.
+O servidor MCP (caminho 1) corre em paralelo: é a pessoa que pergunta na IA
+dela, fora do app.
 
-**Privacidade:** a pergunta e os dados da carteira vão ao provedor de IA
-escolhido. Pelo Workers AI ficam na Cloudflare; pela chave da pessoa, vão ao
-provedor dela. A política de privacidade precisa dizer isso.
+**Privacidade:** pelo caminho 2, a pergunta e os dados da carteira vão ao
+provedor que a pessoa escolheu. Pelo caminho 3 na nuvem, ficam na Cloudflare.
+Pelo caminho 1, a IA da pessoa recebe o que as ferramentas devolvem. A
+política de privacidade precisa dizer isso.
 
 ## 14. Coordenador (por usuário)
 
@@ -379,7 +480,7 @@ sem pacote extra).
 | 1 | Registro de origem em blocos, índice de alertas, roteador com nota de saúde e disjuntor |
 | 2 | Consenso e "em dúvida" |
 | 3 | Kalman com faixa de confiança e busca adaptativa |
-| 4 | Adaptadores declarativos (e a proposta por IA), agente noturno, conversa com conferência de números, banco de falhas |
+| 4 | Adaptadores declarativos (e a proposta por IA), agente noturno, conversa (reconhecedor, chave da pessoa, conferência de números, servidor MCP com pedidos pendentes, fontes por MCP), banco de falhas |
 | depois | Ligar tudo nos Durable Objects do Worker e publicar, com o sim do Paulo |
 
 ## 16. Riscos
@@ -390,7 +491,9 @@ sem pacote extra).
 - **Cota de linhas escritas.** O registro em blocos é obrigatório, não
   otimização.
 - **Qualidade da IA barata.** Testar os modelos com ferramentas antes de
-  prometer a conversa a todo mundo.
+  prometer a reserva na nuvem a todo mundo.
+- **MCP fora do Brasil.** Hoje só o Claude aceita MCP remoto para qualquer
+  pessoa no app de consumo; ChatGPT exige plano empresarial e o Gemini, os EUA.
 - **Estimativa vista como cotação.** Protegido por tipo no código e por teste.
 
 ## Fontes consultadas em 12/12/2026
@@ -400,5 +503,12 @@ sem pacote extra).
 - [Preços dos Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing)
 - [Limites do Workers](https://developers.cloudflare.com/workers/platform/limits/)
 - [Preços do D1 (como índices contam linhas escritas)](https://developers.cloudflare.com/d1/platform/pricing/)
-- [Preços da API do Claude](https://platform.claude.com/docs/en/about-claude/pricing)
+- [Conectores próprios (MCP remoto) no Claude](https://support.claude.com/en/articles/11175166-custom-connectors)
+- [MCP no ChatGPT](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-connectors)
+- [Apps próprios no Gemini](https://support.google.com/gemini/answer/17209137)
+- [MCP remoto na API da xAI](https://docs.x.ai/developers/tools/remote-mcp)
+- [MCP na API da Perplexity](https://docs.perplexity.ai/docs/agent-api/tools/mcp)
+- [Servidor MCP da brapi](https://brapi.dev/docs/mcp)
+- [Servidor MCP da Alpaca](https://docs.alpaca.markets/docs/alpaca-mcp-server)
+- [Prompt API do Chrome, intenção de lançamento](https://groups.google.com/a/chromium.org/g/blink-dev/c/iR6R7-nQeHI)
 - Fatos de 11/12 (brapi, Alpaca, B3): memória do projeto, conferidos naquele dia.
