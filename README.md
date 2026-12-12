@@ -81,3 +81,15 @@ Para desligar: `npx wrangler delete` (o `--dry-run` mostra antes o que seria apa
 - A Alpaca grátis aceita uma conexão por chave. Não use a mesma chave em outro programa, ou o vigia recebe o erro 406.
 - O mercado fechado é calculado pelo relógio (9h30 às 16h de Nova York, dias úteis). Feriados ainda não estão incluídos.
 - Ações da B3 ficam fora do tempo real.
+
+### App (PWA) em app/
+
+A tela do app é o protótipo da thread de design (prototipo/completo.html), sem mudar o desenho,
+mais uma ponte com o motor (app/dados.js). Para gerar de novo depois que o protótipo mudar:
+
+    node scripts/montar-app.js
+
+- app/config.js: endereço do motor e a configuração web do Firebase (vazia até o projeto existir).
+- app/dados.js: login com Google, carrega posições, cotações e alertas do motor e manda lançamentos e alertas.
+- app/sw.js e app/manifest.webmanifest: app instalável, abre sem rede.
+- No Worker, ORIGENS_APP diz qual endereço do app pode ler a /api pelo navegador.
