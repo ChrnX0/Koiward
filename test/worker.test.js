@@ -164,3 +164,49 @@ test("conversa com a chave de IA da pessoa: a chave só vai para o provedor dela
   assert.ok(visto.every((v) => !JSON.stringify(v).includes("sk-da-ana") || v.url === "https://api.anthropic.com/v1/messages"));
   assert.equal((await chamar(amb, "POST", "/api/ia", { provedor: "meu-servidor", modelo: "m", chave: "k" })).status, 400);
 });
+
+test("CORS: só a origem do app na lista recebe permissão; /mcp e origem estranha não", async () => {
+  const amb = ambiente();
+  amb.env.ORIGENS_APP = "https://tickwell.vercel.app, https://outro.exemplo";
+  const pedir = (caminho, { metodo = "GET", origem, tok = token() } = {}) =>
+    amb.worker.fetch(new Request(`https://tickwell.exemplo${caminho}`, {
+      method: metodo,
+      headers: { ...(origem ? { origin: origem } : {}), ...(tok ? { authorization: `Bearer ${tok}` } : {}) },
+    }), amb.env);
+
+  // pergunta prévia do navegador: origem da lista ganha 204 com a origem exata
+  const pre = await pedir("/api/posicoes", { metodo: "OPTIONS", origem: "https://tickwell.vercel.app", tok: null });
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get("access-control-allow-origin"), "https://tickwell.vercel.app");
+  assert.match(pre.headers.get("access-control-allow-headers"), /authorization/);
+
+  // origem fora da lista: 403 e nenhuma permissão
+  const ruim = await pedir("/api/posicoes", { metodo: "OPTIONS", origem: "https://malicioso.exemplo", tok: null });
+  assert.equal(ruim.status, 403);
+  assert.equal(ruim.headers.get("access-control-allow-origin"), null);
+
+  // pedido normal: resposta leva a permissão; erro de login também (o app precisa ler o 401)
+  const ok = await pedir("/api/posicoes", { origem: "https://tickwell.vercel.app" });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("access-control-allow-origin"), "https://tickwell.vercel.app");
+  assert.equal(ok.headers.get("vary"), "Origin");
+  const semLogin = await pedir("/api/posicoes", { origem: "https://tickwell.vercel.app", tok: null });
+  assert.equal(semLogin.status, 401);
+  assert.equal(semLogin.headers.get("access-control-allow-origin"), "https://tickwell.vercel.app");
+
+  // origem estranha num pedido normal: a resposta sai, mas sem permissão (o navegador bloqueia a leitura)
+  const estranha = await pedir("/api/posicoes", { origem: "https://malicioso.exemplo" });
+  assert.equal(estranha.headers.get("access-control-allow-origin"), null);
+
+  // /mcp nunca recebe CORS, nem da origem da lista
+  const mcp = await amb.worker.fetch(new Request("https://tickwell.exemplo/mcp", {
+    method: "POST", headers: { origin: "https://tickwell.vercel.app", authorization: `Bearer ${token()}`, "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  }), amb.env);
+  assert.equal(mcp.headers.get("access-control-allow-origin"), null);
+
+  // sem ORIGENS_APP, ninguém recebe
+  delete amb.env.ORIGENS_APP;
+  const nada = await pedir("/api/posicoes", { metodo: "OPTIONS", origem: "https://tickwell.vercel.app", tok: null });
+  assert.equal(nada.status, 403);
+});
