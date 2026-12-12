@@ -1,4 +1,4 @@
-// Catálogo de fontes que o Tickwell mantém (as fichas em fontes/*.json).
+// Catálogo de fontes que o Koiward mantém (as fichas em fontes/*.json).
 // Fontes do catálogo não entram em quarentena; fichas que a pessoa ou a IA
 // trouxerem, entram. Para pôr uma ficha nova aqui, importe o JSON e acrescente.
 

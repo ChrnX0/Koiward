@@ -13,7 +13,12 @@ function trocar(de, para) {
   html = html.replace(de, para);
 }
 
-trocar(/<title>[^<]*<\/title>/.exec(html)?.[0] ?? "<title>", "<title>Tickwell</title>");
+trocar(/<title>[^<]*<\/title>/.exec(html)?.[0] ?? "<title>", "<title>Koiward</title>");
+// Nome do app: Paulo trocou Tickwell por Koiward (12/12). O protótipo ainda pode trazer o
+// nome antigo; aqui ele vira o novo em tudo que aparece na tela. A chave interna onde o
+// protótipo guarda as preferências no aparelho ("tickwell-completo", minúscula) fica igual.
+const NOME = "Koiward";
+html = html.replaceAll("Tickwell", NOME);
 trocar("</head>", `<link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icone-192.png">

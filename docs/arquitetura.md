@@ -1,6 +1,6 @@
-# Arquitetura do motor de dados do Tickwell
+# Arquitetura do motor de dados do Koiward
 
-Versão 4, 12/12/2026 (sem o Zero; três caminhos para a conversa; MCP de mão dupla; catálogo de MCPs e importação da carteira). Este documento descreve como o Tickwell busca, confere,
+Versão 4, 12/12/2026 (sem o Zero; três caminhos para a conversa; MCP de mão dupla; catálogo de MCPs e importação da carteira). Este documento descreve como o Koiward busca, confere,
 guarda e explica cada número que mostra, e como a pessoa conversa com o app em
 linguagem natural.
 
@@ -50,7 +50,7 @@ flowchart LR
 | **Mercado** | Durable Object compartilhado, um por grupo de ativos | Roteador com nota de saúde, agendador, consenso, Kalman, índice de alertas e registro de origem dos dados que podem ser compartilhados. |
 | **Conversa** | Reconhecedor no aparelho; IA no Coordenador | Recebe a pergunta, chama ferramentas determinísticas, pede à IA só a redação, e confere cada número da resposta. |
 | **Servidor MCP** | Worker | Deixa a IA que a pessoa já usa (Claude, por exemplo) ler os dados dela e propor alertas, notas e lançamentos, que ela confirma no app. |
-| **Cliente MCP** | Coordenador | Liga ao Tickwell os servidores MCP da pessoa (brapi, por exemplo) como fontes, só para leitura. |
+| **Cliente MCP** | Coordenador | Liga ao Koiward os servidores MCP da pessoa (brapi, por exemplo) como fontes, só para leitura. |
 | **Agente noturno** | GitHub Actions (manual até o Paulo ligar o agendamento) | Testa cada fonte contra o contrato dela e abre um PR quando uma fonte muda de formato. |
 
 O orquestrador que o Paulo propôs vive **dentro** do Mercado, como o
@@ -74,7 +74,7 @@ Cada fonte tem uma ficha de licença:
 ```js
 licenca: {
   redistribuir: false,   // posso mostrar o dado desta fonte a outra pessoa?
-  escopo: "usuario",     // "app" = chave do Tickwell; "usuario" = chave da pessoa
+  escopo: "usuario",     // "app" = chave do Koiward; "usuario" = chave da pessoa
   dono: "uid-123",       // de quem é a chave
 }
 ```
@@ -87,7 +87,7 @@ Regras que o roteador aplica em código, não por convenção:
 
 **Consequência que muda o plano grátis.** A brapi e a Alpaca proíbem
 redistribuir ([verificado] em 11/12, memória do projeto). Então, enquanto o
-Tickwell não tiver uma fonte que permita redistribuir, **nenhuma** cotação de
+Koiward não tiver uma fonte que permita redistribuir, **nenhuma** cotação de
 ação pode ser compartilhada entre pessoas: cada uma traz a própria chave, e o
 custo do servidor cresce com o número de pessoas. A busca adaptativa (seção 8)
 é o que segura esse custo, porque o servidor só busca de verdade quando um
@@ -106,7 +106,7 @@ Toda cotação entra como um **evento imutável**:
 | `preco` | `37.42` |
 | `moeda` | `BRL` |
 | `ts_bolsa` | hora em que a bolsa registrou o preço |
-| `ts_chegada` | hora em que o Tickwell recebeu |
+| `ts_chegada` | hora em que o Koiward recebeu |
 | `atraso_declarado_ms` | `1800000` (30 min) |
 | `licenca` | `{"redistribuir":false}` |
 
@@ -274,9 +274,9 @@ A ficha nova entra em **quarentena**: seus números aparecem como `fonte_unica`
 de origem nova e não disparam alertas, até concordar com as fontes conhecidas
 em 20 comparações seguidas.
 
-### Fontes por MCP (o Tickwell como cliente MCP)
+### Fontes por MCP (o Koiward como cliente MCP)
 
-A outra mão da via: a pessoa conecta ao Tickwell os servidores MCP que ela já
+A outra mão da via: a pessoa conecta ao Koiward os servidores MCP que ela já
 usa (corretora, exchange, provedor de dados). Cada servidor vira uma fonte no
 roteador, com as mesmas regras das fontes por chave:
 - **escopo `usuario`**: os dados ficam só no Coordenador dela;
@@ -287,24 +287,24 @@ roteador, com as mesmas regras das fontes por chave:
   servidor, como faz com a documentação de uma API.
 
 Regras de segurança:
-- O Tickwell só **lê** por MCP. Ferramentas que enviam ordem, transferem ou
+- O Koiward só **lê** por MCP. Ferramentas que enviam ordem, transferem ou
   mudam a conta ficam fora da ficha, e o executor recusa chamar ferramenta que
   não está na ficha.
 - O texto que o servidor devolve nunca vai para uma IA que tem ferramentas de
   escrita. O executor só extrai os campos numéricos da ficha.
 - Só servidores remotos (HTTPS) servem, porque o Coordenador roda na nuvem. Um
-  servidor que roda só no computador da pessoa não alcança o Tickwell.
+  servidor que roda só no computador da pessoa não alcança o Koiward.
 
 ### Catálogo de MCPs e agregadores que entram como fonte
 
-| Provedor | O que traz | Grátis para a pessoa? | Exige contrato do Tickwell? | Licença / observação | Plano do Tickwell | Origem |
+| Provedor | O que traz | Grátis para a pessoa? | Exige contrato do Koiward? | Licença / observação | Plano do Koiward | Origem |
 | --- | --- | --- | --- | --- | --- | --- |
 | **brapi** (MCP oficial, remoto) | Cotação B3, câmbio, cripto, proventos, Selic, IPCA, CDI, FIIs, Tesouro, opções (92 ferramentas) | Sim, plano grátis com 1.000 requisições por mês, a mesma cota da API | Não: a pessoa entra com a conta brapi dela | Proíbe redistribuir: fica só com a pessoa | Grátis | [verificado] 12/12, documentação da brapi; licença [verificado] 11/12 |
 | **Belvo** (Data Access MCP) | Contas e transações de bancos do Brasil (Open Finance); o conector tem uma ferramenta de investimentos | O conector da Belvo no Claude é para a pessoa consultar os próprios dados; preço para ela não informado | Sim, para um app usar em nome das pessoas: o MCP "não tem custo extra", paga-se a API por baixo | Consentimento da pessoa em cada acesso | Pago (contrato) | [verificado] 12/12, páginas da Belvo e do conector. [não verificado] dados de investimento e preço |
 | **Pluggy** | Open Finance (contas, transações, investimentos) | Não se aplica | Sim. Um relato de desenvolvedor cita cerca de R$ 2.500 por mês (Belvo, R$ 6.000) | Só achei servidores MCP de terceiros | Pago (contrato) | [não verificado] preço oficial e MCP oficial; o relato é de junho/2026 no TabNews |
-| **Banco MCP** (revenda que usa a Pluggy por baixo) | Open Finance | A partir de R$ 19,90 por mês por conta conectada | Não, se a pessoa assinar | Serviço de terceiro | Pago pela pessoa, fora do Tickwell | [não verificado] fora do relato do TabNews |
+| **Banco MCP** (revenda que usa a Pluggy por baixo) | Open Finance | A partir de R$ 19,90 por mês por conta conectada | Não, se a pessoa assinar | Serviço de terceiro | Pago pela pessoa, fora do Koiward | [não verificado] fora do relato do TabNews |
 | **Coinbase** | Cotação de cripto, saldos e ordens | Sim (conta Coinbase da pessoa) | [não verificado] | Ordens ficam fora da ficha | Grátis | [verificado] o conector existe nesta sessão |
-| **Alpaca** | Cotação EUA e posições | Sim | Não | Roda no computador da pessoa: não alcança o Tickwell na nuvem | Fora (não alcança a nuvem) | [verificado] 12/12, documentação da Alpaca |
+| **Alpaca** | Cotação EUA e posições | Sim | Não | Roda no computador da pessoa: não alcança o Koiward na nuvem | Fora (não alcança a nuvem) | [verificado] 12/12, documentação da Alpaca |
 | **Interactive Brokers, Binance, XP, BTG, Rico, Clear** | Posições e cotações | — | — | Só servidores de terceiros em diretórios | A decidir | [não verificado] |
 
 O executor trata cada um como os outros: escopo `usuario`, só leitura,
@@ -313,12 +313,12 @@ ficha declarativa, quarentena e consenso.
 ### Importar a carteira sem pagar agregador
 
 O pedido mais valioso é importar carteira e operações da B3 e da corretora
-sozinho. O Open Finance por agregador custa caro para o Tickwell (tabela
+sozinho. O Open Finance por agregador custa caro para o Koiward (tabela
 acima). Três caminhos grátis, do mais automático para o mais manual:
 1. **Duas IAs, uma conversa.** A pessoa que já tem, no Claude dela, o conector
-   da Belvo e o do Tickwell pede: "importa meus investimentos para o
-   Tickwell". O Claude lê pela Belvo e propõe os lançamentos pelo MCP do
-   Tickwell, e ela confirma no app. Custo do Tickwell: zero. [não verificado]
+   da Belvo e o do Koiward pede: "importa meus investimentos para o
+   Koiward". O Claude lê pela Belvo e propõe os lançamentos pelo MCP do
+   Koiward, e ela confirma no app. Custo do Koiward: zero. [não verificado]
    Se o conector da Belvo devolve posições de investimento para uma pessoa
    física.
 2. **Arquivo.** Extrato exportado da Área do Investidor da B3 ou nota de
@@ -336,7 +336,7 @@ Um programa (`scripts/agente-noturno.js`) roda cada ficha contra uma chamada de
 teste e confere o contrato: os campos existem, os tipos batem, o preço está na
 faixa dos últimos dias. Se uma ficha quebrou, ele escreve o diagnóstico e,
 com IA, propõe a ficha corrigida e os testes. Depois abre um PR no repo
-Tickwell. Ninguém junta nada sem o Paulo.
+Koiward. Ninguém junta nada sem o Paulo.
 
 Roda no GitHub Actions, na nuvem: não depende de nenhuma máquina ligada. A IA
 dele é a reserva do Workers AI ou uma chave guardada nos segredos do repo. Sem
@@ -366,18 +366,18 @@ alerta dispara com dado em dúvida.
 A pessoa pergunta ("quanto a minha carteira subiu esta semana?", "por que a
 PETR4 está em dúvida?") e recebe a resposta com os dados do sistema. Há três
 caminhos, e os três obedecem às mesmas regras:
-- a IA só chama **ferramentas determinísticas** do Tickwell (`cotacao`,
+- a IA só chama **ferramentas determinísticas** do Koiward (`cotacao`,
   `carteira`, `historico`, `alertas`, `origem_do_numero`, `estado_das_fontes`)
   e nunca calcula: somas, variações e médias vêm das ferramentas;
 - cada resultado de ferramenta volta com uma referência (`ref`) que guarda a
   fonte e a hora;
 - todo número na resposta leva a fonte e a hora.
 
-### Caminho 1: a IA que a pessoa já usa conversa com o Tickwell (servidor MCP)
+### Caminho 1: a IA que a pessoa já usa conversa com o Koiward (servidor MCP)
 
-O Tickwell publica um **servidor MCP remoto** (o protocolo que Claude, ChatGPT e
+O Koiward publica um **servidor MCP remoto** (o protocolo que Claude, ChatGPT e
 outros usam para ligar ferramentas externas). A pessoa adiciona o endereço do
-Tickwell na IA dela e entra com a conta Google do Tickwell. É uma via de mão
+Koiward na IA dela e entra com a conta Google do Koiward. É uma via de mão
 dupla:
 
 - **Ler:** carteira, alertas, notas da linha do tempo, cotações com o estado
@@ -388,15 +388,15 @@ dupla:
   confirma dentro do app (aviso no celular com "Confirmar" e "Recusar"). Um
   pedido não confirmado em 24 h expira.
 - **Nunca:** enviar ordem a corretora, mover dinheiro ou mudar chaves e fontes.
-  Essas ferramentas não existem no servidor MCP do Tickwell, então nenhuma IA
+  Essas ferramentas não existem no servidor MCP do Koiward, então nenhuma IA
   consegue pedir isso.
 
 Mais:
 - **Vantagem:** usa a assinatura que a pessoa já paga (assinatura não é chave
-  de API) e não custa nada ao Tickwell além de algumas requisições do Worker.
+  de API) e não custa nada ao Koiward além de algumas requisições do Worker.
 - **Login:** OAuth com a mesma conta Google do app. Cada pessoa só vê e só
   escreve nos dados dela.
-- **Limite:** o Tickwell não controla o texto final que a IA de fora escreve.
+- **Limite:** o Koiward não controla o texto final que a IA de fora escreve.
   Ele garante que os números das ferramentas venham com fonte, hora e estado;
   a conferência de números do caminho 2 não alcança uma IA de fora.
 
@@ -413,10 +413,10 @@ Quem aceita MCP remoto hoje:
 Consequência para o Brasil hoje: pelo app de consumo, só o Claude atende a
 qualquer pessoa. Os outros aceitam pela API, o que leva ao caminho 2.
 
-### Caminho 2: a chave de IA da pessoa, dentro do chat do Tickwell
+### Caminho 2: a chave de IA da pessoa, dentro do chat do Koiward
 
 A pessoa cadastra a chave de API dela (Anthropic, OpenAI, Gemini, Grok,
-Perplexity e afins) e conversa com a IA dela dentro do Tickwell.
+Perplexity e afins) e conversa com a IA dela dentro do Koiward.
 
 - A chave fica cifrada no Coordenador dela, igual às chaves de fontes de dados,
   e só é usada nas chamadas daquela pessoa.
@@ -424,18 +424,18 @@ Perplexity e afins) e conversa com a IA dela dentro do Tickwell.
   compatível com o da OpenAI. A xAI oferece uma API compatível com a da
   OpenAI ([verificado] 12/12, documentação da xAI). [não verificado] o formato
   e o suporte a ferramentas do Gemini e da Perplexity.
-- Aqui o Tickwell controla a resposta, então vale a **conferência de
+- Aqui o Koiward controla a resposta, então vale a **conferência de
   números**: antes de mostrar, o motor confere cada número do texto contra os
   números que as ferramentas devolveram. Número que não veio de ferramenta faz
   a resposta ser recusada e refeita uma vez. Se falhar de novo, o app mostra só
   os dados das ferramentas, sem o texto da IA.
 - A tela troca cada `[ref]` pela fonte e a hora ("R$ 37,42, brapi, 14h02, 30
   min de atraso").
-- Custo para o Tickwell: zero. Paga a pessoa, no provedor dela.
+- Custo para o Koiward: zero. Paga a pessoa, no provedor dela.
 
 ### Caminho 3: o modelo simples do app
 
-O Tickwell responde um conjunto fechado de perguntas: preço, carteira,
+O Koiward responde um conjunto fechado de perguntas: preço, carteira,
 variação, alertas, proventos, fontes. Para isso, o "modelo" do app é em
 primeiro lugar um **reconhecedor de perguntas** sem IA generativa: ele acha a
 intenção ("quanto está", "minha carteira", "por que em dúvida") e as entidades
@@ -539,11 +539,11 @@ lucro.
 
 **Grátis:** fontes por chave ou MCP da própria pessoa (brapi, Coinbase),
 tempo real no aparelho, alertas, consenso, origem dos números, reconhecedor de
-perguntas, conversa com a chave de IA da pessoa, servidor MCP do Tickwell,
+perguntas, conversa com a chave de IA da pessoa, servidor MCP do Koiward,
 importação por arquivo e pelo "duas IAs, uma conversa", reserva de IA na nuvem
 dentro da cota grátis.
 
-**Pago:** o que custa ao Tickwell por mês: Open Finance por agregador, licença
+**Pago:** o que custa ao Koiward por mês: Open Finance por agregador, licença
 comercial de cotações, mais perguntas de IA na nuvem além da cota grátis, e o
 plano pago da Cloudflare quando o grátis não couber.
 

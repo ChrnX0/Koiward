@@ -1,4 +1,4 @@
-// Servidor MCP do Tickwell: deixa a IA que a pessoa já usa (Claude, por
+// Servidor MCP do Koiward: deixa a IA que a pessoa já usa (Claude, por
 // exemplo) ler os dados dela e PROPOR mudanças (docs/arquitetura.md, seção 13,
 // caminho 1). Toda escrita vira um pedido pendente que a pessoa confirma no app.
 //
@@ -17,7 +17,7 @@ const DIA = 24 * 60 * 60_000;
 export const ESCRITA = [
   {
     name: "criar_alerta",
-    description: "Propõe um alerta de preço. A pessoa precisa confirmar no app do Tickwell.",
+    description: "Propõe um alerta de preço. A pessoa precisa confirmar no app do Koiward.",
     input_schema: { type: "object", additionalProperties: false, required: ["ativo", "lado", "limite"],
       properties: { ativo: { type: "string" }, lado: { type: "string", enum: ["acima", "abaixo"] }, limite: { type: "number", exclusiveMinimum: 0 } } },
   },
@@ -101,7 +101,7 @@ export function criarServidorMcp({ uid, ferramentas, pedidos, relogio = Date.now
     // nem nomes especiais como __proto__).
     const dados = Object.fromEntries(Object.keys(def.input_schema.properties).filter((k) => Object.hasOwn(args, k)).map((k) => [k, args[k]]));
     const id = pedidos.criar({ uid, tipo: nome, dados, origem: nomeCliente, agora: relogio() });
-    const texto = `Pedido ${id} criado. Nada mudou ainda: a pessoa precisa confirmar no app do Tickwell (o pedido vale por 24 horas).`;
+    const texto = `Pedido ${id} criado. Nada mudou ainda: a pessoa precisa confirmar no app do Koiward (o pedido vale por 24 horas).`;
     return { content: [{ type: "text", text: texto }], structuredContent: { pedido: id, estado: "pendente" } };
   }
 
@@ -116,8 +116,8 @@ export function criarServidorMcp({ uid, ferramentas, pedidos, relogio = Date.now
           return responder({
             protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[0],
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: "tickwell", version: "0.1.0" },
-            instructions: "Dados de carteira, alertas e cotações da pessoa no Tickwell. Leitura direta; escritas viram pedidos que ela confirma no app.",
+            serverInfo: { name: "koiward", version: "0.1.0" },
+            instructions: "Dados de carteira, alertas e cotações da pessoa no Koiward. Leitura direta; escritas viram pedidos que ela confirma no app.",
           });
         }
         case "notifications/initialized": return null;

@@ -1,4 +1,4 @@
-# Configuração do Tickwell (o app para todo mundo) na Cloudflare.
+# Configuração do Koiward (o app para todo mundo) na Cloudflare.
 # O wrangler.toml continua sendo o vigia pessoal do Paulo; este é outro Worker.
 # Publicado em https://tickwell.sofalyapp.workers.dev. Para testar no computador: npx wrangler dev -c wrangler.tickwell.toml
 name = "tickwell"

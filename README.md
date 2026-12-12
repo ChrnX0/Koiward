@@ -1,4 +1,8 @@
-# Tickwell
+# Koiward
+
+Nome escolhido em 12/12/2026 no lugar de Tickwell. Alguns nomes técnicos continuam "tickwell" até a decisão de trocar a infraestrutura:
+o Worker publicado (`tickwell.sofalyapp.workers.dev`), os arquivos `wrangler.tickwell.toml` e `src/worker/tickwell.js`, o repositório
+`ChrnX0/Tickwell` e a chave `tickwell-completo` onde o protótipo guarda as preferências no aparelho.
 
 ## Motor de dados (em construção)
 

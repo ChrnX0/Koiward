@@ -104,12 +104,12 @@ test("proposta de ficha: a IA não escolhe o domínio nem a licença", async () 
 
 test("agente noturno: ficha boa passa, ficha quebrada aparece no relatório, sem chave é pulada", async () => {
   const fetchOk = async () => ({ ok: true, status: 200, json: async () => ({ results: [{ symbol: "PETR4", regularMarketPrice: 37.4, regularMarketTime: new Date(AGORA).toISOString(), currency: "BRL" }] }) });
-  const ok = await conferirFichas({ env: { TICKWELL_CHAVE_BRAPI_COTACAO: "k" }, fetch: fetchOk, agora: AGORA });
+  const ok = await conferirFichas({ env: { KOIWARD_CHAVE_BRAPI_COTACAO: "k" }, fetch: fetchOk, agora: AGORA });
   assert.equal(ok.find((r) => r.id === "brapi-cotacao").estado, "ok");
   assert.equal(ok.find((r) => r.id === "brapi-mcp").estado, "pulada");
 
   const fetchMudou = async () => ({ ok: true, status: 200, json: async () => ({ results: [{ symbol: "PETR4", price: 37.4 }] }) });
-  const ruim = await conferirFichas({ env: { TICKWELL_CHAVE_BRAPI_COTACAO: "k" }, fetch: fetchMudou, agora: AGORA });
+  const ruim = await conferirFichas({ env: { KOIWARD_CHAVE_BRAPI_COTACAO: "k" }, fetch: fetchMudou, agora: AGORA });
   const linha = ruim.find((r) => r.id === "brapi-cotacao");
   assert.equal(linha.estado, "quebrou");
   assert.match(relatorio(ruim), /brapi-cotacao \| PETR4 \| quebrou \| preço ausente/);

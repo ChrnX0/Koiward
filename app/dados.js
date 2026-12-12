@@ -8,7 +8,7 @@
   "use strict";
   // O que o protótipo entrega pela "porta" (ver scripts/montar-app.js).
   const { ST, POS, A, render, toast, num, $ } = window.TW;
-  const CFG = window.TICKWELL_CONFIG || {};
+  const CFG = window.KOIWARD_CONFIG || {};
   const fb = CFG.firebase || {};
   const loginLigado = !!(fb.apiKey && fb.projectId && fb.appId);
   let auth = null; // módulo de login do Firebase, carregado só se configurado

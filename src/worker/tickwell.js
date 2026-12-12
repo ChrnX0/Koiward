@@ -1,4 +1,4 @@
-// Worker de entrada do Tickwell (docs/arquitetura.md, seção 2).
+// Worker de entrada do Koiward (docs/arquitetura.md, seção 2).
 // Confere o login (token do Firebase) e passa o pedido ao Coordenador da pessoa.
 // Rotas:
 //   /api/...  API do app (cotação, fontes, chave de IA, alertas, carteira, conversa, pedidos, avisos)
@@ -64,7 +64,7 @@ export function criarWorker({ obterChaves } = {}) {
       const id = env.COORDENADOR.idFromName(pessoa.uid);
       const cabecalhos = new Headers(request.headers);
       cabecalhos.delete("authorization");
-      cabecalhos.set("x-tickwell-uid", pessoa.uid);
+      cabecalhos.set("x-koiward-uid", pessoa.uid);
       return env.COORDENADOR.get(id).fetch(new Request(request, { headers: cabecalhos }));
   }
 

@@ -1,6 +1,6 @@
-// Service worker do Tickwell: guarda a "casca" do app para abrir sem rede.
+// Service worker do Koiward: guarda a "casca" do app para abrir sem rede.
 // Só guarda arquivos do próprio app; os dados (motor na Cloudflare) nunca ficam aqui.
-const CASCA = "tickwell-casca-v1";
+const CASCA = "koiward-casca-v1";
 const ARQUIVOS = ["/", "/config.js", "/dados.js", "/manifest.webmanifest", "/icone.svg", "/icone-192.png"];
 
 self.addEventListener("install", (e) => {
