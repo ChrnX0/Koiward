@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tickwell: telas com acabamento</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..700&display=swap" rel="stylesheet">
+<style>
+/* Tokens. Escala de tipo por papel; amarelo só para estado "saiu do normal"; botão principal em tinta clara. */
+:root{--bg0:#0f2629;--bg1:#09191b;--s1:#132c2f;--s2:#1a383c;--ln:rgba(170,200,195,.12);--ink:#eef5f2;--mut:#98b3ae;--fnt:#64817d;--at:#f5c542;
+ --e1:0 0 0 1px rgba(255,255,255,.06),inset 0 1px 0 rgba(255,255,255,.05),0 10px 30px -14px rgba(0,0,0,.7)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+body{background:#141619;color:#d9dbe0;font:15px/1.5 "Schibsted Grotesk",system-ui,sans-serif;padding:28px 20px 48px}
+.row{display:flex;gap:34px;justify-content:center;flex-wrap:wrap;max-width:1300px;margin:0 auto 34px}
+.col{width:390px}
+.col h2{font-size:17px;font-weight:600;color:#f2f3f5;margin:14px 0 4px}
+.col p.k{font-size:13px;color:#a2a7b0;line-height:1.45}
+.ph{width:390px;height:844px;border-radius:46px;overflow:hidden;position:relative;color:var(--ink);background:linear-gradient(180deg,var(--bg0),var(--bg1) 55%);box-shadow:0 0 0 1px #2b2e33,0 30px 60px -24px #000}
+.num{font-variant-numeric:tabular-nums}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* Barra superior */
+.bar{display:flex;align-items:center;justify-content:space-between;height:44px;margin-top:50px;padding:0 20px;font-size:14px;color:var(--mut)}
+.wm{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:650;letter-spacing:-.01em;color:var(--ink)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:14px;background:rgba(255,255,255,.06);font-size:13px;font-weight:500;color:var(--ink)}
+.chip i{width:6px;height:6px;border-radius:50%;background:#7fd1b9}
+.icb{width:36px;height:36px;border-radius:18px;display:grid;place-items:center;background:rgba(255,255,255,.06);color:var(--ink)}
+/* Tipo */
+.t1{font-size:27px;line-height:1.15;font-weight:650;letter-spacing:-.022em;text-wrap:balance;padding:18px 20px 0}
+.t2{font-size:15px;line-height:1.45;color:var(--mut);padding:6px 20px 0;text-wrap:pretty}
+.lb{font-size:13px;font-weight:500;color:var(--mut)}
+.hero{display:flex;align-items:baseline;gap:4px;font-weight:650;letter-spacing:-.03em;line-height:1.05}
+.hero .c{font-size:20px;color:var(--mut);font-weight:550;letter-spacing:-.01em;margin-right:2px}
+.hero .d{font-size:42px}
+.hero .ct{font-size:22px;color:var(--mut)}
+/* Pedido de atenção: superfície elevada única da tela */
+.ask{margin:18px 14px 0;padding:16px;border-radius:24px;background:var(--s1);box-shadow:var(--e1);border:1px solid transparent}
+.ask .hd{display:flex;gap:12px;align-items:center}
+.ask .st{font-size:12px;font-weight:600;color:var(--at);display:flex;align-items:center;gap:6px}
+.ask .st i{width:7px;height:7px;border-radius:50%;background:var(--at);box-shadow:0 0 0 3px rgba(245,197,66,.18)}
+.ask b{display:block;font-size:16px;font-weight:650;letter-spacing:-.01em;margin-top:1px}
+.ask p{font-size:14px;color:var(--mut);margin-top:8px;line-height:1.45}
+.acts{display:flex;gap:8px;margin-top:14px}
+.btn{height:40px;padding:0 16px;border-radius:20px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:600;white-space:nowrap}
+.btn.p{background:var(--ink);color:#0a1a1c}
+.btn.s{background:rgba(255,255,255,.07);color:var(--ink)}
+.btn.w{display:flex;width:100%;height:50px;border-radius:25px;font-size:15px}
+/* Marca do ativo: quadrado arredondado com a cor da empresa */
+.tile{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-size:14px;font-weight:700;flex:none}
+.weg{background:#1f4f9c;color:#fff}.petr{background:#0d6b3a;color:#ffd84a}.aapl{background:#2a2c30;color:#f2f2f2}.nvda{background:#3f7a1a;color:#fff}.btc{background:#f29a1f;color:#fff}
+/* Gráfico de linha de ponta a ponta com eixo à direita */
+.chart{position:relative;margin-top:14px}
+.chart .ax{position:absolute;right:20px;font-size:11.5px;color:var(--fnt)}
+.seg{display:flex;gap:2px;margin:10px 20px 0;padding:3px;border-radius:16px;background:rgba(255,255,255,.05);width:max-content}
+.seg span{height:28px;padding:0 13px;border-radius:13px;display:inline-flex;align-items:center;font-size:13px;font-weight:550;color:var(--mut)}
+.seg .on{background:rgba(255,255,255,.12);color:var(--ink)}
+.lg{display:flex;gap:14px;align-items:center;font-size:12.5px;color:var(--mut)}
+.lg i{display:inline-block;width:14px;height:2px;background:var(--ink);margin-right:6px;vertical-align:middle}
+.lg i.d{background:none;border-top:2px dotted var(--fnt)}
+/* Lista: linhas sem cartão, separadas por fio */
+.list{padding:0 20px}
+.it{display:grid;grid-template-columns:36px 1fr 84px 62px;gap:12px;align-items:center;height:60px;border-bottom:1px solid var(--ln)}
+.it .n{font-size:15px;font-weight:600;line-height:1.2}
+.it .n small{display:block;font-size:12.5px;font-weight:400;color:var(--mut)}
+.it .v{text-align:right;font-size:14px;font-weight:550}
+.band{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.05)}
+.band:before{content:"";position:absolute;left:26%;right:26%;top:0;bottom:0;border-radius:6px;background:rgba(170,200,195,.20)}
+.band i{position:absolute;top:2px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--ink)}
+.band.o i{background:var(--at);box-shadow:0 0 0 3px rgba(245,197,66,.22)}
+/* Barra de abas flutuante, translúcida */
+.tabs{position:absolute;left:14px;right:14px;bottom:24px;height:64px;border-radius:32px;display:flex;justify-content:space-around;align-items:center;background:rgba(20,44,47,.72);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);box-shadow:0 0 0 1px rgba(255,255,255,.07),inset 0 1px 0 rgba(255,255,255,.06),0 18px 40px -16px rgba(0,0,0,.8);border:1px solid transparent}
+.tabs span{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:550;color:var(--fnt);width:64px}
+.tabs .on{color:var(--ink)}
+.fade{position:absolute;left:0;right:0;bottom:0;height:150px;background:linear-gradient(transparent,var(--bg1) 70%);pointer-events:none}
+/* Medidor do normal */
+.meter{position:relative;height:64px;margin:16px 20px 0}
+.meter .r{position:absolute;left:0;right:0;top:20px;height:14px;border-radius:7px;background:rgba(255,255,255,.05)}
+.meter .nb{position:absolute;left:32%;right:32%;top:16px;height:22px;border-radius:11px;background:rgba(170,200,195,.22)}
+.meter .z{position:absolute;left:50%;top:12px;width:1px;height:30px;background:rgba(238,245,242,.35)}
+.meter .dt{position:absolute;left:9%;top:18px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--at);box-shadow:0 0 0 5px rgba(245,197,66,.2)}
+.meter .tk{position:absolute;top:46px;font-size:12px;color:var(--fnt);transform:translateX(-50%)}
+/* Grupo inset (lista agrupada) */
+.grp{margin:16px 14px 0;border-radius:22px;background:var(--s1);box-shadow:var(--e1);border:1px solid transparent;overflow:hidden}
+.row2{display:flex;align-items:center;gap:12px;min-height:54px;padding:10px 16px;border-bottom:1px solid var(--ln);font-size:15px}
+.row2:last-child{border-bottom:0}
+.row2 .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:rgba(255,255,255,.07);color:var(--ink)}
+.row2 .ic svg.i{width:17px;height:17px}
+.row2 .tx{flex:1;line-height:1.3}
+.row2 .tx small{display:block;color:var(--mut);font-size:12.5px}
+.row2 .vl{color:var(--mut);font-size:14.5px}
+.row2 .vl b{color:var(--ink);font-weight:600}
+.tg{width:51px;height:31px;border-radius:16px;background:#7fd1b9;position:relative;flex:none}
+.tg:after{content:"";position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25)}
+.tg.off{background:rgba(255,255,255,.14)}.tg.off:after{right:auto;left:2px}
+.cap{font-size:12.5px;color:var(--fnt);padding:8px 30px 0;line-height:1.45}
+/* Alocação */
+.al{padding:13px 0;border-bottom:1px solid var(--ln)}
+.al .h{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;font-weight:600}
+.al .h span{font-size:13.5px;font-weight:450;color:var(--mut)}
+.al .b{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.06);margin-top:9px}
+.al .f{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:rgba(238,245,242,.62)}
+.al .g{position:absolute;top:-5px;width:2px;height:18px;border-radius:1px;background:var(--ink)}
+.al.o .f{background:var(--at)}
+.al.o .h b{color:var(--at)}
+/* Folha modal */
+.scrim{position:absolute;inset:0;background:rgba(3,10,11,.55)}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:118px;border-radius:30px 30px 0 0;background:#11272a;box-shadow:0 -1px 0 rgba(255,255,255,.08),0 -20px 50px -20px rgba(0,0,0,.8)}
+.grab{width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.22);margin:8px auto 0}
+.sh{display:flex;justify-content:space-between;align-items:center;padding:14px 20px 0;font-size:15px;color:var(--mut)}
+.opt{display:flex;gap:14px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--ln)}
+.opt:last-child{border-bottom:0}
+.opt .r{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--fnt);flex:none}
+.opt.on .r{box-shadow:inset 0 0 0 7px var(--ink)}
+.opt b{display:block;font-size:15.5px;font-weight:600}
+.opt span{color:var(--mut);font-size:13px;line-height:1.4}
+.prog{display:flex;gap:5px;padding:16px 20px 0}
+.prog i{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.1)}
+.prog i.d{background:var(--ink)}
+@media (hover:hover){.btn:hover{filter:brightness(1.06)}}
+.btn:active{transform:scale(.97)}
+</style></head><body>
+<!-- Ícones (traço 1,75, cor do texto) -->
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="pie" viewBox="0 0 24 24"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="M15 18 9 12l6-6"/></symbol>
+<symbol id="pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+<symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="tag" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+<symbol id="wave" viewBox="0 0 24 24"><path d="M2 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/></symbol>
+</defs></svg>
+
+<div class="row">
+<!-- 1. HOJE -->
+<div class="col"><div class="ph">
+ <div class="bar"><div class="wm"><svg width="20" height="20" viewBox="0 0 20 20"><rect x="1" y="7" width="18" height="6" rx="3" fill="rgba(170,200,195,.32)"/><circle cx="16" cy="15.5" r="3" fill="#f5c542"/></svg>Tickwell</div><span class="chip"><i></i>B3 aberta</span><span class="icb"><svg class="i"><use href="#eye"/></svg></span></div>
+ <h1 class="t1">1 coisa pede você hoje.</h1>
+ <p class="t2">Os outros 8 ativos se mexeram dentro do normal. Próxima olhada combinada: sexta.</p>
+ <div class="ask"><div class="hd"><div class="tile weg">W</div><div><span class="st"><i></i>Fora do normal</span><b>WEGE3 caiu 2,95% hoje</b></div></div>
+  <p>O normal dela é até 1,6% por dia. Veja se algo mudou na empresa antes de decidir.</p>
+  <div class="acts"><span class="btn p">Ver WEGE3</span><span class="btn s">Lembrar amanhã</span></div></div>
+ <div style="padding:22px 20px 0"><p class="lb">Sua carteira</p><div class="hero num" style="margin-top:6px"><span class="c">R$</span><span class="d">152.101</span></div>
+  <div class="lg" style="margin-top:8px"><span style="color:var(--ink);font-size:14px;font-weight:550">▲ 1,2% no mês</span><span>CDI ▲ 0,9%</span></div></div>
+ <div class="chart"><svg width="390" height="96" viewBox="0 0 390 96"><defs><linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef5f2" stop-opacity=".16"/><stop offset="1" stop-color="#eef5f2" stop-opacity="0"/></linearGradient></defs>
+  <path d="M0 78 L30 74 L60 77 L90 66 L120 62 L150 65 L180 54 L210 50 L240 53 L270 40 L300 34 L330 38 L350 30 L350 96 L0 96Z" fill="url(#gf)"/>
+  <path d="M0 78 L30 74 L60 77 L90 66 L120 62 L150 65 L180 54 L210 50 L240 53 L270 40 L300 34 L330 38 L350 30" fill="none" stroke="#eef5f2" stroke-width="2"/>
+  <path d="M0 80 L350 56" stroke="#64817d" stroke-width="1.6" stroke-dasharray="2 4" fill="none"/><circle cx="350" cy="30" r="4" fill="#eef5f2"/></svg>
+  <span class="ax num" style="top:22px">+12%</span><span class="ax num" style="top:72px">0%</span></div>
+ <div class="seg"><span>1M</span><span>6M</span><span class="on">1A</span><span>Tudo</span></div>
+ <div class="list" style="margin-top:10px">
+  <div class="it"><div class="tile petr">P</div><div class="n">PETR4<small>Petrobras</small></div><div class="band"><i style="left:44%"></i></div><div class="v num">▼ 0,4%</div></div>
+ </div>
+ <div class="fade"></div>
+ <nav class="tabs"><span class="on"><svg class="i"><use href="#home"/></svg>Hoje</span><span><svg class="i"><use href="#pie"/></svg>Carteira</span><span><svg class="i"><use href="#plus"/></svg>Lançar</span><span><svg class="i"><use href="#bell"/></svg>Alertas</span></nav>
+</div><h2>1. Hoje</h2><p class="k">A frase e o único cartão elevado respondem "preciso fazer algo?". O número grande e o gráfico de ponta a ponta vêm depois, com o mês contra o CDI.</p></div>
+
+<!-- 2. ATIVO -->
+<div class="col"><div class="ph">
+ <div class="bar"><span class="icb"><svg class="i"><use href="#back"/></svg></span><div class="wm" style="font-size:15px"><div class="tile weg" style="width:26px;height:26px;border-radius:8px;font-size:12px">W</div>WEGE3</div><span class="icb"><svg class="i"><use href="#bell"/></svg></span></div>
+ <h1 class="t1">Caiu 2,95% hoje, acima do normal dela.</h1>
+ <div class="meter"><div class="r"></div><div class="nb"></div><div class="z"></div><div class="dt"></div>
+  <span class="tk num" style="left:9%;color:#f5c542;font-weight:600">−2,95%</span><span class="tk num" style="left:32%">−1,6%</span><span class="tk num" style="left:68%">+1,6%</span></div>
+ <p class="t2" style="padding-top:2px">A faixa clara é o quanto ela costuma se mexer num dia.</p>
+ <div class="grp"><div class="row2"><div class="tx"><small>Sua tese, de 14/03/2026</small>Empresa sólida, exporta e cresce todo ano.</div></div><div class="row2"><div class="tx"><small>O que faria você vender</small>Margem caindo dois trimestres seguidos.</div></div></div>
+ <p class="cap">Nada disso mudou hoje. Se continuar assim, a queda é só preço.</p>
+ <div class="grp"><div class="row2"><span class="tx">Peso na carteira</span><span class="vl num"><b>8,2%</b> de 10%</span></div><div class="row2"><span class="tx">Valor</span><span class="vl num"><b>R$ 12.430</b></span></div><div class="row2"><span class="tx">Preço médio pago</span><span class="vl num">R$ 41,43</span></div></div>
+ <div class="fade"></div>
+ <nav class="tabs"><span class="on"><svg class="i"><use href="#home"/></svg>Hoje</span><span><svg class="i"><use href="#pie"/></svg>Carteira</span><span><svg class="i"><use href="#plus"/></svg>Lançar</span><span><svg class="i"><use href="#bell"/></svg>Alertas</span></nav>
+</div><h2>2. Ativo</h2><p class="k">O medidor mostra a faixa do normal e o ponto de hoje fora dela. A tese vem antes dos números, e o preço médio fica por último.</p></div>
+
+<!-- 3. CARTEIRA -->
+<div class="col"><div class="ph">
+ <div class="bar"><div class="wm">Carteira</div><span class="icb"><svg class="i"><use href="#eye"/></svg></span></div>
+ <div style="padding:14px 20px 0"><div class="hero num"><span class="c">R$</span><span class="d">152.101</span></div><p class="t2" style="padding:6px 0 0">Rendeu 14,2% desde o começo. O CDI rendeu 11,8%.</p></div>
+ <h1 class="t1" style="font-size:21px;padding-top:24px">EUA está 15 pontos acima do seu alvo.</h1>
+ <p class="t2">Para voltar sem vender nada, coloque os próximos aportes em Ações BR e Caixa.</p>
+ <div class="list" style="margin-top:8px">
+  <div class="al o"><div class="h"><b>EUA</b><span class="num">55%, alvo 40%</span></div><div class="b"><div class="f" style="width:55%"></div><div class="g" style="left:40%"></div></div></div>
+  <div class="al"><div class="h"><b>Ações BR</b><span class="num">19%, alvo 25%</span></div><div class="b"><div class="f" style="width:19%"></div><div class="g" style="left:25%"></div></div></div>
+  <div class="al"><div class="h"><b>Cripto</b><span class="num">21%, alvo 20%</span></div><div class="b"><div class="f" style="width:21%"></div><div class="g" style="left:20%"></div></div></div>
+  <div class="al"><div class="h"><b>Caixa</b><span class="num">5%, alvo 15%</span></div><div class="b"><div class="f" style="width:5%"></div><div class="g" style="left:15%"></div></div></div>
+ </div>
+ <div class="grp" style="margin-top:18px"><div class="row2"><div class="ic"><svg class="i"><use href="#tag"/></svg></div><span class="tx">Vendas de ações no mês<small>Isentas até R$ 20.000</small></span><span class="vl num"><b>R$ 4.200</b></span></div></div>
+ <div class="fade"></div>
+ <nav class="tabs"><span><svg class="i"><use href="#home"/></svg>Hoje</span><span class="on"><svg class="i"><use href="#pie"/></svg>Carteira</span><span><svg class="i"><use href="#plus"/></svg>Lançar</span><span><svg class="i"><use href="#bell"/></svg>Alertas</span></nav>
+</div><h2>3. Carteira</h2><p class="k">Cada barra mostra onde você está e um traço onde quer estar. Só a parte fora do alvo ganha amarelo. O resultado é da carteira inteira.</p></div>
+</div>
+
+<div class="row">
+<!-- 4. LANÇAR VENDA (folha sobre a carteira) -->
+<div class="col"><div class="ph">
+ <div class="bar"><div class="wm">Carteira</div></div>
+ <div class="scrim"></div>
+ <div class="sheet"><div class="grab"></div>
+  <div class="sh"><span>Cancelar</span><b style="color:var(--ink);font-weight:600">Registrar venda</b><span style="width:56px"></span></div>
+  <div style="display:flex;gap:12px;align-items:center;padding:20px 20px 0"><div class="tile petr">P</div><div><div style="font-size:21px;font-weight:650;letter-spacing:-.015em">Vender 100 PETR4</div><div class="lb num">A R$ 37,42 cada, preço de agora</div></div></div>
+  <div class="grp"><div class="row2"><span class="tx">Você recebe</span><span class="vl num"><b>R$ 3.742</b></span></div><div class="row2"><span class="tx">Lucro sobre o preço médio</span><span class="vl num"><b>R$ 412</b></span></div><div class="row2"><span class="tx">Imposto<small>Vendas do mês ficam em R$ 7.942</small></span><span class="vl"><b>Isento</b></span></div></div>
+  <div class="ask" style="box-shadow:inset 3px 0 0 var(--at),var(--e1)"><p style="margin:0;color:var(--ink);font-size:14.5px">Você vende um ativo que está ganhando e mantém dois que estão perdendo, NVDA e BTC. É isso que você quer?</p><p style="font-size:12.5px">Você pode desligar este aviso em Freios.</p></div>
+  <div style="position:absolute;left:14px;right:14px;bottom:30px"><span class="btn p w">Registrar venda</span><span class="btn s w" style="margin-top:8px">Rever a carteira antes</span></div>
+ </div>
+</div><h2>4. Lançar venda</h2><p class="k">Uma folha sobre a carteira, com a carteira ainda visível atrás. Imposto e o aviso do efeito disposição aparecem antes do botão.</p></div>
+
+<!-- 5. ALERTAS -->
+<div class="col"><div class="ph">
+ <div class="bar"><div class="wm">Alertas</div><span class="chip num">1 de 5 hoje</span></div>
+ <h1 class="t1">No máximo 5 avisos por dia.</h1>
+ <p class="t2">Só avisamos quando algo sai do normal ou da sua regra.</p>
+ <div class="grp">
+  <div class="row2"><div class="ic"><svg class="i"><use href="#pulse"/></svg></div><span class="tx">Ativo fora do normal<small>Hoje: WEGE3</small></span><i class="tg"></i></div>
+  <div class="row2"><div class="ic"><svg class="i"><use href="#target"/></svg></div><span class="tx">Carteira 5 pontos fora do alvo<small>Hoje: EUA</small></span><i class="tg"></i></div>
+  <div class="row2"><div class="ic"><svg class="i"><use href="#tag"/></svg></div><span class="tx">Preço que você escolheu<small>2 ativos</small></span><i class="tg"></i></div>
+  <div class="row2"><div class="ic"><svg class="i"><use href="#moon"/></svg></div><span class="tx">Resumo às 19h<small>Igual em dia bom ou ruim</small></span><i class="tg"></i></div>
+ </div>
+ <div class="grp"><div class="row2"><div class="ic"><svg class="i"><use href="#wave"/></svg></div><span class="tx">Toda alta ou queda do dia<small>Desligado para evitar barulho</small></span><i class="tg off"></i></div></div>
+ <p class="cap">Sem confete, sequência de dias ou lista de mais compradas. Num teste com 2.430 pessoas, quem ganhava pontos operou 39% mais.</p>
+ <div class="fade"></div>
+ <nav class="tabs"><span><svg class="i"><use href="#home"/></svg>Hoje</span><span><svg class="i"><use href="#pie"/></svg>Carteira</span><span><svg class="i"><use href="#plus"/></svg>Lançar</span><span class="on"><svg class="i"><use href="#bell"/></svg>Alertas</span></nav>
+</div><h2>5. Alertas</h2><p class="k">Lista agrupada com ícone por tipo e interruptor padrão do celular. O aviso de toda alta ou queda já vem desligado.</p></div>
+
+<!-- 6. PRIMEIRO USO -->
+<div class="col"><div class="ph">
+ <div class="bar"><span class="icb"><svg class="i"><use href="#back"/></svg></span><span class="num">4 de 5</span><span style="width:36px"></span></div>
+ <div class="prog"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i></i></div>
+ <h1 class="t1" style="padding-top:26px">De quanto em quanto tempo você quer olhar a carteira?</h1>
+ <p class="t2">Os avisos importantes chegam mesmo assim. Dá para mudar depois.</p>
+ <div class="grp" style="margin-top:22px">
+  <div class="opt on"><i class="r"></i><div><b>Uma vez por semana</b><span>Recomendado. Quem olha menos arrisca com mais calma.</span></div></div>
+  <div class="opt"><i class="r"></i><div><b>Uma vez por mês</b><span>Para quem investe no longo prazo.</span></div></div>
+  <div class="opt"><i class="r"></i><div><b>Todo dia</b><span>Mostramos o dia sempre ao lado do mês.</span></div></div>
+  <div class="opt"><i class="r"></i><div><b>Só quando algo pedir</b><span>O app fica quieto até um alerta.</span></div></div>
+ </div>
+ <div style="position:absolute;left:14px;right:14px;bottom:34px"><span class="btn p w">Continuar</span></div>
+</div><h2>6. Primeiro uso</h2><p class="k">Uma pergunta por tela, com a resposta recomendada já marcada e o motivo em uma linha.</p></div>
+</div>
+</body></html>

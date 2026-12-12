@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tickwell: 6 telas, rodada unslop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Direção: instrumento de medição em turno da noite. Superfícies grafite, âmbar só como luz de aviso.
+   Momentos: histograma do normal (Ativo) e carteira contra o CDI (Hoje). Assinatura: faixa do normal com o ponto do dia. */
+:root{
+ --bg0:#0c0e11;--bg:#111317;--s1:#171a1f;--s2:#1f2329;--s3:#2a2f36;
+ --ln:rgba(236,238,240,.08);--ink:#eceef0;--sec:#a3a9b0;--mut:#8a9198;
+ --at:#f5c542;--ease:cubic-bezier(.23,1,.32,1);
+ --mono:"Geist Mono",ui-monospace,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+body{background:#0a0b0d;color:#d4d7db;font:15px/1.5 Geist,system-ui,sans-serif;padding:32px 20px 48px}
+.top{max-width:1300px;margin:0 auto 24px;padding:0 4px;display:flex;justify-content:space-between;align-items:baseline}
+.top b{font-size:17px;font-weight:500;color:#f0f1f3}.top span{font:12px var(--mono);color:#8a9198}
+.row{display:flex;gap:32px;justify-content:center;flex-wrap:wrap;max-width:1300px;margin:0 auto 32px}
+.col{width:390px}
+.col h2{font-size:16px;font-weight:500;color:#f0f1f3;margin:16px 0 4px}
+.col p.k{font-size:13px;color:#9aa0a7;line-height:1.5}
+.ph{width:390px;height:844px;border-radius:48px;overflow:hidden;position:relative;color:var(--ink);background:var(--bg);box-shadow:0 0 0 1px #24272c,0 32px 64px -24px #000}
+.m{font-variant-numeric:tabular-nums}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* barra superior */
+.bar{display:flex;align-items:center;justify-content:space-between;height:44px;margin-top:48px;padding:0 20px;color:var(--sec);font-size:14px}
+.wm{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+.live{display:flex;align-items:center;gap:6px;font:12px var(--mono);color:var(--mut)}
+.live i{width:6px;height:6px;border-radius:50%;background:var(--sec)}
+.icb{width:36px;height:36px;border-radius:18px;display:grid;place-items:center;color:var(--sec);background:var(--s1);flex:none}
+/* tipo */
+.t1{font-size:28px;line-height:1.15;font-weight:500;letter-spacing:-.02em;text-wrap:balance;padding:16px 20px 0}
+.t2{font-size:15px;line-height:1.45;color:var(--sec);padding:8px 20px 0;text-wrap:pretty}
+.lbl{font-size:13px;color:var(--mut);padding:16px 20px 8px}
+.hero{display:flex;align-items:baseline;gap:6px;padding:0 20px}
+.hero .c{font-size:18px;color:var(--mut)}
+.hero .d{font-size:44px;font-weight:500;letter-spacing:-.03em;line-height:1}
+.delta{display:flex;gap:16px;padding:8px 20px 0;font-size:13px;color:var(--sec)}
+.delta b{font-weight:500;color:var(--ink)}
+/* cartão de pedido: única superfície elevada */
+.ask{margin:16px 16px 0;padding:16px;border-radius:20px;background:var(--s1);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);border:1px solid var(--ln)}
+.st{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500;color:var(--at)}
+.st i{width:6px;height:6px;border-radius:50%;background:var(--at)}
+.ask .hd{display:flex;align-items:center;gap:12px;margin-top:12px}
+.ask .hd b{flex:1;font-size:16px;font-weight:500;line-height:1.3}
+.ask p{font-size:14px;color:var(--sec);margin-top:12px;line-height:1.45}
+.acts{display:flex;gap:8px;margin-top:16px}
+.btn{height:40px;padding:0 16px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:500;white-space:nowrap;transition:transform 160ms var(--ease),background-color 160ms var(--ease)}
+.btn.p{background:var(--ink);color:#0c0e11}
+.btn.s{background:var(--s2);color:var(--ink)}
+.btn.w{display:flex;width:100%;height:48px;font-size:15px}
+.btn:active{transform:scale(.97)}
+@media (hover:hover){.btn.s:hover{background:var(--s3)}}
+/* marca do ativo: neutra */
+.tile{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font:500 13px var(--mono);color:var(--sec);background:var(--s2);flex:none}
+.tile.sm{width:28px;height:28px;border-radius:8px;font-size:11px}
+/* assinatura: faixa do normal com o ponto do dia */
+.band{position:relative;width:64px;height:8px;border-radius:4px;background:var(--s2);flex:none}
+.band:before{content:"";position:absolute;left:25%;right:25%;top:0;bottom:0;border-radius:4px;background:#6a7179}
+.band i{position:absolute;top:-1px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
+.ask .band i{box-shadow:0 0 0 2px var(--s1)}
+.band.o i{background:var(--at)}
+/* gráfico da carteira */
+.chart{position:relative;margin-top:12px;height:104px}
+.chart .ln{position:absolute;left:0;top:0}
+.chart .tag{position:absolute;left:310px;font:12px var(--mono);color:var(--sec);white-space:nowrap}
+.chart .tag b{font-weight:500;color:var(--ink)}
+.chart .xl{position:absolute;bottom:0;font:11px var(--mono);color:var(--mut)}
+/* lista */
+.list{padding:0 20px}
+.it{display:flex;align-items:center;gap:12px;height:52px;border-top:1px solid var(--ln)}
+.it .n{flex:1;min-width:0;font-size:15px;font-weight:500;line-height:1.25}
+.it .n small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
+.it .v{width:56px;text-align:right;font-size:13px;color:var(--ink)}
+/* abas flutuantes translúcidas */
+.tabs{position:absolute;left:16px;right:16px;bottom:24px;height:64px;border-radius:32px;display:flex;justify-content:space-around;align-items:center;background:rgba(23,26,31,.78);backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%);border:1px solid var(--ln);box-shadow:0 16px 40px -16px #000}
+.tabs span{display:flex;flex-direction:column;align-items:center;gap:4px;width:64px;font-size:11px;font-weight:500;color:var(--mut)}
+.tabs .on{color:var(--ink)}
+.edge{position:absolute;left:0;right:0;bottom:0;height:96px;background:linear-gradient(rgba(17,19,23,0),var(--bg) 72%);pointer-events:none}
+/* histograma */
+.hwrap{position:relative;margin:24px 20px 0}
+.hist{display:block}
+.today{position:absolute;top:-20px;font:12px var(--mono);color:var(--ink);transform:translateX(-50%);white-space:nowrap}
+.today:after{content:"";position:absolute;left:50%;top:18px;width:1px;height:20px;background:var(--at)}
+.ticks{position:relative;height:20px;margin-top:6px}
+.ticks span{position:absolute;top:0;font:11px var(--mono);color:var(--mut);transform:translateX(-50%);white-space:nowrap}
+.ticks span:first-child{transform:none}.ticks span:last-child{transform:translateX(-100%)}
+.cap{font-size:13px;color:var(--mut);padding:8px 20px 0;line-height:1.45}
+/* grupos */
+.grp{margin:16px 16px 0;border-radius:20px;background:var(--s1);border:1px solid var(--ln);overflow:hidden}
+.r{display:flex;align-items:center;gap:12px;min-height:52px;padding:12px 16px;border-top:1px solid var(--ln);font-size:15px}
+.r:first-child{border-top:0}
+.r .tx{flex:1;min-width:0;line-height:1.35}
+.r .tx small{display:block;font-size:13px;color:var(--mut)}
+.r .vl{font-size:14px;color:var(--mut)}
+.r .vl b{font-weight:500;color:var(--ink)}
+.r .ic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--s2);color:var(--sec);flex:none}
+.r .ic svg.i{width:18px;height:18px}
+.tg{width:48px;height:28px;border-radius:14px;background:var(--ink);position:relative;flex:none}
+.tg:after{content:"";position:absolute;right:3px;top:3px;width:22px;height:22px;border-radius:50%;background:var(--bg)}
+.tg.off{background:var(--s3)}.tg.off:after{right:auto;left:3px;background:var(--mut)}
+/* alocação */
+.al{padding:12px 0;border-top:1px solid var(--ln)}
+.al .h{display:flex;align-items:baseline;gap:8px;font-size:15px;font-weight:500}
+.al .h .p{margin-left:auto;font-size:13px;color:var(--ink)}
+.al .h .a{font-size:13px;color:var(--mut);width:72px;text-align:right}
+.al .b{position:relative;height:6px;border-radius:3px;background:var(--s2);margin-top:8px}
+.al .f{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#757c84}
+.al .g{position:absolute;top:-4px;width:2px;height:14px;margin-left:-1px;border-radius:1px;background:var(--ink)}
+.al.o .f{background:var(--at)}
+/* folha */
+.scrim{position:absolute;inset:0;background:rgba(5,6,8,.6)}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:112px;border-radius:32px 32px 0 0;background:var(--s1);border-top:1px solid var(--ln)}
+.sheet .grp{background:var(--s2)}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--s3);margin:8px auto 0}
+.sh{display:flex;justify-content:space-between;align-items:center;padding:12px 20px 0;font-size:15px;color:var(--sec)}
+.note{margin:16px 16px 0;padding:16px;border-radius:20px;border:1px solid var(--ln)}
+.note p{font-size:14.5px;line-height:1.45;margin-top:8px}
+.note small{display:block;font-size:13px;color:var(--mut);margin-top:8px}
+/* opções */
+.opt{display:flex;gap:16px;align-items:center;padding:16px;border-top:1px solid var(--ln)}
+.opt:first-child{border-top:0}
+.opt .rd{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--mut);flex:none}
+.opt.on .rd{box-shadow:inset 0 0 0 7px var(--ink)}
+.opt b{display:block;font-size:15px;font-weight:500}
+.opt span{display:block;font-size:13px;color:var(--mut);line-height:1.4;margin-top:2px}
+.prog{display:flex;gap:4px;padding:16px 20px 0}
+.prog i{flex:1;height:4px;border-radius:2px;background:var(--s2)}
+.prog i.d{background:var(--ink)}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="pie" viewBox="0 0 24 24"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="M15 18 9 12l6-6"/></symbol>
+<symbol id="pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+<symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="tag" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+<symbol id="wave" viewBox="0 0 24 24"><path d="M2 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/></symbol>
+</defs></svg>
+
+<div class="top"><b>Tickwell, 6 telas</b><span>Dados fictícios</span></div>
+
+<div class="row">
+<!-- 1. HOJE -->
+<div class="col"><div class="ph">
+ <div class="bar"><div class="wm"><svg width="22" height="14" viewBox="0 0 22 14"><rect x="1" y="4" width="20" height="6" rx="3" fill="#6a7179"/><circle cx="17" cy="7" r="4" fill="#f5c542" stroke="#111317" stroke-width="2"/></svg>Tickwell</div><div style="display:flex;align-items:center;gap:12px"><span class="live"><i></i>B3 aberta</span><span class="icb"><svg class="i"><use href="#eye"/></svg></span></div></div>
+ <h1 class="t1">1 coisa pede você hoje</h1>
+ <p class="t2">Os outros 8 ativos ficaram dentro do normal.</p>
+ <div class="ask"><span class="st"><i></i>Fora do normal</span>
+  <div class="hd"><span class="tile">WE</span><b>WEGE3 caiu 2,95%</b><span class="band o"><i style="left:6%"></i></span></div>
+  <p>O normal dela é até 1,6% por dia. Veja se algo mudou na empresa antes de decidir.</p>
+  <div class="acts"><span class="btn p">Ver WEGE3</span><span class="btn s">Lembrar amanhã</span></div></div>
+ <p class="lbl" style="padding-bottom:8px">Sua carteira</p>
+ <div class="hero m"><span class="c">R$</span><span class="d">152.101</span></div>
+ <div class="delta"><span><b class="m">+1,2%</b> no mês</span><span>CDI <span class="m">+0,9%</span></span></div>
+ <div class="chart"><svg class="ln" id="ln" width="300" height="88" viewBox="0 0 300 88"></svg>
+  <span class="tag" id="tc"><b>Você 14,2%</b></span><span class="tag" id="td">CDI 11,8%</span>
+  <span class="xl" style="left:0">jan 2025</span><span class="xl" style="left:270px">hoje</span></div>
+ <div class="list" style="margin-top:8px">
+  <div class="it"><span class="tile">PE</span><div class="n">PETR4<small>Petrobras</small></div><span class="band"><i style="left:42%"></i></span><span class="v m">−0,4%</span></div>
+  <div class="it"><span class="tile">AA</span><div class="n">AAPL<small>Apple</small></div><span class="band"><i style="left:61%"></i></span><span class="v m">+0,8%</span></div>
+  <div class="it"><span class="tile">NV</span><div class="n">NVDA<small>Nvidia</small></div><span class="band"><i style="left:34%"></i></span><span class="v m">−1,1%</span></div>
+ </div>
+ <div class="edge"></div>
+ <nav class="tabs"><span class="on"><svg class="i"><use href="#home"/></svg>Hoje</span><span><svg class="i"><use href="#pie"/></svg>Carteira</span><span><svg class="i"><use href="#plus"/></svg>Lançar</span><span><svg class="i"><use href="#bell"/></svg>Alertas</span></nav>
+</div><h2>1. Hoje</h2><p class="k">A frase e o único cartão elevado dizem se você precisa fazer algo. Depois vem a carteira contra o CDI, com os nomes nas pontas das linhas, e a faixa do normal em cada ativo.</p></div>
+
+<!-- 2. ATIVO -->
+<div class="col"><div class="ph">
+ <div class="bar"><span class="icb"><svg class="i"><use href="#back"/></svg></span><div class="wm" style="font-size:15px;font-weight:500"><span class="tile sm">WE</span>WEGE3</div><span class="icb"><svg class="i"><use href="#bell"/></svg></span></div>
+ <h1 class="t1">Caiu 2,95% hoje, mais do que costuma</h1>
+ <div class="hwrap" style="margin-top:40px"><svg class="hist" id="hist" width="350" height="106" viewBox="0 0 350 106"></svg><span class="today" id="today">hoje −2,95%</span><div class="ticks" id="ticks"></div></div>
+ <p class="cap">Cada barra conta os dias do último ano com aquela variação. A faixa clara é o normal dela.</p>
+ <div class="grp" style="margin-top:20px"><div class="r"><div class="tx"><small>Sua tese, 14/03/2026</small>Empresa sólida, exporta e cresce todo ano.</div></div><div class="r"><div class="tx"><small>O que faria você vender</small>Margem caindo dois trimestres seguidos.</div></div></div>
+ <div class="grp"><div class="r"><span class="tx">Peso na carteira</span><span class="vl m"><b>8,2%</b> de 10%</span></div><div class="r"><span class="tx">Valor</span><span class="vl m"><b>R$ 12.430</b></span></div><div class="r"><span class="tx">Preço médio pago</span><span class="vl m">R$ 41,43</span></div></div>
+ <div class="edge"></div>
+ <nav class="tabs"><span class="on"><svg class="i"><use href="#home"/></svg>Hoje</span><span><svg class="i"><use href="#pie"/></svg>Carteira</span><span><svg class="i"><use href="#plus"/></svg>Lançar</span><span><svg class="i"><use href="#bell"/></svg>Alertas</span></nav>
+</div><h2>2. Ativo</h2><p class="k">O histograma mostra o normal da própria ação e onde caiu o dia de hoje. A tese vem antes dos números, e o preço médio fica por último.</p></div>
+
+<!-- 3. CARTEIRA -->
+<div class="col"><div class="ph">
+ <div class="bar"><div class="wm">Carteira</div><span class="icb"><svg class="i"><use href="#eye"/></svg></span></div>
+ <div class="hero m" style="padding-top:16px"><span class="c">R$</span><span class="d">152.101</span></div>
+ <p class="t2">Rendeu 14,2% desde o começo. O CDI rendeu 11,8%.</p>
+ <h1 class="t1" style="font-size:22px;padding-top:32px">EUA está 15 pontos acima do seu alvo</h1>
+ <p class="t2">Para voltar sem vender nada, coloque os próximos aportes em Ações BR e Caixa.</p>
+ <div class="list" style="margin-top:16px">
+  <div class="al o"><div class="h">EUA<span class="p m">55%</span><span class="a m">alvo 40%</span></div><div class="b"><div class="f" style="width:55%"></div><div class="g" style="left:40%"></div></div></div>
+  <div class="al"><div class="h">Ações BR<span class="p m">19%</span><span class="a m">alvo 25%</span></div><div class="b"><div class="f" style="width:19%"></div><div class="g" style="left:25%"></div></div></div>
+  <div class="al"><div class="h">Cripto<span class="p m">21%</span><span class="a m">alvo 20%</span></div><div class="b"><div class="f" style="width:21%"></div><div class="g" style="left:20%"></div></div></div>
+  <div class="al"><div class="h">Caixa<span class="p m">5%</span><span class="a m">alvo 15%</span></div><div class="b"><div class="f" style="width:5%"></div><div class="g" style="left:15%"></div></div></div>
+ </div>
+ <div class="grp" style="margin-top:20px"><div class="r"><span class="ic"><svg class="i"><use href="#tag"/></svg></span><span class="tx">Vendas de ações no mês<small>Isentas até R$ 20.000</small></span><span class="vl m"><b>R$ 4.200</b></span></div></div>
+ <div class="edge"></div>
+ <nav class="tabs"><span><svg class="i"><use href="#home"/></svg>Hoje</span><span class="on"><svg class="i"><use href="#pie"/></svg>Carteira</span><span><svg class="i"><use href="#plus"/></svg>Lançar</span><span><svg class="i"><use href="#bell"/></svg>Alertas</span></nav>
+</div><h2>3. Carteira</h2><p class="k">Cada barra mostra onde você está, e o traço mostra o alvo. Só a classe fora do alvo ganha âmbar. O resultado é da carteira inteira contra o CDI.</p></div>
+</div>
+
+<div class="row">
+<!-- 4. LANÇAR VENDA -->
+<div class="col"><div class="ph">
+ <div class="bar"><div class="wm">Carteira</div></div>
+ <div class="scrim"></div>
+ <div class="sheet"><div class="grab"></div>
+  <div class="sh"><span>Cancelar</span><b style="color:var(--ink);font-weight:500">Registrar venda</b><span style="width:60px"></span></div>
+  <div style="display:flex;gap:12px;align-items:center;padding:24px 20px 0"><span class="tile">PE</span><div><div style="font-size:22px;font-weight:500;letter-spacing:-.015em;line-height:1.2">Vender 100 PETR4</div><div style="font-size:13px;color:var(--mut)">A R$ 37,42 cada, preço de agora</div></div></div>
+  <div class="grp"><div class="r"><span class="tx">Você recebe</span><span class="vl m"><b>R$ 3.742</b></span></div><div class="r"><span class="tx">Lucro sobre o preço médio</span><span class="vl m"><b>R$ 412</b></span></div><div class="r"><span class="tx">Imposto<small>Vendas do mês ficam em R$ 7.942</small></span><span class="vl"><b>Isento</b></span></div></div>
+  <div class="note"><span class="st"><i></i>Antes de vender</span><p>Você vende um ativo que está ganhando e mantém dois que estão perdendo, NVDA e BTC. É isso que você quer?</p><small>Você pode desligar este aviso em Freios.</small></div>
+  <div style="position:absolute;left:16px;right:16px;bottom:32px"><span class="btn p w">Registrar venda</span><span class="btn s w" style="margin-top:8px">Rever a carteira antes</span></div>
+ </div>
+</div><h2>4. Lançar venda</h2><p class="k">Uma folha sobre a carteira. O imposto e o aviso do efeito disposição aparecem antes do botão.</p></div>
+
+<!-- 5. ALERTAS -->
+<div class="col"><div class="ph">
+ <div class="bar"><div class="wm">Alertas</div><span class="live">1 de 5 hoje</span></div>
+ <h1 class="t1">No máximo 5 avisos por dia</h1>
+ <p class="t2">Só avisamos quando algo sai do normal ou da sua regra.</p>
+ <div class="grp" style="margin-top:20px">
+  <div class="r"><span class="ic"><svg class="i"><use href="#pulse"/></svg></span><span class="tx">Ativo fora do normal<small>Hoje: WEGE3</small></span><i class="tg"></i></div>
+  <div class="r"><span class="ic"><svg class="i"><use href="#target"/></svg></span><span class="tx">Carteira 5 pontos fora do alvo<small>Hoje: EUA</small></span><i class="tg"></i></div>
+  <div class="r"><span class="ic"><svg class="i"><use href="#tag"/></svg></span><span class="tx">Preço que você escolheu<small>2 ativos</small></span><i class="tg"></i></div>
+  <div class="r"><span class="ic"><svg class="i"><use href="#moon"/></svg></span><span class="tx">Resumo às 19h<small>Igual em dia bom ou ruim</small></span><i class="tg"></i></div>
+ </div>
+ <div class="grp"><div class="r"><span class="ic"><svg class="i"><use href="#wave"/></svg></span><span class="tx">Toda alta ou queda do dia<small>Desligado para evitar barulho</small></span><i class="tg off"></i></div></div>
+ <p class="cap" style="padding:12px 36px 0">Sem confete, sequência de dias ou lista de mais compradas. Num teste com 2.430 pessoas, quem ganhava pontos operou 39% mais.</p>
+ <div class="edge"></div>
+ <nav class="tabs"><span><svg class="i"><use href="#home"/></svg>Hoje</span><span><svg class="i"><use href="#pie"/></svg>Carteira</span><span><svg class="i"><use href="#plus"/></svg>Lançar</span><span class="on"><svg class="i"><use href="#bell"/></svg>Alertas</span></nav>
+</div><h2>5. Alertas</h2><p class="k">Lista agrupada com um ícone por tipo. O aviso de toda alta ou queda já vem desligado.</p></div>
+
+<!-- 6. PRIMEIRO USO -->
+<div class="col"><div class="ph">
+ <div class="bar"><span class="icb"><svg class="i"><use href="#back"/></svg></span><span class="live">4 de 5</span><span style="width:36px"></span></div>
+ <div class="prog"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i></i></div>
+ <h1 class="t1" style="padding-top:32px">De quanto em quanto tempo você quer olhar a carteira?</h1>
+ <p class="t2">Os avisos importantes chegam mesmo assim. Dá para mudar depois.</p>
+ <div class="grp" style="margin-top:24px">
+  <div class="opt on"><i class="rd"></i><div><b>Uma vez por semana</b><span>Recomendado. Quem olha menos arrisca com mais calma.</span></div></div>
+  <div class="opt"><i class="rd"></i><div><b>Uma vez por mês</b><span>Para quem investe no longo prazo.</span></div></div>
+  <div class="opt"><i class="rd"></i><div><b>Todo dia</b><span>Mostramos o dia sempre ao lado do mês.</span></div></div>
+  <div class="opt"><i class="rd"></i><div><b>Só quando algo pedir</b><span>O app fica quieto até um alerta.</span></div></div>
+ </div>
+ <div style="position:absolute;left:16px;right:16px;bottom:32px"><span class="btn p w">Continuar</span></div>
+</div><h2>6. Primeiro uso</h2><p class="k">Uma pergunta por tela, com a resposta recomendada já marcada e o motivo em uma linha.</p></div>
+</div>
+<script>
+// Desenha os dois gráficos (dados fictícios). Histograma: dias do último ano por faixa de variação. Linha: carteira contra o CDI.
+(function(){
+const W=350,H=104,lo=-4,hi=4,nb=20,bw=(hi-lo)/nb,today=-2.95;
+const cnt=[1,1,2,3,5,9,15,22,30,36,37,31,23,15,9,5,3,2,1,1],mx=Math.max(...cnt);
+const X=v=>(v-lo)/(hi-lo)*W;
+const bar=(x,w,h,b)=>{const y=b-h,r=Math.min(3,h/2,w/2);return `M${x} ${b}V${y+r}Q${x} ${y} ${x+r} ${y}H${x+w-r}Q${x+w} ${y} ${x+w} ${y+r}V${b}Z`;};
+let s=`<rect x="${X(-1.6)}" y="0" width="${X(1.6)-X(-1.6)}" height="${H}" rx="6" fill="rgba(236,238,240,.05)"/>`;
+cnt.forEach((c,i)=>{const a=lo+i*bw,m=a+bw/2,h=Math.max(6,c/mx*(H-18));
+ const col=(a<=today&&today<a+bw)?'#f5c542':(m>=-1.6&&m<=1.6?'#8b929a':'#5f666e');
+ s+=`<path d="${bar(X(a)+1,W/nb-2,h,H)}" fill="${col}"/>`;});
+s+=`<line x1="0" y1="${H+.5}" x2="${W}" y2="${H+.5}" stroke="rgba(236,238,240,.14)"/>`;
+document.getElementById('hist').innerHTML=s;
+document.getElementById('today').style.left=(X(today)/W*100)+'%';
+document.getElementById('ticks').innerHTML=[[-4,'−4%'],[-1.6,'−1,6%'],[0,'0'],[1.6,'+1,6%'],[4,'+4%']].map(([v,t])=>`<span style="left:${X(v)/W*100}%">${t}</span>`).join('');
+const cw=300,ch=88,cart=[0,0.9,0.6,2.2,3.1,2.7,4.6,5.4,4.9,7.3,8.8,8.1,10.2,11.0,10.4,12.6,13.1,14.2];
+const cdi=cart.map((_,i)=>11.8*i/(cart.length-1)*(1+0.04*Math.sin(i/3)));cdi[cdi.length-1]=11.8;
+const Y=v=>ch-6-(v/16)*(ch-12),pts=a=>a.map((v,i)=>[i/(a.length-1)*cw,Y(v)]);
+const sm=p=>{let d=`M${p[0][0]} ${p[0][1]}`;for(let i=0;i<p.length-1;i++){const p0=p[i-1]||p[i],p1=p[i],p2=p[i+1],p3=p[i+2]||p2;
+ d+=` C${p1[0]+(p2[0]-p0[0])/6} ${p1[1]+(p2[1]-p0[1])/6} ${p2[0]-(p3[0]-p1[0])/6} ${p2[1]-(p3[1]-p1[1])/6} ${p2[0]} ${p2[1]}`;}return d;};
+const pc=pts(cart),pd=pts(cdi),dc=sm(pc),dd=sm(pd);
+let g=[0,5,10,15].map(v=>`<line x1="0" x2="${cw}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(236,238,240,.07)"/>`).join('');
+document.getElementById('ln').innerHTML=`<defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eceef0" stop-opacity=".12"/><stop offset="1" stop-color="#eceef0" stop-opacity="0"/></linearGradient></defs>${g}<path d="${dc} L${cw} ${ch} L0 ${ch}Z" fill="url(#ga)"/><path d="${dd}" fill="none" stroke="#7f868e" stroke-width="1.5" stroke-dasharray="3 4" stroke-linecap="round"/><path d="${dc}" fill="none" stroke="#eceef0" stroke-width="2" stroke-linecap="round"/><circle cx="${cw}" cy="${pc[pc.length-1][1]}" r="4" fill="#eceef0" stroke="#111317" stroke-width="2"/>`;
+const yc=pc[pc.length-1][1]-9,yd=Math.max(pd[pd.length-1][1]-9,yc+18);
+document.getElementById('tc').style.top=yc+'px';document.getElementById('td').style.top=yd+'px';
+})();
+</script>
+</body></html>

@@ -42,3 +42,15 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - Criei C:\vigia-acoes\design\vieses com index.html (6 telas com anotações e a tabela dos 14 vieses com fontes) e foto.ps1 (foto com o Edge sem janela, perfil separado de fotos).
 - Rodei foto.ps1 duas vezes. Entre elas mudei o título da tela de venda, que quebrava no meio do preço.
 - Commit e push para github.com/ChrnX0/Tickwell (branch main).
+
+
+## 12/12/2026, 01h20 às 01h42 (Brasília): rodada de acabamento e rodada unslop
+
+- 01h22: criei design\acabamento\ com index.html (versão d4: ícones, abas flutuantes, folha de venda) e foto.ps1 (cópia da de vieses, pasta trocada). Foto telas.png tirada com o Edge sem janela e o perfil separado de fotos. Hash do index.html igual ao da cópia de trabalho (A45C69D9…487D).
+- 01h25: Paulo pediu a skill unslop. Rodei a auditoria dela nessa foto: 9 sinais (fundo verde-azulado, espaço quebrado nos números da Schibsted, peso 650, interruptores verde-menta, marcas coloridas, nenhum destaque, gráfico apertado, ponto final em títulos, 1 ativo só na lista).
+- 01h28: Paulo aprovou a direção ("Aplicar") e pediu outras skills de design. Usei unslop, dataviz, better-colors, better-layout, emil-design-eng; depois auditei com better-interface (better-accessibility, better-writing) e audit-ai-design-slop.
+- 01h32: criei design\unslop\ com index.html (grafite, fonte Geist, histograma do normal no Ativo, carteira contra o CDI no Hoje) e foto.ps1. Hash conferido (7A0534A9…B867).
+- 01h34: ajuste1.cjs (rodado com node): números em Geist com algarismos alinhados, tela Hoje mais curta. O primeiro nome, ajuste1.js, falhou porque o package.json do projeto usa módulos ES; renomeei para .cjs. Hash conferido (A1B5D8E4…D1DD).
+- 01h38: ajuste2.cjs: contraste medido e corrigido (texto apagado #8a9198 passa de 4,34 para 4,95 sobre o cinza da folha; barras do histograma fora do normal de 1,65 para 3,2; faixa do normal de ~1,5 para 3,19; barras de alocação de 2,93 para 3,74) e rótulos do fim das linhas separados. Hash conferido (BED751C1…AF29).
+- 01h40: baixei a tela de referência do Copilot pelo link do Mobbin (ref-copilot.jpg) e montei comparar.html e comparar.png (antes, referência, depois). Esses dois ficam fora do repositório, porque a imagem do Copilot é de terceiros.
+- 01h42: commit e push para origin main com acabamento e unslop.
