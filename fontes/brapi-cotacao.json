@@ -1,0 +1,24 @@
+{
+  "id": "brapi-cotacao",
+  "nome": "brapi (chave da pessoa)",
+  "conferida": false,
+  "observacao": "Campos da resposta ainda não conferidos contra uma chamada real. O agente noturno confere.",
+  "tipo": "http",
+  "docs": "https://brapi.dev/docs",
+  "http": { "url": "https://brapi.dev/api/quote/{ativo}" },
+  "chave": { "onde": "query", "nome": "token" },
+  "resposta": {
+    "lista": "results",
+    "campoAtivo": "symbol",
+    "preco": "regularMarketPrice",
+    "hora": "regularMarketTime",
+    "formatoHora": "iso",
+    "moeda": "currency"
+  },
+  "tipos": ["cotacao"],
+  "mercados": ["B3"],
+  "atrasoDeclaradoMs": 1800000,
+  "licenca": { "redistribuir": false, "escopo": "usuario" },
+  "cota": { "porDia": 47 },
+  "canario": ["PETR4"]
+}

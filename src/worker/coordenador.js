@@ -1,0 +1,321 @@
+// Coordenador: um Durable Object por pessoa (docs/arquitetura.md, seção 14).
+// Guarda as fontes e chaves dela (cifradas), alertas, carteira, notas, pedidos
+// do MCP e avisos, e roda o motor com as fontes dela.
+//
+// É uma classe simples com fetch() e alarm(): a Cloudflare aceita esse formato
+// de Durable Object, e assim os testes rodam no Node sem nada da Cloudflare.
+// O Worker (tickwell.js) só fala com o Coordenador depois de conferir o login,
+// e manda o uid no cabeçalho interno x-tickwell-uid.
+
+import { Mercado } from "../motor/mercado.js";
+import { validarFicha, executarFicha, fichaDaPessoa } from "../motor/adaptadores.js";
+import { cifrar, decifrar } from "../motor/cofre.js";
+import { planejar } from "../motor/agendador.js";
+import { criarFerramentas } from "../conversa/ferramentas.js";
+import { responder } from "../conversa/conversa.js";
+import { provedorAnthropic, provedorCompativel, provedorWorkersAI, PROVEDORES_COMPATIVEIS } from "../conversa/provedores.js";
+import { criarServidorMcp, PedidosPendentes } from "../mcp/servidor.js";
+import { CATALOGO } from "./catalogo.js";
+
+const SEG = 1000;
+const DIA = 24 * 60 * 60 * SEG;
+const ATIVO = /^[A-Z0-9.\-^=_]{1,24}$/;
+
+export class Coordenador {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+    this.sql = ctx.storage.sql;
+    this.agora = env.__relogio ?? Date.now; // nos testes, um relógio falso
+    this.fetchExterno = env.__fetch ?? ((...a) => fetch(...a));
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS dono (uid TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS fontes_pessoa (id TEXT PRIMARY KEY, ficha TEXT NOT NULL, chave TEXT);
+      CREATE TABLE IF NOT EXISTS ia_pessoa (id INTEGER PRIMARY KEY CHECK (id = 1), provedor TEXT NOT NULL, modelo TEXT NOT NULL, chave TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS posicoes (ativo TEXT PRIMARY KEY, quantidade REAL NOT NULL, preco_medio REAL NOT NULL, moeda TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS lancamentos (id INTEGER PRIMARY KEY, ativo TEXT NOT NULL, tipo TEXT NOT NULL, quantidade REAL NOT NULL,
+        preco REAL NOT NULL, data TEXT NOT NULL, taxas REAL NOT NULL DEFAULT 0, moeda TEXT NOT NULL, origem TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS notas (id INTEGER PRIMARY KEY, ativo TEXT NOT NULL, texto TEXT NOT NULL, data TEXT, origem TEXT NOT NULL, criado_em INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS avisos (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, texto TEXT NOT NULL, lido INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS buscas (ativo TEXT PRIMARY KEY, ultima INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS uso_ia (dia INTEGER PRIMARY KEY, perguntas INTEGER NOT NULL);
+    `);
+    this.uid = this.sql.exec("SELECT uid FROM dono").toArray()[0]?.uid ?? null;
+    this.pedidos = new PedidosPendentes(this.sql);
+  }
+
+  // --- quem é a pessoa ------------------------------------------------------------
+
+  conferirDono(uid) {
+    if (!uid) throw erro(401, "sem pessoa");
+    if (this.uid === null) {
+      this.sql.exec("INSERT INTO dono (uid) VALUES (?)", uid);
+      this.uid = uid;
+    }
+    if (this.uid !== uid) throw erro(403, "este cofre é de outra pessoa"); // nunca deveria acontecer
+  }
+
+  /** O motor, montado com as fontes da pessoa (as do catálogo e as próprias). */
+  motor() {
+    if (this.mercado) return this.mercado;
+    this.mercado = new Mercado(this.sql, { dono: this.uid });
+    for (const l of this.sql.exec("SELECT * FROM fontes_pessoa").toArray()) {
+      const ficha = fichaDaPessoa(JSON.parse(l.ficha), this.uid);
+      this.mercado.adicionarFonte({ ...ficha, quarentena: !CATALOGO.has(ficha.id) });
+    }
+    return this.mercado;
+  }
+
+  async chave(id) {
+    const l = this.sql.exec("SELECT chave FROM fontes_pessoa WHERE id = ?", id).toArray()[0];
+    if (!l?.chave) return undefined;
+    return decifrar(l.chave, { segredoDoWorker: this.env.SEGREDO_COFRE, uid: this.uid, contexto: `fonte:${id}` });
+  }
+
+  // --- entrada HTTP ---------------------------------------------------------------
+
+  async fetch(request) {
+    try {
+      this.conferirDono(request.headers.get("x-tickwell-uid"));
+      const url = new URL(request.url);
+      const corpo = ["POST", "PUT", "DELETE"].includes(request.method) ? await lerJson(request) : null;
+      const r = await this.rota(request.method, url.pathname, corpo, url);
+      return Response.json(r);
+    } catch (e) {
+      return Response.json({ erro: String(e.message) }, { status: e.status ?? 400 });
+    }
+  }
+
+  async rota(metodo, caminho, corpo, url) {
+    const p = caminho.replace(/\/+$/, "");
+    let m;
+    if (metodo === "POST" && p === "/mcp") return this.mcp(corpo);
+    if (metodo === "GET" && (m = p.match(/^\/api\/cotacao\/([^/]+)$/))) return this.cotacao(decodeURIComponent(m[1]).toUpperCase());
+    if (metodo === "POST" && p === "/api/fontes") return this.salvarFonte(corpo);
+    if (metodo === "GET" && p === "/api/fontes") return this.listarFontes();
+    if (metodo === "POST" && p === "/api/ia") return this.salvarIA(corpo);
+    if (metodo === "GET" && p === "/api/alertas") return { alertas: this.listarAlertas() };
+    if (metodo === "POST" && p === "/api/alertas") return this.criarAlerta(corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/alertas\/([^/]+)$/))) { this.motor().alertas.apagar(decodeURIComponent(m[1])); return { ok: true }; }
+    if (metodo === "GET" && p === "/api/posicoes") return { posicoes: this.listarPosicoes() };
+    if (metodo === "POST" && p === "/api/lancamentos") return this.lancar(corpo, "app");
+    if (metodo === "POST" && p === "/api/conversa") return this.conversa(corpo);
+    if (metodo === "GET" && p === "/api/pedidos") return { pedidos: this.pedidos.pendentes(this.uid, this.agora()) };
+    if (metodo === "POST" && (m = p.match(/^\/api\/pedidos\/([^/]+)$/))) return this.decidirPedido(decodeURIComponent(m[1]), corpo);
+    if (metodo === "GET" && p === "/api/avisos") return { avisos: this.sql.exec("SELECT * FROM avisos ORDER BY ts DESC LIMIT 100").toArray() };
+    throw erro(404, `rota não existe: ${metodo} ${p}`);
+  }
+
+  // --- fontes e chaves ---------------------------------------------------------------
+
+  async salvarFonte({ ficha, catalogo, chave } = {}) {
+    const base = catalogo ? CATALOGO.get(catalogo) : ficha;
+    if (!base) throw erro(400, "ficha ou id do catálogo obrigatório");
+    const f = fichaDaPessoa(base, this.uid);
+    const erros = validarFicha(f);
+    if (erros.length) throw erro(400, `ficha inválida: ${erros.join("; ")}`);
+    const cifrada = chave ? await cifrar(String(chave), { segredoDoWorker: this.env.SEGREDO_COFRE, uid: this.uid, contexto: `fonte:${f.id}` }) : null;
+    this.sql.exec("INSERT INTO fontes_pessoa (id, ficha, chave) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET ficha = excluded.ficha, chave = COALESCE(excluded.chave, fontes_pessoa.chave)",
+      f.id, JSON.stringify(f), cifrada);
+    this.mercado = null; // remonta o motor com a fonte nova
+    return { ok: true, id: f.id, quarentena: !CATALOGO.has(f.id) };
+  }
+
+  listarFontes() {
+    const m = this.motor();
+    return { fontes: this.sql.exec("SELECT id, chave IS NOT NULL AS tem_chave FROM fontes_pessoa").toArray().map((l) => ({
+      id: l.id, temChave: !!l.tem_chave, estado: m.roteador.saude(l.id)?.estado ?? "fechado",
+      acerto: m.roteador.saude(l.id)?.acerto() ?? null, quarentena: m.quarentena.emQuarentena(l.id),
+    })) }; // a chave nunca sai daqui
+  }
+
+  async salvarIA({ provedor, modelo, chave } = {}) {
+    if (provedor !== "anthropic" && !PROVEDORES_COMPATIVEIS[provedor]) throw erro(400, "provedor não aceito");
+    if (!modelo || !chave) throw erro(400, "modelo e chave obrigatórios");
+    const cifrada = await cifrar(String(chave), { segredoDoWorker: this.env.SEGREDO_COFRE, uid: this.uid, contexto: "ia" });
+    this.sql.exec("INSERT INTO ia_pessoa (id, provedor, modelo, chave) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET provedor = excluded.provedor, modelo = excluded.modelo, chave = excluded.chave",
+      provedor, String(modelo), cifrada);
+    return { ok: true };
+  }
+
+  // --- cotações e alertas -------------------------------------------------------------
+
+  async buscar(ativo) {
+    const m = this.motor();
+    const { resultado, tentativas } = await m.buscar(ativo, {
+      uid: this.uid, relogio: this.agora,
+      executar: async (fonte) => executarFicha(fonte, ativo, { chave: await this.chave(fonte.id), fetch: this.fetchExterno, agora: this.agora() }),
+    });
+    this.sql.exec("INSERT INTO buscas (ativo, ultima) VALUES (?, ?) ON CONFLICT(ativo) DO UPDATE SET ultima = excluded.ultima", ativo, this.agora());
+    if (resultado?.disparados?.length) this.avisar(resultado.disparados);
+    return { resultado, tentativas };
+  }
+
+  async cotacao(ativo) {
+    if (!ATIVO.test(ativo)) throw erro(400, "código de ativo inválido");
+    const m = this.motor();
+    let r = m.estado.anterior(ativo);
+    const ultima = this.sql.exec("SELECT ultima FROM buscas WHERE ativo = ?", ativo).toArray()[0]?.ultima ?? 0;
+    if (!r || this.agora() - ultima > 60 * SEG) {
+      const b = await this.buscar(ativo);
+      r = b.resultado ?? r ?? { estado: "sem_dados", mostrar: null, tentativas: b.tentativas };
+    }
+    return { ativo, ...r, faixa: m.kalman.get(ativo)?.faixa(this.agora()) ?? null };
+  }
+
+  listarAlertas() {
+    return [...this.motor().alertas.indice.porId.values()].map(({ id, ativo, lado, limite, armado, aceitaDuvida }) => ({ id, ativo, lado, limite, armado, aceitaDuvida }));
+  }
+
+  async criarAlerta({ ativo, lado, limite, aceitaDuvida = false } = {}) {
+    ativo = String(ativo ?? "").toUpperCase();
+    if (!ATIVO.test(ativo)) throw erro(400, "código de ativo inválido");
+    const id = `al-${this.agora().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    this.motor().alertas.salvar({ id, uid: this.uid, ativo, lado, limite: Number(limite), aceitaDuvida: !!aceitaDuvida });
+    await this.agendar();
+    return { ok: true, id };
+  }
+
+  avisar(disparados) {
+    for (const d of disparados) {
+      const texto = `${d.ativo} ${d.lado === "acima" ? "passou de" : "caiu abaixo de"} ${d.limite} (preço ${d.preco}, ${d.estado})`;
+      this.sql.exec("INSERT INTO avisos (ts, texto) VALUES (?, ?)", this.agora(), texto);
+    }
+  }
+
+  /** Marca o próximo alarme pelo agendador. Sem alertas armados, não marca nenhum. */
+  async agendar() {
+    const plano = this.planoDeBuscas();
+    if (!plano.ativos.length) { await this.ctx.storage.deleteAlarm?.(); return null; }
+    const proximo = Math.min(...plano.ativos.map((a) => (a.ultimaBusca ?? 0) + a.intervalo));
+    const quando = Math.max(this.agora() + 15 * SEG, proximo);
+    await this.ctx.storage.setAlarm(quando);
+    return quando;
+  }
+
+  planoDeBuscas() {
+    const m = this.motor();
+    const comAlerta = [...m.alertas.indice.porAtivo].filter(([a]) => m.alertas.indice.armados(a) > 0).map(([a]) => a);
+    const ativos = comAlerta.map((ativo) => {
+      const preco = m.estado.anterior(ativo)?.mostrar?.preco;
+      return {
+        ativo, ultimaBusca: this.sql.exec("SELECT ultima FROM buscas WHERE ativo = ?", ativo).toArray()[0]?.ultima,
+        distancia: preco ? m.alertas.indice.distanciaMaisProxima(ativo, preco) : 0,
+        volPorSeg: m.filtro(ativo).volPorSeg,
+      };
+    });
+    const { buscar } = planejar(ativos, { agora: this.agora(), maxPorRodada: 10 });
+    return { ativos: ativos.map((a) => ({ ...a, intervalo: buscar.find((b) => b.ativo === a.ativo)?.intervalo ?? 15 * SEG })), buscar };
+  }
+
+  /** Alarme: busca os ativos que o agendador mandar e marca o próximo alarme. */
+  async alarm() {
+    if (!this.uid) return;
+    const { buscar } = this.planoDeBuscas();
+    for (const { ativo } of buscar) {
+      try { await this.buscar(ativo); } catch { /* falha de fonte já entra na saúde dela */ }
+    }
+    this.motor().origem.descarregar(this.agora());
+    await this.agendar();
+  }
+
+  // --- carteira ---------------------------------------------------------------------------
+
+  listarPosicoes() {
+    return this.sql.exec("SELECT ativo, quantidade, preco_medio AS precoMedio, moeda FROM posicoes WHERE quantidade > 0 ORDER BY ativo").toArray();
+  }
+
+  /** Lança uma operação já feita e recalcula a posição (preço médio ponderado). */
+  lancar({ ativo, tipo, quantidade, preco, data, taxas = 0, moeda = "BRL" } = {}, origem) {
+    ativo = String(ativo ?? "").toUpperCase();
+    if (!ATIVO.test(ativo)) throw erro(400, "código de ativo inválido");
+    if (!["compra", "venda"].includes(tipo)) throw erro(400, "tipo deve ser compra ou venda");
+    if (!(quantidade > 0) || !(preco > 0) || !(taxas >= 0)) throw erro(400, "quantidade, preço e taxas inválidos");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data))) throw erro(400, "data deve ser AAAA-MM-DD");
+    const atual = this.sql.exec("SELECT * FROM posicoes WHERE ativo = ?", ativo).toArray()[0] ?? { quantidade: 0, preco_medio: 0, moeda };
+    if (atual.quantidade > 0 && atual.moeda !== moeda) throw erro(400, "moeda diferente da posição");
+    let q = atual.quantidade, pm = atual.preco_medio;
+    if (tipo === "compra") { pm = (q * pm + quantidade * preco + taxas) / (q + quantidade); q += quantidade; }
+    else { if (quantidade > q) throw erro(400, "venda maior que a posição"); q -= quantidade; } // venda não muda o preço médio
+    this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ativo, tipo, quantidade, preco, data, taxas, moeda, origem);
+    this.sql.exec("INSERT INTO posicoes (ativo, quantidade, preco_medio, moeda) VALUES (?, ?, ?, ?) ON CONFLICT(ativo) DO UPDATE SET quantidade = excluded.quantidade, preco_medio = excluded.preco_medio, moeda = excluded.moeda", ativo, q, pm, moeda);
+    return { ok: true, ativo, quantidade: q, precoMedio: pm };
+  }
+
+  // --- conversa e MCP ------------------------------------------------------------------------
+
+  ferramentas() {
+    const m = this.motor();
+    return criarFerramentas({
+      cotacao: async (ativo) => this.cotacao(ativo),
+      posicoes: async () => this.listarPosicoes(),
+      alertas: async () => this.listarAlertas(),
+      origem: async (ref) => m.origem.localizar(ref),
+      fontes: async () => this.listarFontes().fontes,
+    });
+  }
+
+  async provedorDeIA() {
+    const l = this.sql.exec("SELECT * FROM ia_pessoa WHERE id = 1").toArray()[0];
+    if (l) {
+      const chave = await decifrar(l.chave, { segredoDoWorker: this.env.SEGREDO_COFRE, uid: this.uid, contexto: "ia" });
+      return l.provedor === "anthropic"
+        ? provedorAnthropic({ chave, modelo: l.modelo, fetch: this.fetchExterno })
+        : provedorCompativel({ provedor: l.provedor, chave, modelo: l.modelo, fetch: this.fetchExterno });
+    }
+    // Reserva grátis da Cloudflare: só se configurada, com limite por pessoa por dia.
+    if (!this.env.AI || !this.env.MODELO_RESERVA) return null;
+    const limite = Number(this.env.PERGUNTAS_RESERVA_POR_DIA ?? 5);
+    const dia = Math.floor(this.agora() / DIA);
+    const usadas = this.sql.exec("SELECT perguntas FROM uso_ia WHERE dia = ?", dia).toArray()[0]?.perguntas ?? 0;
+    if (usadas >= limite) return null;
+    this.sql.exec("INSERT INTO uso_ia (dia, perguntas) VALUES (?, 1) ON CONFLICT(dia) DO UPDATE SET perguntas = perguntas + 1", dia);
+    return provedorWorkersAI({ ai: this.env.AI, modelo: this.env.MODELO_RESERVA });
+  }
+
+  async conversa({ pergunta, idioma = "pt-BR" } = {}) {
+    if (typeof pergunta !== "string" || !pergunta.trim() || pergunta.length > 2000) throw erro(400, "pergunta inválida");
+    const ativosConhecidos = [...this.listarPosicoes().map((p) => p.ativo), ...this.listarAlertas().map((a) => a.ativo)];
+    // O reconhecedor responde primeiro; a IA só é montada (e contada) se ele não souber.
+    const ferramentas = this.ferramentas();
+    let r = await responder(pergunta, { ferramentas, ativosConhecidos, idioma });
+    if (r.via === "nenhum") {
+      const provedor = await this.provedorDeIA();
+      if (provedor) r = await responder(pergunta, { ferramentas, ativosConhecidos, idioma, provedor });
+    }
+    return { texto: r.exibir, via: r.via, motivo: r.motivo ?? null };
+  }
+
+  async mcp(msg) {
+    const atender = criarServidorMcp({ uid: this.uid, ferramentas: this.ferramentas(), pedidos: this.pedidos, relogio: this.agora, nomeCliente: "mcp" });
+    const resposta = await atender(msg);
+    return resposta ?? {};
+  }
+
+  /** A pessoa confirma ou recusa no app um pedido que veio pelo MCP. */
+  async decidirPedido(id, { confirmar } = {}) {
+    const p = this.pedidos.decidir(id, this.uid, confirmar === true, this.agora());
+    if (!p) return { ok: true, estado: "recusado" };
+    const d = p.dados;
+    if (p.tipo === "criar_alerta") return { ok: true, estado: "confirmado", ...(await this.criarAlerta(d)) };
+    if (p.tipo === "anotar") {
+      this.sql.exec("INSERT INTO notas (ativo, texto, data, origem, criado_em) VALUES (?, ?, ?, ?, ?)", String(d.ativo).toUpperCase(), d.texto, d.data ?? null, `mcp:${p.origem}`, this.agora());
+      return { ok: true, estado: "confirmado" };
+    }
+    if (p.tipo === "lancar_operacao") return { ok: true, estado: "confirmado", ...this.lancar(d, `mcp:${p.origem}`) };
+    throw erro(400, "tipo de pedido desconhecido");
+  }
+}
+
+function erro(status, mensagem) {
+  const e = new Error(mensagem);
+  e.status = status;
+  return e;
+}
+
+async function lerJson(request) {
+  const texto = await request.text();
+  if (texto.length > 100_000) throw erro(413, "pedido grande demais");
+  if (!texto) return {};
+  try { return JSON.parse(texto); } catch { throw erro(400, "JSON inválido"); }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "brapi-mcp",
+  "nome": "brapi pelo servidor MCP oficial (login da pessoa)",
+  "conferida": false,
+  "observacao": "Endereço e nome da ferramenta lidos na documentação da brapi em 12/12/2026. Os nomes dos argumentos e dos campos da resposta ainda não foram conferidos.",
+  "tipo": "mcp",
+  "docs": "https://brapi.dev/docs/mcp",
+  "mcp": { "servidor": "https://brapi.dev/api/mcp/mcp", "ferramenta": "get_stock_quote", "argumentos": { "ticker": "{ativo}" } },
+  "chave": { "onde": "nenhuma" },
+  "resposta": { "preco": "regularMarketPrice", "hora": "regularMarketTime", "formatoHora": "iso", "moeda": "currency" },
+  "tipos": ["cotacao"],
+  "mercados": ["B3"],
+  "atrasoDeclaradoMs": 1800000,
+  "licenca": { "redistribuir": false, "escopo": "usuario" },
+  "canario": ["PETR4"]
+}
