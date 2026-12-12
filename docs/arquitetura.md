@@ -289,15 +289,15 @@ Regras de segurança:
 
 ### Catálogo de MCPs e agregadores que entram como fonte
 
-| Provedor | O que traz | Grátis para a pessoa? | Exige contrato do Tickwell? | Licença / observação | Origem |
-| --- | --- | --- | --- | --- | --- |
-| **brapi** (MCP oficial, remoto) | Cotação B3, câmbio, cripto, proventos, Selic, IPCA, CDI, FIIs, Tesouro, opções (92 ferramentas) | Sim, plano grátis com 1.000 requisições por mês, a mesma cota da API | Não: a pessoa entra com a conta brapi dela | Proíbe redistribuir: fica só com a pessoa | [verificado] 12/12, documentação da brapi; licença [verificado] 11/12 |
-| **Belvo** (Data Access MCP) | Contas e transações de bancos do Brasil (Open Finance); o conector tem uma ferramenta de investimentos | O conector da Belvo no Claude é para a pessoa consultar os próprios dados; preço para ela não informado | Sim, para um app usar em nome das pessoas: o MCP "não tem custo extra", paga-se a API por baixo | Consentimento da pessoa em cada acesso | [verificado] 12/12, páginas da Belvo e do conector. [não verificado] dados de investimento e preço |
-| **Pluggy** | Open Finance (contas, transações, investimentos) | Não se aplica | Sim. Um relato de desenvolvedor cita cerca de R$ 2.500 por mês (Belvo, R$ 6.000) | Só achei servidores MCP de terceiros | [não verificado] preço oficial e MCP oficial; o relato é de junho/2026 no TabNews |
-| **Banco MCP** (revenda que usa a Pluggy por baixo) | Open Finance | A partir de R$ 19,90 por mês por conta conectada | Não, se a pessoa assinar | Serviço de terceiro | [não verificado] fora do relato do TabNews |
-| **Coinbase** | Cotação de cripto, saldos e ordens | Sim (conta Coinbase da pessoa) | [não verificado] | Ordens ficam fora da ficha | [verificado] o conector existe nesta sessão |
-| **Alpaca** | Cotação EUA e posições | Sim | Não | Roda no computador da pessoa: não alcança o Tickwell na nuvem | [verificado] 12/12, documentação da Alpaca |
-| **Interactive Brokers, Binance, XP, BTG, Rico, Clear** | Posições e cotações | — | — | Só servidores de terceiros em diretórios | [não verificado] |
+| Provedor | O que traz | Grátis para a pessoa? | Exige contrato do Tickwell? | Licença / observação | Plano do Tickwell | Origem |
+| --- | --- | --- | --- | --- | --- | --- |
+| **brapi** (MCP oficial, remoto) | Cotação B3, câmbio, cripto, proventos, Selic, IPCA, CDI, FIIs, Tesouro, opções (92 ferramentas) | Sim, plano grátis com 1.000 requisições por mês, a mesma cota da API | Não: a pessoa entra com a conta brapi dela | Proíbe redistribuir: fica só com a pessoa | Grátis | [verificado] 12/12, documentação da brapi; licença [verificado] 11/12 |
+| **Belvo** (Data Access MCP) | Contas e transações de bancos do Brasil (Open Finance); o conector tem uma ferramenta de investimentos | O conector da Belvo no Claude é para a pessoa consultar os próprios dados; preço para ela não informado | Sim, para um app usar em nome das pessoas: o MCP "não tem custo extra", paga-se a API por baixo | Consentimento da pessoa em cada acesso | Pago (contrato) | [verificado] 12/12, páginas da Belvo e do conector. [não verificado] dados de investimento e preço |
+| **Pluggy** | Open Finance (contas, transações, investimentos) | Não se aplica | Sim. Um relato de desenvolvedor cita cerca de R$ 2.500 por mês (Belvo, R$ 6.000) | Só achei servidores MCP de terceiros | Pago (contrato) | [não verificado] preço oficial e MCP oficial; o relato é de junho/2026 no TabNews |
+| **Banco MCP** (revenda que usa a Pluggy por baixo) | Open Finance | A partir de R$ 19,90 por mês por conta conectada | Não, se a pessoa assinar | Serviço de terceiro | Pago pela pessoa, fora do Tickwell | [não verificado] fora do relato do TabNews |
+| **Coinbase** | Cotação de cripto, saldos e ordens | Sim (conta Coinbase da pessoa) | [não verificado] | Ordens ficam fora da ficha | Grátis | [verificado] o conector existe nesta sessão |
+| **Alpaca** | Cotação EUA e posições | Sim | Não | Roda no computador da pessoa: não alcança o Tickwell na nuvem | Fora (não alcança a nuvem) | [verificado] 12/12, documentação da Alpaca |
+| **Interactive Brokers, Binance, XP, BTG, Rico, Clear** | Posições e cotações | — | — | Só servidores de terceiros em diretórios | A decidir | [não verificado] |
 
 O executor trata cada um como os outros: escopo `usuario`, só leitura,
 ficha declarativa, quarentena e consenso.
@@ -518,6 +518,41 @@ sem pacote extra).
 - **MCP fora do Brasil.** Hoje só o Claude aceita MCP remoto para qualquer
   pessoa no app de consumo; ChatGPT exige plano empresarial e o Gemini, os EUA.
 - **Estimativa vista como cotação.** Protegido por tipo no código e por teste.
+
+## 17. Plano grátis e plano pago
+
+Regra do Paulo (12/12): o que cabe no grátis entra no plano grátis; o que tem
+custo vai para o plano pago, com preço que cobre o custo e dá pelo menos 1% de
+lucro.
+
+**Grátis:** fontes por chave ou MCP da própria pessoa (brapi, Coinbase),
+tempo real no aparelho, alertas, consenso, origem dos números, reconhecedor de
+perguntas, conversa com a chave de IA da pessoa, servidor MCP do Tickwell,
+importação por arquivo e pelo "duas IAs, uma conversa", reserva de IA na nuvem
+dentro da cota grátis.
+
+**Pago:** o que custa ao Tickwell por mês: Open Finance por agregador, licença
+comercial de cotações, mais perguntas de IA na nuvem além da cota grátis, e o
+plano pago da Cloudflare quando o grátis não couber.
+
+**Preço mínimo por pessoa:**
+
+    preço ≥ (custo fixo / pessoas pagantes + custo por pessoa) × 1,01
+            ÷ (1 − taxa da loja − impostos)
+
+[estimativa] Exemplos, com taxa da loja de 15% e sem impostos (os dois
+[não verificado]):
+
+| Item | Custo | 100 pagantes | 1.000 pagantes |
+| --- | --- | --- | --- |
+| Open Finance pela Pluggy | ~R$ 2.500 por mês fixo (relato do TabNews) | R$ 29,71 por mês | R$ 2,97 por mês |
+| Open Finance revendido (Banco MCP) | ~R$ 19,90 por conta conectada por mês | R$ 23,65 por conta | R$ 23,65 por conta |
+| Licença comercial de cotações | US$ 499 a 2.499 por mês (memória do projeto, 11/12) | US$ 5,93 a 29,69 | US$ 0,59 a 2,97 |
+| IA na nuvem além da cota | US$ 0,00042 por pergunta (`llama-3.1-8b`) | 90 perguntas por mês: US$ 0,045 | igual |
+
+O preço final soma os itens que o plano pago incluir. Os números de
+agregadores vêm de um relato de desenvolvedor e precisam de cotação oficial
+antes de qualquer decisão.
 
 ## Fontes consultadas em 12/12/2026
 
