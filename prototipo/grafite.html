@@ -144,6 +144,12 @@ body.pr .col{display:none}body.pr .col.on{display:block}
 .tg{transition:background-color 160ms var(--ease)}.tg:after{transition:left 160ms var(--ease),right 160ms var(--ease)}
 :focus-visible{outline:2px solid #eceef0;outline-offset:2px}
 @media (max-width:440px){body.pr{padding:12px 8px}}
+/* Movimento: só onde explica algo. Alta e queda se movem igual; preço nunca pisca. */
+body.pr .btn.s:hover{background:var(--s2)}
+@media (hover:hover) and (pointer:fine){body.pr .btn.s:hover{background:var(--s3)}}
+.opt .rd{transition:box-shadow 160ms var(--ease)}
+.it{transition:background-color 160ms var(--ease)}.it:active{background:var(--s1)}
+@media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
 </style></head><body class="pr">
 <svg width="0" height="0" style="position:absolute"><defs>
 <symbol id="home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
@@ -300,7 +306,7 @@ const nav=document.createElement('nav');nav.className='nav';nav.setAttribute('ar
 names.forEach((n,i)=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>go(i);nav.appendChild(b);});
 const p=document.createElement('p');p.textContent='Protótipo com dados fictícios. Toque nas abas, nos botões e nos interruptores.';nav.appendChild(p);
 document.body.appendChild(nav);
-function go(i){cols.forEach((c,j)=>c.classList.toggle('on',j===i));[...nav.querySelectorAll('button')].forEach((b,j)=>b.setAttribute('aria-current',j===i));}
+function show(i){cols.forEach((c,j)=>c.classList.toggle('on',j===i));[...nav.querySelectorAll('button')].forEach((b,j)=>b.setAttribute('aria-current',j===i));}
 const press=(el,fn)=>{if(!el)return;el.setAttribute('role','button');el.tabIndex=0;el.addEventListener('click',fn);el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn();}});};
 // abas: Hoje, Carteira, Lançar, Alertas
 cols.forEach(c=>c.querySelectorAll('.tabs span').forEach((t,k)=>press(t,()=>go([0,2,3,4][k]))));
@@ -318,6 +324,30 @@ cols[4].querySelectorAll('.tg').forEach(t=>{t.setAttribute('role','switch');t.se
 // Primeiro uso: opções e continuar
 const opts=[...cols[5].querySelectorAll('.opt')];opts.forEach(o=>{o.setAttribute('role','radio');o.tabIndex=0;const f=()=>{opts.forEach(x=>{x.classList.toggle('on',x===o);x.setAttribute('aria-checked',x===o);});};o.addEventListener('click',f);o.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();f();}});o.setAttribute('aria-checked',o.classList.contains('on'));});
 press(cols[5].querySelector('.btn'),()=>go(0));press(cols[5].querySelector('.bar .icb'),()=>go(4));
+
+// Movimento (WAAPI, sem biblioteca). Abas trocam seco: são usadas dezenas de vezes por dia.
+// Entrar no ativo desliza 24px da direita e voltar desliza da esquerda. A folha de venda sobe de baixo e desce mais rápido do que subiu.
+// Na primeira vez em Hoje o aviso entra e o gráfico se desenha uma vez. Números não contam, para o valor não virar recompensa.
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const EO='cubic-bezier(.23,1,.32,1)',DR='cubic-bezier(.32,.72,0,1)',IO='cubic-bezier(.77,0,.175,1)';
+let cur=-1,first=true,busy=false;
+const kids=c=>[...c.querySelector('.ph').children].filter(e=>!e.classList.contains('tabs'));
+function go(i){
+if(i===cur||busy)return;const from=cur,rm=RM.matches;
+if(from===3){busy=true;const c=cols[3];const d=rm?160:240;
+c.querySelector('.sheet').animate(rm?[{opacity:1},{opacity:0}]:[{transform:'translateY(0)'},{transform:'translateY(100%)'}],{duration:d,easing:EO,fill:'forwards'});
+const done=()=>{if(!busy)return;c.querySelectorAll('.sheet,.scrim').forEach(e=>e.getAnimations().forEach(a=>a.cancel()));busy=false;show(i);cur=i;enter(i,from);};
+c.querySelector('.scrim').animate([{opacity:1},{opacity:0}],{duration:d,easing:EO,fill:'forwards'}).onfinish=done;setTimeout(done,d+60);return;}
+show(i);cur=i;enter(i,from);}
+function enter(i,from){const c=cols[i],rm=RM.matches;
+if(i===3){c.querySelector('.scrim').animate([{opacity:0},{opacity:1}],{duration:rm?160:300,easing:EO});
+c.querySelector('.sheet').animate(rm?[{opacity:0},{opacity:1}]:[{transform:'translateY(100%)'},{transform:'translateY(0)'}],{duration:rm?160:420,easing:DR});}
+else if((i===1&&from===0)||(i===0&&from===1)){const dx=i===1?24:-24;
+kids(c).forEach(e=>e.animate(rm?[{opacity:0},{opacity:1}]:[{opacity:0,transform:'translateX('+dx+'px)'},{opacity:1,transform:'none'}],{duration:rm?160:260,easing:EO}));}
+if(i===0&&first){first=false;
+c.querySelector('.ask').animate(rm?[{opacity:0},{opacity:1}]:[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:320,delay:120,easing:EO,fill:'backwards'});
+if(!rm)c.querySelector('#ln').animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:600,delay:280,easing:IO,fill:'backwards'});
+c.querySelectorAll('.chart .tag').forEach(t=>t.animate([{opacity:0},{opacity:1}],{duration:200,delay:rm?0:820,easing:EO,fill:'backwards'}));}}
 // cabe na tela do celular: reduz o aparelho quando a janela é mais estreita que 390px
 const fit=()=>{const z=Math.min(1,(innerWidth-16)/390);cols.forEach(c=>c.style.zoom=z);};fit();addEventListener('resize',fit);
 go(0);

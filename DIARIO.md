@@ -63,3 +63,17 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - Para conferir em 390 px criei prototipo\teste-celular.html (um iframe de 390 px com o protótipo) e tirei a foto teste-celular.png. O aparelho coube inteiro.
 - Publiquei a mesma página como nova versão do artefato "Tickwell: protótipo grafite" (versão 1797050913-34c4). Continua privado.
 - Commit e push destes arquivos no repo ChrnX0/Tickwell.
+
+## 12/12/2026, 01h55 a 02h10 (Brasília): rodada de movimento no protótipo grafite
+
+- Paulo perguntou como estavam animações, transições, UX e a psicologia aplicada. Verifiquei: havia só 4 transições de 160 ms.
+- Reescrevi design\unslop\proto.cjs com uma camada de movimento feita com WAAPI (a função animate do próprio navegador, sem biblioteca):
+  - abas trocam sem animação (usadas dezenas de vezes por dia);
+  - entrar no ativo desliza 24 px da direita em 260 ms; voltar desliza da esquerda;
+  - a folha de venda sobe de baixo em 420 ms com a curva de gaveta do iOS e desce em 240 ms;
+  - na primeira vez em Hoje, o aviso "fora do normal" entra de 8 px abaixo e o gráfico se desenha uma vez em 600 ms;
+  - números não contam (para o valor não virar recompensa) e nenhum preço pisca;
+  - com "reduzir movimento" ligado no aparelho, só há esmaecimento, sem deslocamento;
+  - hover do botão secundário só em aparelhos com mouse.
+- Criei prototipo\teste-movimento.html: abre o protótipo num iframe, toca nos botões e anota as animações. Rodei com o Edge sem janela (--dump-dom). O primeiro teste mostrou que a tela travava se o fim da animação da folha não fosse avisado; pus uma garantia por tempo. No segundo teste todas as trocas passaram e não houve erros.
+- prototipo\grafite.html novo: SHA-256 3E6DD34A…FCC0, igual ao local. Publicado como nova versão do artefato "Tickwell: protótipo grafite".

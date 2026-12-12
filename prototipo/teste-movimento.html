@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>Teste do movimento</title>
+<body><pre id="out">rodando</pre>
+<iframe id="f" src="grafite.html" width="390" height="900"></iframe>
+<script>
+// Abre o protótipo, toca nos botões e anota quais animações rodaram.
+const out=[];const log=m=>{out.push(m);document.getElementById('out').textContent=out.join('\n');};
+const f=document.getElementById('f');
+f.onload=()=>{const w=f.contentWindow,d=w.document;const errs=[];w.onerror=e=>errs.push(String(e));
+const cols=[...d.querySelectorAll('.col')];const vis=()=>cols.findIndex(c=>c.classList.contains('on'));
+const anim=el=>el.getAnimations().length;
+log('tela inicial: '+vis());
+log('aviso animando: '+anim(d.querySelector('.ask'))+' | gráfico animando: '+anim(d.querySelector('#ln')));
+setTimeout(()=>{
+ cols[0].querySelector('.ask .btn').click();
+ log('depois de Ver WEGE3: tela '+vis()+' | filhos animando: '+[...cols[1].querySelector('.ph').children].filter(e=>e.getAnimations().length).length);
+ setTimeout(()=>{
+  cols[1].querySelectorAll('.tabs span')[2].click();
+  const sh=cols[3].querySelector('.sheet');
+  log('depois da aba Lançar: tela '+vis()+' | folha animando: '+anim(sh)+' | transform inicial: '+w.getComputedStyle(sh).transform);
+  setTimeout(()=>{
+   cols[3].querySelector('.sh span').click();
+   log('Cancelar tocado: tela ainda '+vis()+' (a folha desce primeiro)');
+   setTimeout(()=>{
+    log('300 ms depois: tela '+vis()+' | animações presas na folha: '+anim(sh)+' | opacidade da folha: '+w.getComputedStyle(sh).opacity);
+    cols[2].querySelectorAll('.tabs span')[0].click();
+    log('aba Hoje: tela '+vis()+' | aviso animando de novo: '+anim(d.querySelector('.ask')));
+    log('erros: '+(errs.length?errs.join(' / '):'nenhum'));log('fim');
+   },300);
+  },600);
+ },400);
+},500);};
+</script>

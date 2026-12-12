@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Teste do movimento</title>
+</head><body><pre id="out">tela inicial: 0
+aviso animando: 1 | gráfico animando: 1
+depois de Ver WEGE3: tela 1 | filhos animando: 7
+depois da aba Lançar: tela 3 | folha animando: 1 | transform inicial: matrix(1, 0, 0, 1, 0, 732)
+Cancelar tocado: tela ainda 3 (a folha desce primeiro)
+300 ms depois: tela 2 | animações presas na folha: 0 | opacidade da folha: 1
+aba Hoje: tela 0 | aviso animando de novo: 0
+erros: nenhum
+fim</pre>
+<iframe id="f" src="grafite.html" width="390" height="900"></iframe>
+<script>
+// Abre o protótipo, toca nos botões e anota quais animações rodaram.
+const out=[];const log=m=>{out.push(m);document.getElementById('out').textContent=out.join('\n');};
+const f=document.getElementById('f');
+f.onload=()=>{const w=f.contentWindow,d=w.document;const errs=[];w.onerror=e=>errs.push(String(e));
+const cols=[...d.querySelectorAll('.col')];const vis=()=>cols.findIndex(c=>c.classList.contains('on'));
+const anim=el=>el.getAnimations().length;
+log('tela inicial: '+vis());
+log('aviso animando: '+anim(d.querySelector('.ask'))+' | gráfico animando: '+anim(d.querySelector('#ln')));
+setTimeout(()=>{
+ cols[0].querySelector('.ask .btn').click();
+ log('depois de Ver WEGE3: tela '+vis()+' | filhos animando: '+[...cols[1].querySelector('.ph').children].filter(e=>e.getAnimations().length).length);
+ setTimeout(()=>{
+  cols[1].querySelectorAll('.tabs span')[2].click();
+  const sh=cols[3].querySelector('.sheet');
+  log('depois da aba Lançar: tela '+vis()+' | folha animando: '+anim(sh)+' | transform inicial: '+w.getComputedStyle(sh).transform);
+  setTimeout(()=>{
+   cols[3].querySelector('.sh span').click();
+   log('Cancelar tocado: tela ainda '+vis()+' (a folha desce primeiro)');
+   setTimeout(()=>{
+    log('300 ms depois: tela '+vis()+' | animações presas na folha: '+anim(sh)+' | opacidade da folha: '+w.getComputedStyle(sh).opacity);
+    cols[2].querySelectorAll('.tabs span')[0].click();
+    log('aba Hoje: tela '+vis()+' | aviso animando de novo: '+anim(d.querySelector('.ask')));
+    log('erros: '+(errs.length?errs.join(' / '):'nenhum'));log('fim');
+   },300);
+  },600);
+ },400);
+},500);};
+</script>
+</body></html>
