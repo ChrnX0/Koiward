@@ -1,6 +1,6 @@
 # Arquitetura do motor de dados do Tickwell
 
-Versão 3, 12/12/2026 (sem o Zero; três caminhos para a conversa; MCP de mão dupla). Este documento descreve como o Tickwell busca, confere,
+Versão 4, 12/12/2026 (sem o Zero; três caminhos para a conversa; MCP de mão dupla; catálogo de MCPs e importação da carteira). Este documento descreve como o Tickwell busca, confere,
 guarda e explica cada número que mostra, e como a pessoa conversa com o app em
 linguagem natural.
 
@@ -287,18 +287,40 @@ Regras de segurança:
 - Só servidores remotos (HTTPS) servem, porque o Coordenador roda na nuvem. Um
   servidor que roda só no computador da pessoa não alcança o Tickwell.
 
-Quem tem servidor MCP hoje:
+### Catálogo de MCPs e agregadores que entram como fonte
 
-| Provedor | Situação | Origem |
-| --- | --- | --- |
-| brapi | Oficial e remoto, login pela conta brapi ou chave; 92 ferramentas (ações, câmbio, cripto, Selic, IPCA, CDI, FIIs, Tesouro, opções). Usa a mesma cota da API: grátis com 1.000 requisições por mês. | [verificado] 12/12, documentação da brapi |
-| Alpaca | Servidor publicado na documentação da Alpaca, com cotações e ordens. A configuração descrita roda no computador da pessoa (local), não num endereço remoto. | [verificado] 12/12, documentação da Alpaca. [não verificado] versão remota |
-| Coinbase | Existe um conector MCP da Coinbase que eu uso nesta sessão, com cotações e ordens. | [verificado] pela lista de ferramentas desta sessão. [não verificado] o endereço público e o login para terceiros |
-| Belvo (Open Finance Brasil) | Existe um conector MCP com contas e investimentos. | [verificado] pela lista de ferramentas desta sessão. [não verificado] uso por terceiros |
-| Interactive Brokers, Binance, XP, BTG, Rico, Clear | Só achei servidores de terceiros em diretórios, sem confirmação oficial. | [não verificado] |
+| Provedor | O que traz | Grátis para a pessoa? | Exige contrato do Tickwell? | Licença / observação | Origem |
+| --- | --- | --- | --- | --- | --- |
+| **brapi** (MCP oficial, remoto) | Cotação B3, câmbio, cripto, proventos, Selic, IPCA, CDI, FIIs, Tesouro, opções (92 ferramentas) | Sim, plano grátis com 1.000 requisições por mês, a mesma cota da API | Não: a pessoa entra com a conta brapi dela | Proíbe redistribuir: fica só com a pessoa | [verificado] 12/12, documentação da brapi; licença [verificado] 11/12 |
+| **Belvo** (Data Access MCP) | Contas e transações de bancos do Brasil (Open Finance); o conector tem uma ferramenta de investimentos | O conector da Belvo no Claude é para a pessoa consultar os próprios dados; preço para ela não informado | Sim, para um app usar em nome das pessoas: o MCP "não tem custo extra", paga-se a API por baixo | Consentimento da pessoa em cada acesso | [verificado] 12/12, páginas da Belvo e do conector. [não verificado] dados de investimento e preço |
+| **Pluggy** | Open Finance (contas, transações, investimentos) | Não se aplica | Sim. Um relato de desenvolvedor cita cerca de R$ 2.500 por mês (Belvo, R$ 6.000) | Só achei servidores MCP de terceiros | [não verificado] preço oficial e MCP oficial; o relato é de junho/2026 no TabNews |
+| **Banco MCP** (revenda que usa a Pluggy por baixo) | Open Finance | A partir de R$ 19,90 por mês por conta conectada | Não, se a pessoa assinar | Serviço de terceiro | [não verificado] fora do relato do TabNews |
+| **Coinbase** | Cotação de cripto, saldos e ordens | Sim (conta Coinbase da pessoa) | [não verificado] | Ordens ficam fora da ficha | [verificado] o conector existe nesta sessão |
+| **Alpaca** | Cotação EUA e posições | Sim | Não | Roda no computador da pessoa: não alcança o Tickwell na nuvem | [verificado] 12/12, documentação da Alpaca |
+| **Interactive Brokers, Binance, XP, BTG, Rico, Clear** | Posições e cotações | — | — | Só servidores de terceiros em diretórios | [não verificado] |
 
-Consequência: a brapi por MCP dá às pessoas um jeito de ligar a conta brapi
-delas ao Tickwell sem copiar chave, com login pelo navegador.
+O executor trata cada um como os outros: escopo `usuario`, só leitura,
+ficha declarativa, quarentena e consenso.
+
+### Importar a carteira sem pagar agregador
+
+O pedido mais valioso é importar carteira e operações da B3 e da corretora
+sozinho. O Open Finance por agregador custa caro para o Tickwell (tabela
+acima). Três caminhos grátis, do mais automático para o mais manual:
+1. **Duas IAs, uma conversa.** A pessoa que já tem, no Claude dela, o conector
+   da Belvo e o do Tickwell pede: "importa meus investimentos para o
+   Tickwell". O Claude lê pela Belvo e propõe os lançamentos pelo MCP do
+   Tickwell, e ela confirma no app. Custo do Tickwell: zero. [não verificado]
+   Se o conector da Belvo devolve posições de investimento para uma pessoa
+   física.
+2. **Arquivo.** Extrato exportado da Área do Investidor da B3 ou nota de
+   corretagem em PDF: um leitor determinístico para os formatos conhecidos e a
+   IA (caminhos 2 e 3 da conversa) para os outros, sempre com confirmação.
+3. **Digitação**, com o reconhecedor de frases ("comprei 100 PETR4 a 37,40
+   ontem").
+
+[não verificado] A B3 tem uma API para terceiros lerem a Área do Investidor;
+precisa conferir as condições e o custo.
 
 ## 11. Agente noturno
 
@@ -510,6 +532,9 @@ sem pacote extra).
 - [MCP remoto na API da xAI](https://docs.x.ai/developers/tools/remote-mcp)
 - [MCP na API da Perplexity](https://docs.perplexity.ai/docs/agent-api/tools/mcp)
 - [Servidor MCP da brapi](https://brapi.dev/docs/mcp)
+- [MCPs da Belvo](https://belvo.com/resources/mcps/)
+- [Conector da Belvo no Claude](https://claude.com/connectors/belvo)
+- [Relato de preços de Open Finance no TabNews, jun/2026](https://tabnews.com.br/GuilhermeVieira/resolvi-o-problema-do-open-finance-caro-que-postei-aqui-achei-uma-alternativa-e-ja-esta-em-producao)
 - [Servidor MCP da Alpaca](https://docs.alpaca.markets/docs/alpaca-mcp-server)
 - [Prompt API do Chrome, intenção de lançamento](https://groups.google.com/a/chromium.org/g/blink-dev/c/iR6R7-nQeHI)
 - Fatos de 11/12 (brapi, Alpaca, B3): memória do projeto, conferidos naquele dia.
