@@ -100,3 +100,19 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - Criei design/concorrentes/brainstorm.md: onde o Tickwell fica na frente, 14 lacunas com quem faz melhor, diferenciais novos e o limite do "tudo grátis". Base: mapas de 35 apps (13 do Brasil, 22 de fora) guardados no Claude, em /mnt/project-files/tickwell-design/concorrentes.
 - Decisão do Paulo às 07h31: desligar um freio vale na hora.
 - Commit e push no GitHub (repo Tickwell).
+
+## 12/12 08h20 (Brasília): protótipo completo, notas, vendido, futuros, opções e termo
+- prototipo/completo.html: protótipo com tudo do brainstorm. Ele foi montado no Claude a partir do protótipo grafite por scripts de troca de texto (p1 a p6, guardados no Claude).
+- Os scripts p7 a p12 foram copiados para prototipo/patches e rodados aqui, com Python. O resultado tem SHA-256 78D3935D…7F5A, igual ao do Claude.
+  - p7: notas com data e hora na linha do tempo de cada ativo, com marcador numerado no gráfico. Também cria a posição vendida a descoberto (exemplo BBAS3, com aluguel) e ações emprestadas (exemplo TAEE11).
+  - p8: futuros no Lançar (mini-índice e minidólar), com valor por ponto e ajuste diário.
+  - p9: opções (call e put, compra e lançamento, com gráfico do resultado no vencimento), termo, índice cheio e dólar cheio. A linha do tempo passou para dentro do cartão do gráfico.
+  - p10: parâmetro ?sh=lanc&tp=… para abrir a folha nas fotos.
+  - p11: corrige campos que deviam sumir e não sumiam. Também traz o nome curto de call e put e o preço inicial em pontos no futuro.
+  - p12: texto de busca do artefato.
+- Teste automático no Claude (jsdom): 57 de 57 verificações passaram, sem erros.
+- Fotos com o Edge sem janela, no perfil separado: prototipo/fotos/lanc-*.png, completo-*.png, bbas3-v2.png e cel-notas.png.
+- Publicado como nova versão do artefato do protótipo.
+- design/concorrentes/precos-e-queixas.md: resumo da 2ª pesquisa, com preços, queixas e custo por usuário. Os quatro estudos completos (BR, EUA, mundo e custo) estão no Claude, em /mnt/project-files/tickwell-design/concorrentes.
+- brainstorm.md teve 3 correções: Telegram (Quantic), isenção (Investidor10 e Grana) e explicação dos números (Sharpyield).
+- Commit e push no GitHub (repo Tickwell). Ficaram de fora design/unslop/comparar.png e ref-copilot.jpg.

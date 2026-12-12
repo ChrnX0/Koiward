@@ -5,10 +5,10 @@ Base: os dois mapas desta pasta, brasil.md (13 apps) e global.md (22 apps), com 
 ## 1. Onde o Tickwell já fica na frente, se entregar o que está no doc
 
 - **Alerta por regra própria, grátis e sem teto.** No Brasil nenhum app tem regra personalizada grátis. O Status Invest dá 1 alerta. Lá fora: TradingView grátis dá 3 alertas que vencem em 1 mês, Koyfin dá 5. O melhor grátis do mundo é o Stock Events, com alertas de preço ilimitados, mas sem regra composta.
-- **Aviso por Telegram ou WhatsApp.** Nenhum dos 35 apps mapeados avisa por esses canais.
+- **Aviso por WhatsApp.** Nenhum app pesquisado avisa por WhatsApp. Por Telegram, a 2ª pesquisa achou um: o Quantic, da Espanha, com bot no grátis e alertas no Pro de 2 €/mês (mundo-pago-e-queixas.md).
 - **Freios contra vieses, grátis.** Só o Investboard tem camada comportamental de verdade, e o diário e as revisões dele são pagos.
 - **B3, EUA e cripto numa carteira grátis, com real e dólar lado a lado.** O myProfit chega perto, mas cobra pela rentabilidade.
-- **Isenção dos R$ 20 mil no mês.** Nenhum app mostra isso com clareza, nem pago.
+- **Aviso da isenção dos R$ 20 mil antes de vender, grátis.** Correção da 2ª pesquisa: o Investidor10 PRO tem o "Isentômetro" e o Grana calcula a isenção, ambos pagos (brasil-pago-e-queixas.md). O que só o Tickwell faz é avisar antes da venda, de graça.
 - **Sem limite de ativos e sem anúncio.** Delta, Snowball, Sharesight, Simply Wall St e Kinvo param em 10 ativos; Stock Events em 15; Investboard em 50. Só o Parqet tem ações ilimitadas no grátis.
 - **Tempo real.** EUA (bolsa IEX, pela Alpaca) e cripto em tempo real, grátis. Nenhum app brasileiro dá tempo real grátis. Na B3 o Tickwell também vai ter atraso (brapi grátis: 30 min), então aí é empate.
 
@@ -33,7 +33,7 @@ Base: os dois mapas desta pasta, brasil.md (13 apps) e global.md (22 apps), com 
 
 - **O "normal" de cada ativo.** Alerta só quando o ativo sai da faixa dele. Nenhum dos 35 faz isso.
 - **"Nada de anormal hoje."** O resumo diz o que não precisa da sua atenção, em vez de listar tudo que mexeu.
-- **Toque em qualquer número e veja de onde veio**: fonte, atraso e fórmula.
+- **Toque em qualquer número e veja de onde veio**: fonte, atraso e fórmula. Correção da 2ª pesquisa: o Sharpyield, de Portugal, já tem mais de 450 explicações de números, mas é pago.
 - **Tela de conciliação**: B3, notas e lançamentos lado a lado, com as diferenças apontadas. É a maior reclamação dos apps brasileiros.
 - **Antes de vender**: "vender isto agora passa dos R$ 20 mil do mês" e o IR estimado.
 - **Painel que se acalma na crise, nota de crise escrita por você antes, e a carteira fantasma "se você não tivesse mexido"**, tudo grátis (no Investboard parte é paga).
