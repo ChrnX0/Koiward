@@ -35,6 +35,11 @@ export class Coordenador {
     this.sql = ctx.storage.sql;
     this.agora = env.__relogio ?? Date.now; // nos testes, um relógio falso
     this.fetchExterno = env.__fetch ?? ((...a) => fetch(...a));
+    this.iniciar();
+  }
+
+  /** Cria as tabelas (vazias, se ainda não existem). Roda ao nascer e depois de apagar a conta. */
+  iniciar() {
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS dono (uid TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS fontes_pessoa (id TEXT PRIMARY KEY, ficha TEXT NOT NULL, chave TEXT);
@@ -159,6 +164,10 @@ export class Coordenador {
     const p = caminho.replace(/\/+$/, "");
     let m;
     if (metodo === "POST" && p === "/mcp") return this.mcp(corpo);
+    if (metodo === "DELETE" && p === "/api/conta") {
+      if (this.concessao) throw erro(403, "a conta só pode ser apagada pelo próprio app");
+      return this.apagarConta(corpo);
+    }
     if (metodo === "GET" && (m = p.match(/^\/api\/cotacao\/([^/]+)$/))) return this.cotacao(decodeURIComponent(m[1]).toUpperCase());
     if (metodo === "POST" && p === "/api/fontes") return this.salvarFonte(corpo);
     if (metodo === "GET" && p === "/api/fontes") return this.listarFontes();
@@ -1078,6 +1087,28 @@ export class Coordenador {
       this.sql.exec("INSERT INTO contaminacao (sessao, ate) VALUES (?, ?) ON CONFLICT(sessao) DO UPDATE SET ate = excluded.ate", sessao, this.agora() + 60 * 60 * SEG);
     }
     return resposta ?? {};
+  }
+
+  /**
+   * Apaga a conta inteira (LGPD art. 18, VI): primeiro a parte social (perfil, círculos
+   * criados, textos, amizades), depois tudo o que este Coordenador guarda (lançamentos,
+   * chaves cifradas, alertas, avisos, conexões de IA, histórico). O login do Google é
+   * apagado pelo app, logo depois, com o Firebase. Sem volta: pede confirmar "APAGAR".
+   */
+  async apagarConta({ confirmar } = {}) {
+    if (confirmar !== "APAGAR") throw erro(400, 'para apagar a conta, mande confirmar: "APAGAR"');
+    const uid = this.uid;
+    if (this.env.SOCIAL) {
+      const ns = this.env.SOCIAL;
+      const r = await ns.get(ns.idFromName("social")).fetch(new Request("https://social/api/social/perfil", { method: "DELETE", headers: { "x-koiward-uid": uid } }));
+      if (!r.ok) throw erro(502, "não consegui apagar a parte social; nada foi apagado, tente de novo");
+    }
+    await this.ctx.storage.deleteAlarm?.();
+    if (typeof this.ctx.storage.deleteAll === "function") await this.ctx.storage.deleteAll();
+    else for (const t of this.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").toArray()) this.sql.exec(`DROP TABLE IF EXISTS "${t.name}"`);
+    this.mercado = null;
+    this.iniciar(); // cofre vazio: se a pessoa entrar de novo, começa do zero
+    return { ok: true, apagado: true };
   }
 
   /** A pessoa confirma ou recusa no app um pedido que veio pelo MCP. */

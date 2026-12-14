@@ -993,6 +993,61 @@
     p("Não é recomendação: mostra o efeito de escolher ativos e datas contra seguir os próprios alvos.", "sub small");
   }
 
+  // ---------- apagar a conta inteira (em Ajustes) ----------
+  // Apaga no motor tudo o que é da pessoa (carteira, chaves, alertas, avisos, conexões de IA,
+  // parte social) e depois o login dela no Firebase. Confirmação forte: digitar APAGAR.
+  function quadroApagarConta() {
+    if (!usuario || !ST.real || ST.r !== "dados") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-apagar-conta")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-apagar-conta";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    const h = document.createElement("h2");
+    h.textContent = "Apagar a conta";
+    const p1 = document.createElement("p");
+    p1.className = "sub small"; p1.style.marginTop = "6px";
+    p1.textContent = "Apaga para sempre tudo o que o Koiward guarda de você: lançamentos, carteiras, metas, alertas, chaves de fontes e de IA, conexões de IA, avisos, a parte social (perfil, círculos que você criou, o que escreveu e as amizades) e o seu login. Não dá para desfazer. Se quiser guardar uma cópia, baixe a planilha na página da Carteira antes.";
+    const rot = document.createElement("label");
+    rot.className = "field"; rot.style.marginTop = "12px";
+    const rs = document.createElement("span");
+    rs.textContent = "Para confirmar, escreva APAGAR";
+    const campo = document.createElement("input");
+    campo.autocomplete = "off"; campo.setAttribute("autocapitalize", "characters"); campo.setAttribute("aria-label", "Escreva APAGAR para confirmar");
+    rot.append(rs, campo);
+    const botao = document.createElement("button");
+    botao.type = "button"; botao.className = "btn"; botao.disabled = true;
+    botao.style.cssText = "color:var(--dn);border-color:var(--dn)";
+    botao.textContent = "Apagar a conta para sempre";
+    campo.addEventListener("input", () => { botao.disabled = campo.value.trim() !== "APAGAR"; });
+    botao.addEventListener("click", async () => {
+      if (campo.value.trim() !== "APAGAR") return;
+      botao.disabled = true; campo.disabled = true;
+      botao.textContent = "Apagando…";
+      try { await api("DELETE", "/api/conta", { confirmar: "APAGAR" }); }
+      catch (e) { toast("Nada foi apagado: " + e.message); botao.textContent = "Apagar a conta para sempre"; botao.disabled = false; campo.disabled = false; return; }
+      // Avisos do celular: cancela a inscrição neste aparelho.
+      try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager?.getSubscription(); await sub?.unsubscribe(); } catch { /* segue */ }
+      // Login: o Firebase pede um login recente para apagar; se pedir, abre o Google de novo uma vez.
+      let semLogin = false;
+      try { await auth.mod.deleteUser(usuario); semLogin = true; }
+      catch (e) {
+        if (e.code === "auth/requires-recent-login") {
+          try { await auth.mod.reauthenticateWithPopup(usuario, new auth.mod.GoogleAuthProvider()); await auth.mod.deleteUser(usuario); semLogin = true; } catch { /* abaixo */ }
+        }
+      }
+      try { localStorage.clear(); } catch { /* segue */ }
+      if (!semLogin) { try { await auth.mod.signOut(auth.instancia); } catch { /* segue */ } }
+      window.alert(semLogin
+        ? "Conta apagada. Os seus dados e o seu login no Koiward não existem mais."
+        : "Os seus dados foram apagados, mas o login do Google no Koiward continuou. Se entrar de novo, começa uma conta vazia. Para tirar o acesso do Koiward à sua conta Google, vá nas configurações da sua conta Google, na parte de apps de terceiros conectados.");
+      location.replace("/");
+    });
+    caixa.append(h, p1, rot, botao);
+    main.append(caixa);
+  }
+
   // ---------- levar os dados embora: planilha e CSV ----------
   // Tudo é montado neste aparelho a partir do que o motor guarda; nenhum arquivo passa por servidor.
   function quadroExportar() {
@@ -1035,7 +1090,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
