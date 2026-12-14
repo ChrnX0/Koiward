@@ -4,7 +4,7 @@
 //
 // É uma classe simples com fetch() e alarm(): a Cloudflare aceita esse formato
 // de Durable Object, e assim os testes rodam no Node sem nada da Cloudflare.
-// O Worker (tickwell.js) só fala com o Coordenador depois de conferir o login,
+// O Worker (koiward.js) só fala com o Coordenador depois de conferir o login,
 // e manda o uid no cabeçalho interno x-koiward-uid.
 
 import { Mercado } from "../motor/mercado.js";

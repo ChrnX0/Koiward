@@ -1,8 +1,6 @@
 # Koiward
 
-Nome escolhido em 12/12/2026 no lugar de Tickwell. Alguns nomes técnicos continuam "tickwell" até a decisão de trocar a infraestrutura:
-o Worker publicado (`tickwell.sofalyapp.workers.dev`), os arquivos `wrangler.tickwell.toml` e `src/worker/tickwell.js`, o repositório
-`ChrnX0/Tickwell` e a chave `tickwell-completo` onde o protótipo guarda as preferências no aparelho.
+Nome escolhido em 12/12/2026 no lugar de Tickwell. Endereços: o app em https://koiward.vercel.app (e koiward.com e koiward.app quando o DNS apontar para a Vercel) e o motor em https://api.koiward.com, na conta pessoal do Cloudflare. A chave `tickwell-completo`, onde o protótipo guarda as preferências no aparelho, ficou com o nome antigo para não apagar o que já está salvo.
 
 ## Motor de dados (em construção)
 
@@ -14,10 +12,10 @@ npm test
 
 Só precisa do Node 22 ou mais novo; nenhum pacote extra.
 
-O Worker do app é o `wrangler.tickwell.toml` (separado do `wrangler.toml`, que é o vigia pessoal). Para testar no computador, sem publicar:
+O Worker do app é o `wrangler.koiward.toml` (separado do `wrangler.toml`, que é o vigia pessoal). Para testar no computador, sem publicar:
 
 ```
-npx wrangler dev -c wrangler.tickwell.toml
+npx wrangler dev -c wrangler.koiward.toml
 ```
 
 ---

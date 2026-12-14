@@ -6,13 +6,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createSign } from "node:crypto";
 import { criarSqlDeTeste } from "./apoio/sqlite-do.js";
-import { criarWorker, Coordenador } from "../src/worker/tickwell.js";
+import { criarWorker, Coordenador } from "../src/worker/koiward.js";
 import { conferirToken, chaveDoCertificado } from "../src/worker/auth.js";
 
 const dir = new URL("./apoio/chave-de-teste/", import.meta.url);
 const PRIVADA = readFileSync(new URL("chave-privada-de-teste.pem", dir), "utf8");
 const CERT = readFileSync(new URL("certificado-de-teste.pem", dir), "utf8");
-const PROJETO = "tickwell-teste";
+const PROJETO = "koiward-teste";
 let agora = Date.UTC(2026, 11, 14, 15, 0);
 
 function token(dados = {}, { kid = "k1" } = {}) {
@@ -55,7 +55,7 @@ function ambiente() {
 }
 
 async function chamar(amb, metodo, caminho, corpo, tok = token()) {
-  const r = await amb.worker.fetch(new Request(`https://tickwell.exemplo${caminho}`, {
+  const r = await amb.worker.fetch(new Request(`https://koiward.exemplo${caminho}`, {
     method: metodo, headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" },
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
   }), amb.env);
@@ -77,7 +77,7 @@ test("login: token bom passa; vencido, de outro projeto, adulterado ou sem token
 
 test("o cabeçalho interno de uid enviado pelo cliente é ignorado", async () => {
   const amb = ambiente();
-  const r = await amb.worker.fetch(new Request("https://tickwell.exemplo/api/alertas", {
+  const r = await amb.worker.fetch(new Request("https://koiward.exemplo/api/alertas", {
     headers: { authorization: `Bearer ${token()}`, "x-koiward-uid": "beto" } }), amb.env);
   assert.equal(r.status, 200);
   assert.ok(amb.objetos.has("ana") && !amb.objetos.has("beto"));
@@ -169,7 +169,7 @@ test("CORS: só a origem do app na lista recebe permissão; /mcp e origem estran
   const amb = ambiente();
   amb.env.ORIGENS_APP = "https://koiward.vercel.app, https://outro.exemplo";
   const pedir = (caminho, { metodo = "GET", origem, tok = token() } = {}) =>
-    amb.worker.fetch(new Request(`https://tickwell.exemplo${caminho}`, {
+    amb.worker.fetch(new Request(`https://koiward.exemplo${caminho}`, {
       method: metodo,
       headers: { ...(origem ? { origin: origem } : {}), ...(tok ? { authorization: `Bearer ${tok}` } : {}) },
     }), amb.env);
@@ -199,7 +199,7 @@ test("CORS: só a origem do app na lista recebe permissão; /mcp e origem estran
   assert.equal(estranha.headers.get("access-control-allow-origin"), null);
 
   // /mcp nunca recebe CORS, nem da origem da lista
-  const mcp = await amb.worker.fetch(new Request("https://tickwell.exemplo/mcp", {
+  const mcp = await amb.worker.fetch(new Request("https://koiward.exemplo/mcp", {
     method: "POST", headers: { origin: "https://koiward.vercel.app", authorization: `Bearer ${token()}`, "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   }), amb.env);

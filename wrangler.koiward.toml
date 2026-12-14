@@ -1,9 +1,17 @@
 # Configuração do Koiward (o app para todo mundo) na Cloudflare.
 # O wrangler.toml continua sendo o vigia pessoal do Paulo; este é outro Worker.
-# Publicado em https://tickwell.sofalyapp.workers.dev. Para testar no computador: npx wrangler dev -c wrangler.tickwell.toml
-name = "tickwell"
-main = "src/worker/tickwell.js"
+# Publicado na conta pessoal do Cloudflare do Paulo, em https://api.koiward.com.
+# Para testar no computador: npx wrangler dev -c wrangler.koiward.toml
+name = "koiward"
+main = "src/worker/koiward.js"
 compatibility_date = "2026-11-01"
+
+# Endereço próprio do motor. O Cloudflare cria o DNS sozinho (a zona koiward.com
+# está na mesma conta). Sem endereço workers.dev: só api.koiward.com responde.
+workers_dev = false
+[[routes]]
+pattern = "api.koiward.com"
+custom_domain = true
 
 # Um Coordenador (Durable Object em SQLite) por pessoa
 [[durable_objects.bindings]]
@@ -20,10 +28,10 @@ new_sqlite_classes = ["Coordenador"]
 binding = "AI"
 
 [vars]
-FIREBASE_PROJECT_ID = ""        # id do projeto Firebase (o Paulo cria o projeto)
+FIREBASE_PROJECT_ID = "koiward" # projeto Firebase do Koiward (login com Google)
 MODELO_RESERVA = ""             # ex.: "@cf/meta/llama-3.1-8b-instruct-fp8-fast" (testar ferramentas antes)
 PERGUNTAS_RESERVA_POR_DIA = "5" # por pessoa
-ORIGENS_APP = ""                # endereços do app que podem ler a /api pelo navegador, separados por vírgula
+ORIGENS_APP = "https://koiward.vercel.app, https://koiward.com, https://www.koiward.com, https://koiward.app" # endereços do app que podem ler a /api pelo navegador
 
-# Segredo (não vai aqui): npx wrangler secret put SEGREDO_COFRE -c wrangler.tickwell.toml
+# Segredo (não vai aqui): npx wrangler secret put SEGREDO_COFRE -c wrangler.koiward.toml
 # (32 caracteres ou mais; cifra as chaves das pessoas)

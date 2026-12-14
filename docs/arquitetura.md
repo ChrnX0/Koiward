@@ -587,10 +587,10 @@ Tudo roda com `npm test`, só com o Node, sem pacote novo. 103 testes.
 | `src/mcp/servidor.js` | Servidor MCP de mão dupla, com pedidos pendentes |
 | `scripts/agente-noturno.js` | Confere as fichas e prepara o PR |
 | `fontes/` | Fichas da brapi (REST e MCP), ainda não conferidas numa chamada real |
-| `src/worker/tickwell.js` | Worker de entrada: confere o login e chama o Coordenador da pessoa |
+| `src/worker/koiward.js` | Worker de entrada: confere o login e chama o Coordenador da pessoa |
 | `src/worker/auth.js` | Confere o token do Firebase (RS256, chaves públicas do Google) |
 | `src/worker/coordenador.js` | Durable Object por pessoa: fontes, chaves, alertas, carteira, notas, conversa, MCP, pedidos, avisos e alarme adaptativo |
-| `wrangler.tickwell.toml` | Configuração do Worker "tickwell" (separado do vigia pessoal) |
+| `wrangler.koiward.toml` | Configuração do Worker "koiward" (separado do vigia pessoal) |
 
 Medido nos testes ([medido]):
 - a faixa de 95% contém o preço verdadeiro em 95,6% das vezes (simulação de
@@ -610,13 +610,22 @@ chave podia ir para outro dono em hospedagem compartilhada ou seguir um
 redirecionamento; e a conferência de números aceitava número com sinal trocado
 ou citado com o id de outro número.
 
-### Ligado no Worker, sem publicar
+### No ar
 
-O Worker "tickwell" já tem as rotas do app (`/api/...`) e do MCP (`/mcp`), com
+O Worker "koiward" tem as rotas do app (`/api/...`) e do MCP (`/mcp`), com
 um Coordenador por pessoa. Os testes de ponta a ponta (`test/worker.test.js`)
 rodam o Worker inteiro no Node: login com token assinado, fonte do catálogo
 com chave cifrada, cotação, alerta disparado pelo alarme, conversa, carteira
-com preço médio, e um pedido do MCP que só vale depois de confirmado.
+com preço médio, um pedido do MCP que só vale depois de confirmado e a
+permissão do navegador (CORS) só para os endereços do app.
+
+Onde fica cada parte:
+- motor: Worker "koiward" na conta pessoal do Cloudflare, em `https://api.koiward.com`
+  (endereço próprio, sem workers.dev);
+- app: projeto "koiward" na Vercel, em `https://koiward.vercel.app`, e em
+  koiward.com e koiward.app quando o DNS deles apontar para a Vercel;
+- login: projeto Firebase "koiward" (Google); os endereços do app precisam
+  estar em Authentication > Settings > Authorized domains.
 
 Ainda não feito:
 - o login OAuth que o Claude e o ChatGPT pedem para adicionar um conector
@@ -625,17 +634,14 @@ Ainda não feito:
 - o Mercado compartilhado, que espera uma fonte grátis que permita
   redistribuir;
 - aviso fora do app (Telegram, notificação no celular); hoje os avisos ficam
-  em `/api/avisos`;
-- [não verificado] o pacote montado pelo Wrangler: este computador não tem o
-  Wrangler, e instalar pede o seu sim. O `npx wrangler deploy --dry-run -c
-  wrangler.tickwell.toml` no Dell confere isso.
+  em `/api/avisos`.
 
-Passos seus para publicar (cada um espera o seu sim):
-1. criar o projeto no Firebase, ligar o login Google e pôr o id em
-   `FIREBASE_PROJECT_ID`;
-2. `npx wrangler secret put SEGREDO_COFRE -c wrangler.tickwell.toml` com um
-   texto aleatório de 32 caracteres ou mais;
-3. `npx wrangler deploy -c wrangler.tickwell.toml`.
+Para publicar o motor de novo (no Dell, com o Wrangler logado na conta pessoal):
+1. `npx wrangler secret put SEGREDO_COFRE -c wrangler.koiward.toml` com um
+   texto aleatório de 32 caracteres ou mais (só na primeira vez);
+2. `npx wrangler deploy -c wrangler.koiward.toml`.
+
+O app é gerado com `node scripts/montar-app.js` e publicado a partir da pasta `app/`.
 
 ## Fontes consultadas em 12/12/2026
 
