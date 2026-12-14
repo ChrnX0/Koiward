@@ -31,6 +31,7 @@ binding = "AI"
 FIREBASE_PROJECT_ID = "koiward" # projeto Firebase do Koiward (login com Google)
 MODELO_RESERVA = ""             # ex.: "@cf/meta/llama-3.1-8b-instruct-fp8-fast" (testar ferramentas antes)
 PERGUNTAS_RESERVA_POR_DIA = "5" # por pessoa
+APP_URL = "https://koiward.com" # tela de consentimento do login OAuth do MCP (app/autorizar.html)
 MODO_PAGO = "0" # "1" desliga as fontes com licenca.comercial false (ver docs/arquitetura.md, seção 3)
 ORIGENS_APP = "https://koiward.vercel.app, https://koiward.com, https://www.koiward.com, https://koiward.app" # endereços do app que podem ler a /api pelo navegador
 
