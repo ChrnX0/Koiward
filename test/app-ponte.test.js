@@ -149,3 +149,11 @@ test("a Carteira deixa escolher e criar carteiras; lançar vai para a escolhida;
   assert.match(ponte, /api\("POST", "\/api\/carteiras", \{ nome, instituicao: instituicao \|\| undefined \}\)/);
   assert.match(ponte, /porInstituicao \}\);/);
 });
+
+test("a Carteira deixa levar os dados em planilha e CSV, montados no aparelho", () => {
+  const a = html.indexOf('<script src="/exportar.js">'), d = html.indexOf('<script src="/dados.js">');
+  assert.ok(a > 0 && d > a);
+  const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
+  assert.match(ponte, /api\("GET", "\/api\/exportar"\)/);
+  assert.match(ponte, /koiward-" \+ dia \+ "\.xlsx"/);
+});
