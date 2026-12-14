@@ -700,6 +700,8 @@ Tudo roda com `npm test`, só com o Node, sem pacote novo. 103 testes.
 | `src/worker/koiward.js` | Worker de entrada: confere o login e chama o Coordenador da pessoa |
 | `src/worker/auth.js` | Confere o token do Firebase (RS256, chaves públicas do Google) |
 | `src/worker/coordenador.js` | Durable Object por pessoa: fontes, chaves, alertas, carteira, notas, conversa, MCP, pedidos, avisos e alarme adaptativo |
+| `src/worker/compartilhado.js` | Durable Object único, cofre de dados abertos para o app inteiro (dólar do Ipeadata, uma busca a cada 12 horas) |
+| Lançamentos | `GET /api/lancamentos[?ativo=]`, `PATCH /api/lancamentos/:id` (corrige quantidade, preço, data, taxas ou tipo) e `DELETE /api/lancamentos/:id`. A posição é refeita de todos os lançamentos em ordem de data; se uma venda passaria da posição, a mudança é recusada (409) e nada muda. Só o app da pessoa; o MCP não apaga nem corrige. |
 | `wrangler.koiward.toml` | Configuração do Worker "koiward" (separado do vigia pessoal) |
 
 Medido nos testes ([medido]):

@@ -208,6 +208,77 @@
     faixa.hidden = false;
   }
 
+  // ---------- lançamentos do ativo: corrigir e apagar ----------
+  // O desenho ainda não tem a lista de lançamentos. Até ter, a ponte põe um
+  // quadro simples no fim da página do ativo, com Corrigir e Apagar. O motor
+  // refaz a posição e recusa o que deixaria uma venda maior que a posição.
+  const lancamentosDe = new Map(); // ativo -> lista do motor (ou "carregando")
+  function quadroLancamentos() {
+    if (!usuario || !ST.real || !String(ST.r || "").startsWith("ativo-")) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-lanc")) return;
+    const ativo = ST.r.slice(6).toUpperCase();
+    const lista = lancamentosDe.get(ativo);
+    if (lista === undefined) {
+      lancamentosDe.set(ativo, "carregando");
+      api("GET", "/api/lancamentos?ativo=" + encodeURIComponent(ativo))
+        .then((j) => { lancamentosDe.set(ativo, j.lancamentos || []); quadroLancamentos(); })
+        .catch(() => lancamentosDe.delete(ativo));
+      return;
+    }
+    if (lista === "carregando" || !lista.length) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-lanc";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    const h = document.createElement("h2");
+    h.textContent = "Seus lançamentos de " + ativo;
+    caixa.append(h);
+    for (const l of lista) {
+      const linha = document.createElement("div");
+      linha.className = "row between";
+      linha.style.cssText = "gap:8px;margin-top:10px;flex-wrap:wrap";
+      const texto = document.createElement("span");
+      const d = l.data.split("-").reverse().join("/");
+      texto.textContent = d + ": " + l.tipo + " de " + l.quantidade.toLocaleString("pt-BR", { maximumFractionDigits: 8 }) + " a " +
+        (l.moeda === "BRL" ? "R$ " : "US$ ") + l.preco.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+      const botoes = document.createElement("span");
+      botoes.className = "row";
+      botoes.style.gap = "6px";
+      const corrigir = document.createElement("button");
+      corrigir.type = "button"; corrigir.className = "btn sm"; corrigir.textContent = "Corrigir";
+      corrigir.addEventListener("click", async () => {
+        const q = window.prompt("Quantidade (use vírgula ou ponto para decimais):", String(l.quantidade).replace(".", ","));
+        if (q === null) return;
+        const pr = window.prompt("Preço por unidade em " + (l.moeda === "BRL" ? "reais" : "dólares") + ":", String(l.preco).replace(".", ","));
+        if (pr === null) return;
+        const quantidade = num(q), preco = num(pr);
+        if (!(quantidade > 0) || !(preco > 0)) { toast("Quantidade e preço precisam ser maiores que zero."); return; }
+        try { await api("PATCH", "/api/lancamentos/" + l.id, { quantidade, preco }); toast("Lançamento corrigido."); depoisDeMudar(ativo); }
+        catch (e) { toast("O motor não aceitou: " + e.message); }
+      });
+      const apagar = document.createElement("button");
+      apagar.type = "button"; apagar.className = "btn sm q"; apagar.textContent = "Apagar";
+      apagar.addEventListener("click", async () => {
+        if (!window.confirm("Apagar " + texto.textContent + "? A posição é refeita sem ele. Não dá para desfazer.")) return;
+        try { await api("DELETE", "/api/lancamentos/" + l.id); toast("Lançamento apagado."); depoisDeMudar(ativo); }
+        catch (e) { toast("O motor não aceitou: " + e.message); }
+      });
+      botoes.append(corrigir, apagar);
+      linha.append(texto, botoes);
+      caixa.append(linha);
+    }
+    main.append(caixa);
+  }
+  function depoisDeMudar(ativo) {
+    lancamentosDe.delete(ativo);
+    const a = A[ativo];
+    if (a) { a.real = 0; a.pede = 0; } // a posição mudou: recota e recalcula
+    carregar();
+  }
+  const principal = document.getElementById("main");
+  if (principal) new MutationObserver(() => quadroLancamentos()).observe(principal, { childList: true });
+
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
   // pessoa ainda não decidiu. O pedido de permissão só sai depois do toque dela.
@@ -296,6 +367,7 @@
       const a = garantirAtivo(ativo);
       try {
         await api("POST", "/api/lancamentos", { ativo, tipo, quantidade, preco, data, moeda: moedaDe(a) });
+        lancamentosDe.delete(ativo);
         carregar();
       } catch (e) { toast("O motor não aceitou: " + e.message); }
       return;

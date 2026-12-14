@@ -29,7 +29,7 @@ export function cabecalhosCors(origem, env) {
   if (!origem || !origensPermitidas(env).includes(origem)) return null;
   return {
     "access-control-allow-origin": origem, // a origem exata, nunca "*"
-    "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+    "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "access-control-allow-headers": "authorization, content-type",
     "access-control-max-age": "600",
     vary: "Origin",

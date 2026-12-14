@@ -95,3 +95,9 @@ test("dólar: Banco Central com 304 sem corpo no endereço de 3 dias, tenta o de
   assert.equal((await ap.dolar(fetch)).preco, 5.7686);
   assert.deepEqual(pedidos.map((u) => u.match(/ultimos\/(\d)/)[1]), ["3", "1"]);
 });
+
+test("a ponte corrige e apaga lançamentos pelas rotas do motor, com confirmação antes de apagar", () => {
+  const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
+  assert.match(ponte, /api\("PATCH", "\/api\/lancamentos\/" \+ l\.id, \{ quantidade, preco \}\)/);
+  assert.match(ponte, /if \(!window\.confirm\([^)]*Não dá para desfazer\."\)\) return;\s*try \{ await api\("DELETE", "\/api\/lancamentos\/" \+ l\.id\)/);
+});
