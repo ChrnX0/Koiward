@@ -185,6 +185,22 @@
       <p class="note" style="margin-top:8px">Regras da casa: nada de combinar compra ou venda em grupo, repassar informação não pública, links, apostas ou cobrar por dica. Quem fizer sai do círculo. Dá para apagar tudo da parte social a qualquer momento, em Você. Como os dados são tratados: <a href="/privacidade" target="_blank" rel="noopener">privacidade</a>.</p></div></div>`;
   }
 
+  const NOMES_MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  function mesDoCirculo(C) {
+    const M = C.mes;
+    if (!M || !M.de) return "";
+    const nome = NOMES_MES[Number(M.mes.slice(5)) - 1];
+    const pct = Math.round((M.aportaram / M.de) * 100);
+    const faltam = M.de - M.aportaram;
+    const comum = C.em_comum?.length
+      ? `<h3 style="margin:14px 0 6px">Em comum</h3><div class="chips w">${C.em_comum.map((x) => `<span class="chip" style="cursor:default">${esc(x.ativo)} <span class="note">${x.pessoas} de ${C.com_ativos}</span></span>`).join("")}</div><p class="note" style="margin-top:6px">Quantas pessoas têm cada ativo, entre as ${C.com_ativos} que mostram o peso por ativo. Nunca quanto cada uma tem. Ter em comum não quer dizer que é bom.</p>`
+      : C.com_ativos > 0 ? `<p class="note" style="margin-top:10px">Os ativos em comum aparecem quando 3 pessoas mostrarem o peso por ativo. Hoje: ${C.com_ativos}.</p>` : "";
+    return `<div class="surf"><h2>${nome.charAt(0).toUpperCase() + nome.slice(1)} do círculo</h2>
+      <div class="row between" style="margin-top:8px"><span class="sub small">${M.aportaram} de ${M.de} já aportaram em ${nome}</span><b>${pct}%</b></div>
+      <div class="bar" style="margin:6px 0 4px"><i style="width:${pct}%"></i></div>
+      <p class="note">${faltam === 0 ? "Todo mundo aportou este mês." : "Meta do grupo, não disputa: ninguém ganha nada, e o valor de cada um nunca aparece."}</p>${comum}</div>`;
+  }
+
   function vCirculos() {
     const C = circuloAtual();
     if (!C) {
@@ -217,7 +233,7 @@
         <p class="note" style="margin-top:8px">Ordem por nome. Não há ranking de quem ganhou mais. As bolinhas são meses com aporte; um mês perdido a cada 12 não quebra a sequência.</p>
         <div class="row wrap" style="gap:8px;margin-top:12px"><button class="btn sm pri" data-kws="convidar" data-id="${C.id}">${ic("plus")}Convidar</button><button class="btn sm q" data-kws="sair" data-id="${C.id}">Sair do círculo</button></div></div>
       <div class="surf" style="grid-row:span 2"><div class="hd"><h2>Do círculo</h2><button class="btn sm pri" data-kws="escrever">${ic("plus")}Escrever</button></div><p class="note" style="margin:-4px 0 6px">Chega às 18h. É opinião de cada um, não recomendação.</p><div class="list">${feed}</div></div>
-      <div class="grid">${comparacao}
+      <div class="grid">${mesDoCirculo(C)}${comparacao}
         <div class="surf"><div class="hd"><h2>Lista do círculo</h2><button class="btn sm" data-kws="observar">${ic("plus")}Ativo</button></div><div class="list">${obs}</div></div></div>
     </div>`;
   }

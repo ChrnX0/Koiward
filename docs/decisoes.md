@@ -25,3 +25,7 @@ Cada decisão com a data, quem decidiu e o motivo. As de 14/12/2026 em diante fo
 ## 14/12/2026: "o outro lado" das teses
 - Em vez de comentários e curtidas, cada pessoa do círculo pode escrever, numa tese de outra, o melhor argumento contra ela (até 300 letras, um por pessoa, dá para trocar). Quem escreveu a tese vê na hora e pode marcar "considerei"; o resto do círculo vê às 18h; os contrapontos voltam na revisão dos 90 dias.
 - Motivo: o estudo dos concorrentes mostrou que o feed do getquin é criticado como "danoso" num app de carteira, e comentário com curtida premia quem fala alto. Ouvir o lado contrário antes de decidir ataca o viés de confirmação, que é o que mais custa a quem investe sozinho. Sem curtida nem placar, ninguém ganha alcance por opinar (ponto da CVM sobre vantagem a autores).
+
+## 14/12/2026: mês do círculo e ativos em comum
+- **Mês do círculo:** "3 de 5 já aportaram em dezembro", com barra. É meta do grupo, não disputa: sem ordem de quem aportou primeiro, sem prêmio, sem valor. Conta só quem compartilha aportes. Motivo: o Stock Events e o Cal AI usam sequência e ranking individual; um objetivo cooperativo usa a pressão boa do grupo (lembrar) sem a ruim (competir).
+- **Ativos em comum:** quantas pessoas têm cada ativo, entre as que ligaram "peso por ativo", só com 3 pessoas ou mais nessa condição e só ativos de 2 pessoas ou mais. Nunca os pesos. A tela diz "ter em comum não quer dizer que é bom". Motivo: mostra concentração do grupo (efeito manada) sem virar lista de recomendação.

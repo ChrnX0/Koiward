@@ -573,8 +573,24 @@ export class Social {
       .filter((it) => !bloqueei.has(it.autor) && !negados.has(it.id))
       .filter((it) => it.autor === uid || (it.tipo === "tese" ? this.partilha(it.autor).teses : it.tipo === "palpite" ? this.partilha(it.autor).palpites : true))
       .map((it) => this.verItem(it, uid, pub));
+    // Mês do círculo: quantas pessoas (das que compartilham aportes) já aportaram neste mês.
+    // Meta coletiva, sem ranking: o que importa é o grupo, não quem foi primeiro.
+    const d = new Date(agora);
+    const mesAtual = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    const comConstancia = membros.filter((u) => u === uid || this.partilha(u).constancia);
+    const aportaram = comConstancia.filter((u) => this.um("SELECT ok FROM constancia WHERE uid = ? AND mes = ?", u, mesAtual)?.ok === 1).length;
+    // Ativos em comum: quantas pessoas têm cada ativo, entre as que ligaram "peso por ativo".
+    // Só com 3 pessoas ou mais nessa condição, e só ativos de 2 pessoas ou mais (nunca os pesos).
+    const comAtivos = pessoas.filter((p) => p.retrato?.ativos && Object.keys(p.retrato.ativos).length);
+    let emComum = null;
+    if (comAtivos.length >= 3) {
+      const conta = {};
+      for (const p of comAtivos) for (const a of Object.keys(p.retrato.ativos)) conta[a] = (conta[a] || 0) + 1;
+      emComum = Object.entries(conta).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 12).map(([ativo, n]) => ({ ativo, pessoas: n }));
+    }
     return {
       id, nome: c.nome, dono: c.dono === uid, criado_em: c.criado_em, pessoas,
+      mes: { mes: mesAtual, aportaram, de: comConstancia.length }, em_comum: emComum, com_ativos: comAtivos.length,
       // Mediana só com 3 retratos ou mais (com 2 ela é só a média dos dois e não diz nada).
       mediana: comClasses.length >= 3 ? mediana(comClasses) : null, retratos: comClasses.length,
       itens,
