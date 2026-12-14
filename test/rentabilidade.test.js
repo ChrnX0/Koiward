@@ -138,3 +138,26 @@ test("histórico: uma foto por dia (no fuso de Brasília), a última do dia vale
   await chamar("POST", "/api/historico", { valor: 4100, investido: 3800 });
   assert.equal((await chamar("GET", "/api/historico")).json.fotos.length, 2);
 });
+
+test("períodos: hoje, mês, ano e desde o início, com TWR e ganho em reais", async () => {
+  const { periodos } = await import("../src/motor/rentabilidade.js");
+  const fotos = [
+    { data: "2025-12-30", valor: 1000 },
+    { data: "2026-11-28", valor: 1200 },
+    { data: "2026-12-13", valor: 2300 },
+    { data: "2026-12-14", valor: 2400 },
+  ];
+  const fluxos = new Map([["2025-12-30", 1000], ["2026-12-10", 1000]]);
+  const p = periodos(fotos, fluxos, "2026-12-14");
+  assert.equal(p.hoje.desde, "2026-12-13");
+  assert.equal(p.hoje.ganho, 100);
+  assert.equal(p.hoje.retorno, 4.35); // 2400 / 2300
+  assert.equal(p.mes.desde, "2026-11-28");
+  assert.equal(p.mes.ganho, 200); // 2400 − 1200 − 1000 que entrou
+  assert.equal(p.mes.retorno, Math.round((2300 / 2200 * 2400 / 2300 - 1) * 1e4) / 1e2);
+  assert.equal(p.ano.desde, "2025-12-30");
+  assert.equal(p.ano.parcial, false);
+  assert.equal(p.inicio.ganho, 400);
+  assert.equal(periodos(fotos, fluxos, "2026-12-15").hoje, null); // sem foto de hoje
+  assert.deepEqual(periodos(fotos.slice(0, 1), fluxos, "2026-12-14"), { hoje: null, mes: null, ano: null, inicio: null });
+});

@@ -125,3 +125,10 @@ test("a ponte guarda a foto do dia só com tudo cotado e mostra a carteira contr
   assert.match(ponte, /api\("GET", "\/api\/historico"\)/);
   assert.match(ponte, /Sua carteira contra CDI, IPCA e dólar/);
 });
+
+test("a Carteira mostra a rentabilidade por período e pede o histórico de novo depois da foto do dia", () => {
+  const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
+  assert.match(ponte, /if \(h\.periodos\) caixa\.append\(quadroPeriodos\(h\.periodos\)\);/);
+  assert.match(ponte, /Desde o início/);
+  assert.match(ponte, /if \(velho\) \{ velho\.remove\(\); quadroHistorico\(\); \}/);
+});
