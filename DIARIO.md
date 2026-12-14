@@ -195,3 +195,11 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - Fotos em prototipo\fotos-v8 (fotos-v8.ps1). Apaguei o fotos-v8b.ps1 temporário.
 - Protótipo publicado de novo com o título Koiward (versão 1797096173-c82d, com marca.html). Documento de produto na rev 36: nome, parágrafo da marca, seis destinos e link do protótipo atualizado.
 - Não usei a geração de vetores do Figma, que gasta créditos de IA da conta dele; desenhei a marca em código.
+
+## 14/12 17h42 (Brasília): modo real no app, sem dado de exemplo misturado
+- Pedido: os três pontos dos prints do Paulo (exemplo misturado com dado real, "+R$ 0,00" verde, "fora da margem" no primeiro uso). Achei mais um: o caixa de R$ 8.000 da carteira também era exemplo fixo do protótipo (const CAIXA), não dado dele.
+- Criei o worktree C:\koiward-design no branch novo ajustes-dados-reais, a partir de origin/main (7600a38). Não mexi em C:\vigia-acoes (fora este diário, no branch) nem em C:\tickwell-motor.
+- prototipo\patches\p29_modo_real.py: depois do login, a ponte liga o "modo real". Tudo o que é exemplo sai (caixa, listas, notas, alertas, aportes, gráficos sintetizados, variação do dia, vendido e emprestado). Telas que ainda não leem os dados da pessoa (Desempenho, Proventos, Imposto, Conferir, Círculos) dizem isso e mostram o exemplo só se ela pedir, marcado como exemplo. Zero aparece neutro. Carteira e Início vazios ganham um estado de começo. "Fora da margem" só depois que a pessoa define os alvos, que agora ficam salvos.
+- app\dados.js: carrega posições, alertas e avisos do motor; cota também os ativos das listas; manda ao motor as posições marcadas no primeiro uso; apaga alerta; recarrega depois de criar alerta. A faixa do topo só aparece quando algo não veio.
+- Testes: 104 do repositório passam; 29 do modo real e 11 da ponte (motor e Firebase de mentira, em jsdom) passam; o teste antigo do protótipo passa, com uma falha intermitente que já existia antes (gráfico do vendido).
+- Fotos do modo real em C:\kw-build\fotos (pasta temporária, fora do repositório), com real.html gerado por C:\kw-build\cena.mjs.

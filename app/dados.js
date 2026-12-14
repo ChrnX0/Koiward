@@ -1,6 +1,7 @@
 // Ponte entre o desenho do protótipo (index.html) e o motor de dados na Cloudflare.
-// O desenho não muda: este arquivo só troca os dados de exemplo pelos da pessoa
-// depois do login, e manda para o motor o que ela lança (operações e alertas).
+// O desenho não muda: este arquivo liga o "modo real" do protótipo depois do login,
+// troca os dados de exemplo pelos da pessoa e manda para o motor o que ela lança
+// (operações, posições do primeiro uso e alertas).
 //
 // Por que um arquivo separado: a thread de design continua dona do visual. Quando o
 // protótipo muda, scripts/montar-app.js gera um index.html novo e esta ponte segue igual.
@@ -14,13 +15,17 @@
   let auth = null; // módulo de login do Firebase, carregado só se configurado
   let usuario = null; // pessoa logada (objeto do Firebase) ou null
 
-  // ---------- faixa no topo: diz sempre de onde vêm os números ----------
+  // ---------- faixa no topo: só aparece quando algo não veio, ou com os créditos que as fontes pedem ----------
   const faixa = document.createElement("div");
   faixa.id = "tw-faixa";
   faixa.setAttribute("role", "status");
   faixa.style.cssText = "position:sticky;top:0;z-index:50;padding:6px 14px;font:13px/1.4 system-ui,sans-serif;text-align:center;background:var(--s2,#222);color:var(--ink,#eee);border-bottom:1px solid var(--line,#333)";
   document.body.prepend(faixa);
-  function mostrarFaixa(texto) { faixa.textContent = texto; faixa.hidden = !texto; }
+  // Texto e convite (botão dos avisos) em partes separadas: trocar o texto não apaga o convite.
+  const faixaTexto = document.createElement("span");
+  const faixaConvite = document.createElement("span");
+  faixa.append(faixaTexto, faixaConvite);
+  function mostrarFaixa(texto) { faixaTexto.textContent = texto; faixa.hidden = !texto && !faixaConvite.childElementCount; }
 
   // ---------- conversa com o motor ----------
   async function api(metodo, caminho, corpo) {
@@ -43,33 +48,73 @@
     if (moeda === "BRL" || /^[A-Z]{4}\d{1,2}F?$/.test(ativo)) return "B3";
     return "EUA";
   }
-  // O desenho espera cada ativo em A[ativo]; sem dado da semana ou do dia, fica 0.
+  // O desenho espera cada ativo em A[ativo]. Sem variação do dia ou da semana vinda do
+  // motor, "nd" diz ao desenho para não mostrar variação nem minigráfico.
   function garantirAtivo(ativo, moeda) {
-    if (!A[ativo]) A[ativo] = { n: ativo, m: mercado(ativo, moeda), p: 0, d: 0, w: 0, s: 2 };
+    if (!A[ativo]) A[ativo] = { n: ativo, m: mercado(ativo, moeda), k: "Ação", p: 0, d: 0, w: 0, s: 2 };
+    A[ativo].nd = 1;
     return A[ativo];
   }
 
-  async function carregar() {
-    mostrarFaixa("Carregando os seus dados…");
+  // Busca a cotação de cada ativo que aparece na tela e ainda não tem preço do motor.
+  const semPreco = new Set();
+  const creditos = new Set(); // créditos que a licença de cada fonte pede para mostrar
+  function atualizarFaixa() {
+    mostrarFaixa([semPreco.size ? "Sem cotação agora: " + [...semPreco].join(", ") + "." : "", creditos.size ? [...creditos].join(" · ") + "." : ""].filter(Boolean).join(" "));
+  }
+  async function cotar(ativos) {
+    await Promise.all(ativos.map(async (t) => {
+      const a = garantirAtivo(t);
+      a.pede = 1;
+      try {
+        // O desenho converte em reais tudo que não é da B3 pelo dólar: cripto vem então em dólar (BTC-USD).
+        const codigo = a.m === "Cripto" && !t.endsWith("-USD") ? t + "-USD" : t;
+        const c = await api("GET", "/api/cotacao/" + encodeURIComponent(codigo));
+        if (c.mostrar && c.mostrar.preco > 0) { a.p = c.mostrar.preco; a.d = 0; a.w = 0; a.real = 1; semPreco.delete(t); }
+        else semPreco.add(t);
+        if (c.atribuicao) creditos.add(c.atribuicao);
+      } catch { semPreco.add(t); }
+    }));
+    atualizarFaixa();
+  }
+  // Dólar do Banco Central (PTAX venda) no lugar do valor fixo do desenho.
+  async function atualizarDolar() {
+    if (typeof window.TW.fx !== "function") return;
     try {
-      const { posicoes } = await api("GET", "/api/posicoes");
-      for (const k of Object.keys(POS)) delete POS[k]; // tira as posições de exemplo
-      for (const p of posicoes) { POS[p.ativo] = [p.quantidade, p.precoMedio]; garantirAtivo(p.ativo, p.moeda); }
-      const semPreco = [];
-      const creditos = new Set(); // créditos que a licença de cada fonte pede para mostrar
-      await Promise.all(posicoes.map(async (p) => {
-        try {
-          const c = await api("GET", "/api/cotacao/" + encodeURIComponent(p.ativo));
-          if (c.mostrar && c.mostrar.preco > 0) A[p.ativo].p = c.mostrar.preco; else semPreco.push(p.ativo);
-          if (c.atribuicao) creditos.add(c.atribuicao);
-        } catch { semPreco.push(p.ativo); }
-      }));
-      ST.state = posicoes.length ? "normal" : "empty";
+      const c = await api("GET", "/api/cotacao/USDBRL");
+      if (c.mostrar && c.mostrar.preco > 0) {
+        window.TW.fx(c.mostrar.preco);
+        if (c.atribuicao) { creditos.add(c.atribuicao); atualizarFaixa(); }
+        render();
+      }
+    } catch { /* fica o valor do desenho; a faixa já avisa o que não veio */ }
+  }
+  let cotando = false;
+  async function cotarFaltantes() {
+    if (!usuario || cotando || typeof ST.semCotacao !== "function") return;
+    const faltam = ST.semCotacao();
+    if (!faltam.length) return;
+    cotando = true;
+    try { await cotar(faltam); render(); } finally { cotando = false; }
+  }
+
+  async function carregar() {
+    try {
+      const [{ posicoes }, { alertas }, { avisos }] = await Promise.all([
+        api("GET", "/api/posicoes"), api("GET", "/api/alertas"), api("GET", "/api/avisos"),
+      ]);
+      if (typeof ST.ativarReal === "function") ST.ativarReal(); // tira tudo que é exemplo
+      for (const k of Object.keys(POS)) delete POS[k];
+      for (const p of posicoes) { POS[p.ativo] = [p.quantidade, p.precoMedio]; garantirAtivo(p.ativo, p.moeda).real = 0; }
+      ST.rAl = alertas || [];
+      ST.rAv = avisos || [];
+      await cotar(posicoes.map((p) => p.ativo));
+      // Sem posição e sem ter passado pelo primeiro uso: abre o primeiro uso.
+      ST.state = posicoes.length || ST.obok ? "normal" : "empty";
       if (typeof $ === "function" && $("#st")) $("#st").value = ST.state;
       render();
-      mostrarFaixa("Prévia: carteira, cotações e alertas são seus. O resto das telas ainda mostra exemplos." +
-        (semPreco.length ? " Sem cotação agora: " + semPreco.join(", ") + "." : "") +
-        (creditos.size ? " " + [...creditos].join(" · ") + "." : ""));
+      cotarFaltantes();
+      atualizarDolar();
       oferecerAvisos();
     } catch (e) {
       mostrarFaixa("Não consegui falar com o motor: " + e.message);
@@ -91,18 +136,20 @@
       b.addEventListener("click", async () => {
         b.disabled = true;
         try {
-          if ((await Notification.requestPermission()) !== "granted") { b.remove(); return; }
+          if ((await Notification.requestPermission()) !== "granted") { b.remove(); mostrarFaixa(faixaTexto.textContent); return; }
           const reg = await navigator.serviceWorker.ready;
           const insc = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(CFG.vapidPublica) });
           await enviarInscricao(insc);
           b.remove();
+          mostrarFaixa(faixaTexto.textContent);
           toast("Pronto: os alertas também chegam neste aparelho.");
         } catch (e) {
           b.disabled = false;
           toast("Não consegui ligar os alertas: " + e.message);
         }
       });
-      faixa.append(b);
+      faixaConvite.append(b);
+      faixa.hidden = false; // a faixa some quando não há aviso; com o convite, ela aparece
     }).catch(() => {});
   }
   function enviarInscricao(insc) {
@@ -125,10 +172,13 @@
     auth = { mod, instancia };
     mod.onAuthStateChanged(instancia, (u) => {
       usuario = u;
-      if (u) carregar();
+      if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
       else { ST.state = "login"; render(); mostrarFaixa(""); }
     });
   }
+
+  const hoje = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }; // data local, não UTC
+  const moedaDe = (a) => (a.m === "B3" ? "BRL" : "USD");
 
   // ---------- botões do desenho que passam a falar com o motor ----------
   // Escuta na fase de captura: roda antes do código do protótipo.
@@ -144,7 +194,7 @@
       catch (e) { if (e.code !== "auth/popup-closed-by-user") toast("O login não deu certo: " + (e.code || e.message)); }
       return;
     }
-    if ("logout" in d && usuario) { auth.mod.signOut(auth.instancia); return; }
+    if ("logout" in d && usuario) { ev.stopImmediatePropagation(); await auth.mod.signOut(auth.instancia); location.reload(); return; }
     if (!usuario) return; // sem login, o protótipo segue sozinho, só neste aparelho
 
     if (d.saved === "Operação lançada") {
@@ -155,7 +205,7 @@
       if (!tipo) { ev.stopImmediatePropagation(); toast("Por enquanto, só compra e venda vão para a sua carteira."); return; }
       const a = garantirAtivo(ativo);
       try {
-        await api("POST", "/api/lancamentos", { ativo, tipo, quantidade, preco, data, moeda: a.m === "B3" ? "BRL" : "USD" });
+        await api("POST", "/api/lancamentos", { ativo, tipo, quantidade, preco, data, moeda: moedaDe(a) });
         carregar();
       } catch (e) { toast("O motor não aceitou: " + e.message); }
       return;
@@ -165,10 +215,37 @@
       const ativo = (document.getElementById("alt").value || "").trim().toUpperCase();
       const limite = num(document.getElementById("alv").value);
       if (lado !== "abaixo" && lado !== "acima") { ev.stopImmediatePropagation(); toast("Por enquanto, o motor avisa só acima ou abaixo de um preço."); return; }
-      try { await api("POST", "/api/alertas", { ativo, lado, limite }); }
+      try { await api("POST", "/api/alertas", { ativo, lado, limite }); carregar(); }
       catch (e) { toast("O motor não aceitou o alerta: " + e.message); }
+      return;
+    }
+    if (d.alx) { // apagar um alerta real
+      ev.stopImmediatePropagation();
+      try { await api("DELETE", "/api/alertas/" + encodeURIComponent(d.alx)); toast("Alerta apagado."); carregar(); }
+      catch (e) { toast("Não consegui apagar: " + e.message); }
+      return;
+    }
+    if ("obdone" in d) { // primeiro uso: as posições marcadas vão para o motor
+      const lancar = Object.entries(ST.hold || {}).filter(([, h]) => num(h[0]) > 0);
+      if (!lancar.length) return;
+      const falhas = [];
+      for (const [ativo, h] of lancar) {
+        const a = garantirAtivo(ativo);
+        let preco = num(h[1]);
+        if (!(preco > 0)) {
+          try { const c = await api("GET", "/api/cotacao/" + encodeURIComponent(ativo)); preco = c.mostrar && c.mostrar.preco; } catch { preco = 0; }
+        }
+        if (!(preco > 0)) { falhas.push(ativo); continue; }
+        try { await api("POST", "/api/lancamentos", { ativo, tipo: "compra", quantidade: num(h[0]), preco, data: hoje(), moeda: moedaDe(a) }); }
+        catch { falhas.push(ativo); }
+      }
+      if (falhas.length) toast("Sem preço médio nem cotação para " + falhas.join(", ") + ". Lance em Carteira.");
+      carregar();
     }
   }, true);
+  // Depois de cada toque e de cada troca de tela: cota o que apareceu sem preço.
+  document.addEventListener("click", () => setTimeout(cotarFaltantes, 60));
+  window.addEventListener("hashchange", () => setTimeout(cotarFaltantes, 60));
 
   // ---------- começo ----------
   ST.state = "login";
