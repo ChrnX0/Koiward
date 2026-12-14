@@ -138,10 +138,13 @@ export function nota(fonte, saude, agora) {
  * Regra de licença (seção 3 do documento):
  * - no Mercado compartilhado só entram fontes do app que permitem redistribuir;
  * - para uma pessoa: fontes do app que permitem redistribuir + as fontes dela;
- * - fonte do app que proíbe redistribuir não serve a ninguém.
+ * - fonte do app que proíbe redistribuir não serve a ninguém;
+ * - no modo pago, fonte com "comercial": false (grátis só para app sem fins
+ *   comerciais) sai do ar sozinha.
  */
-export function licencaPermite(fonte, { uid, compartilhado = false }) {
+export function licencaPermite(fonte, { uid, compartilhado = false, modoPago = false }) {
   const l = fonte.licenca ?? {};
+  if (modoPago && l.comercial === false) return false;
   if (l.escopo === "app") return l.redistribuir === true;
   if (l.escopo === "usuario") return !compartilhado && !!uid && l.dono === uid;
   return false; // sem licença declarada, não usa
@@ -171,12 +174,15 @@ export class Roteador {
   }
 
   /** Fontes que servem para este pedido, da melhor para a pior, com a nota de cada uma. */
-  candidatas({ tipo, mercado, uid, compartilhado = false, agora }) {
+  candidatas({ tipo, mercado, ativo, uid, compartilhado = false, agora }) {
     const lista = [];
     for (const f of this.fontes.values()) {
       if (tipo && !f.tipos?.includes(tipo)) continue;
-      if (mercado && !f.mercados?.includes(mercado)) continue;
-      if (!licencaPermite(f, { uid, compartilhado })) continue;
+      // Ficha sem lista de mercados serve a qualquer um; com lista, só aos dela.
+      if (mercado && f.mercados?.length && !f.mercados.includes(mercado)) continue;
+      // Ficha com lista de ativos só serve para o que está nela.
+      if (ativo && f.ativos && !Object.hasOwn(f.ativos, String(ativo).toUpperCase())) continue;
+      if (!licencaPermite(f, { uid, compartilhado, modoPago: !!this.opcoes.modoPago })) continue;
       const n = nota(f, this.saudes.get(f.id), agora);
       if (n > 0) lista.push({ fonte: f, nota: n });
     }

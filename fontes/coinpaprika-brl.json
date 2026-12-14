@@ -1,0 +1,43 @@
+{
+  "id": "coinpaprika-brl",
+  "nome": "CoinPaprika (BRL)",
+  "conferida": true,
+  "observacao": "Campos conferidos numa chamada real em 14/12/2026. Termos: uso comercial só fora do plano Free, crédito 'Powered by Coinpaprika' obrigatório (coinpaprika.com/api-terms-of-use). Por isso comercial=false: o modo pago desliga esta fonte.",
+  "tipo": "http",
+  "docs": "https://api.coinpaprika.com/",
+  "http": {
+    "url": "https://api.coinpaprika.com/v1/tickers/{ativo}?quotes=BRL"
+  },
+  "resposta": {
+    "preco": "quotes.BRL.price",
+    "hora": "last_updated",
+    "formatoHora": "iso",
+    "moedaFixa": "BRL"
+  },
+  "ativos": {
+    "BTC": "btc-bitcoin",
+    "ETH": "eth-ethereum",
+    "SOL": "sol-solana",
+    "ADA": "ada-cardano",
+    "XRP": "xrp-xrp",
+    "DOGE": "doge-dogecoin",
+    "USDT": "usdt-tether",
+    "USDC": "usdc-usd-coin"
+  },
+  "tipos": [
+    "cotacao"
+  ],
+  "mercados": [
+    "Cripto"
+  ],
+  "atrasoDeclaradoMs": 600000,
+  "licenca": {
+    "redistribuir": true,
+    "escopo": "app",
+    "comercial": false,
+    "atribuicao": "Powered by Coinpaprika"
+  },
+  "canario": [
+    "BTC"
+  ]
+}

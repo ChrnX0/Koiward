@@ -20,12 +20,12 @@ export class Mercado {
    * @param fontes  fontes do roteador (com `quarentena: true` as novas)
    * @param dono    "app" no Mercado compartilhado; o uid no Coordenador de uma pessoa
    */
-  constructor(sql, { fontes = [], dono = "app", aleatorio, opcoesKalman = {}, quarentena = {} } = {}) {
+  constructor(sql, { fontes = [], dono = "app", aleatorio, modoPago = false, opcoesKalman = {}, quarentena = {} } = {}) {
     this.dono = dono;
     this.origem = new RegistroOrigem(sql);
     this.alertas = new AlertasSQL(sql);
     this.estado = new EstadoDosAtivos(sql);
-    this.roteador = new Roteador([], { aleatorio });
+    this.roteador = new Roteador([], { aleatorio, modoPago });
     this.quarentena = new Quarentena({ ...quarentena, sql });
     this.opcoesKalman = opcoesKalman;
     this.kalman = new Map(); // ativo -> FiltroKalman
@@ -48,7 +48,7 @@ export class Mercado {
   /** Busca um ativo em até 2 fontes, registra as respostas e decide uma vez só. */
   async buscar(ativo, { tipo = "cotacao", mercado, uid, executar, relogio = Date.now }) {
     const { respostas, tentativas } = await this.roteador.buscarVarias(
-      { tipo, mercado, uid, compartilhado: this.dono === "app" },
+      { tipo, mercado, ativo, uid, compartilhado: this.dono === "app" },
       (fonte) => executar(fonte, ativo), relogio, 2);
     if (!respostas.length) return { resultado: null, tentativas };
     const refs = respostas.map(({ dado, fonte }) => this.registrar({

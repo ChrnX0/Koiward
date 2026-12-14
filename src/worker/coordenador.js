@@ -15,7 +15,7 @@ import { criarFerramentas } from "../conversa/ferramentas.js";
 import { responder } from "../conversa/conversa.js";
 import { provedorAnthropic, provedorCompativel, provedorWorkersAI, PROVEDORES_COMPATIVEIS } from "../conversa/provedores.js";
 import { criarServidorMcp, PedidosPendentes } from "../mcp/servidor.js";
-import { CATALOGO } from "./catalogo.js";
+import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 
 const SEG = 1000;
 const DIA = 24 * 60 * 60 * SEG;
@@ -55,10 +55,17 @@ export class Coordenador {
     if (this.uid !== uid) throw erro(403, "este cofre é de outra pessoa"); // nunca deveria acontecer
   }
 
-  /** O motor, montado com as fontes da pessoa (as do catálogo e as próprias). */
+  /**
+   * O motor, montado com as fontes abertas do catálogo (as que permitem
+   * redistribuir) e as fontes da pessoa, com a chave dela.
+   * MODO_PAGO="1" no Worker desliga sozinho as fontes que só valem para app sem fins comerciais.
+   */
   motor() {
     if (this.mercado) return this.mercado;
-    this.mercado = new Mercado(this.sql, { dono: this.uid });
+    this.mercado = new Mercado(this.sql, { dono: this.uid, modoPago: this.env.MODO_PAGO === "1" });
+    for (const ficha of CATALOGO.values()) {
+      if (ficha.licenca?.escopo === "app" && ficha.licenca.redistribuir === true) this.mercado.adicionarFonte(ficha);
+    }
     for (const l of this.sql.exec("SELECT * FROM fontes_pessoa").toArray()) {
       const ficha = fichaDaPessoa(JSON.parse(l.ficha), this.uid);
       this.mercado.adicionarFonte({ ...ficha, quarentena: !CATALOGO.has(ficha.id) });
@@ -143,7 +150,7 @@ export class Coordenador {
   async buscar(ativo) {
     const m = this.motor();
     const { resultado, tentativas } = await m.buscar(ativo, {
-      uid: this.uid, relogio: this.agora,
+      mercado: mercadoDoAtivo(ativo), uid: this.uid, relogio: this.agora,
       executar: async (fonte) => executarFicha(fonte, ativo, { chave: await this.chave(fonte.id), fetch: this.fetchExterno, agora: this.agora() }),
     });
     this.sql.exec("INSERT INTO buscas (ativo, ultima) VALUES (?, ?) ON CONFLICT(ativo) DO UPDATE SET ultima = excluded.ultima", ativo, this.agora());
@@ -160,7 +167,9 @@ export class Coordenador {
       const b = await this.buscar(ativo);
       r = b.resultado ?? r ?? { estado: "sem_dados", mostrar: null, tentativas: b.tentativas };
     }
-    return { ativo, ...r, faixa: m.kalman.get(ativo)?.faixa(this.agora()) ?? null };
+    // Crédito que a licença da fonte exige (ex.: "Powered by Coinpaprika"), para o app mostrar.
+    const atribuicao = r?.mostrar?.fonte ? m.roteador.fontes.get(r.mostrar.fonte)?.licenca?.atribuicao ?? null : null;
+    return { ativo, ...r, atribuicao, faixa: m.kalman.get(ativo)?.faixa(this.agora()) ?? null };
   }
 
   listarAlertas() {

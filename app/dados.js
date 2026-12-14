@@ -38,7 +38,8 @@
   // Bolsa provável pelo código: 4 letras + número = B3; cripto conhecida; o resto, EUA.
   const CRIPTO = new Set(["BTC", "ETH", "SOL", "ADA", "XRP", "DOGE", "USDT", "USDC"]);
   function mercado(ativo, moeda) {
-    if (CRIPTO.has(ativo)) return "Cripto";
+    if (CRIPTO.has(ativo) || CRIPTO.has(ativo.replace(/-USD$/, ""))) return "Cripto";
+    if (/^(USD|EUR)BRL$/.test(ativo)) return "Câmbio";
     if (moeda === "BRL" || /^[A-Z]{4}\d{1,2}F?$/.test(ativo)) return "B3";
     return "EUA";
   }
@@ -55,17 +56,20 @@
       for (const k of Object.keys(POS)) delete POS[k]; // tira as posições de exemplo
       for (const p of posicoes) { POS[p.ativo] = [p.quantidade, p.precoMedio]; garantirAtivo(p.ativo, p.moeda); }
       const semPreco = [];
+      const creditos = new Set(); // créditos que a licença de cada fonte pede para mostrar
       await Promise.all(posicoes.map(async (p) => {
         try {
           const c = await api("GET", "/api/cotacao/" + encodeURIComponent(p.ativo));
           if (c.mostrar && c.mostrar.preco > 0) A[p.ativo].p = c.mostrar.preco; else semPreco.push(p.ativo);
+          if (c.atribuicao) creditos.add(c.atribuicao);
         } catch { semPreco.push(p.ativo); }
       }));
       ST.state = posicoes.length ? "normal" : "empty";
       if (typeof $ === "function" && $("#st")) $("#st").value = ST.state;
       render();
       mostrarFaixa("Prévia: carteira, cotações e alertas são seus. O resto das telas ainda mostra exemplos." +
-        (semPreco.length ? " Sem cotação agora: " + semPreco.join(", ") + "." : ""));
+        (semPreco.length ? " Sem cotação agora: " + semPreco.join(", ") + "." : "") +
+        (creditos.size ? " " + [...creditos].join(" · ") + "." : ""));
     } catch (e) {
       mostrarFaixa("Não consegui falar com o motor: " + e.message);
     }

@@ -1,8 +1,29 @@
 // Catálogo de fontes que o Koiward mantém (as fichas em fontes/*.json).
 // Fontes do catálogo não entram em quarentena; fichas que a pessoa ou a IA
 // trouxerem, entram. Para pôr uma ficha nova aqui, importe o JSON e acrescente.
+//
+// Fontes com licenca.escopo "app" e redistribuir true servem a todo mundo,
+// sem chave. As de escopo "usuario" só servem com a chave da própria pessoa.
+// Uma fonte licenciada (paga) entra do mesmo jeito: uma ficha com escopo "app",
+// redistribuir true e comercial true.
 
 import brapiCotacao from "../../fontes/brapi-cotacao.json" with { type: "json" };
 import brapiMcp from "../../fontes/brapi-mcp.json" with { type: "json" };
+import coinpaprikaBrl from "../../fontes/coinpaprika-brl.json" with { type: "json" };
+import coinpaprikaUsd from "../../fontes/coinpaprika-usd.json" with { type: "json" };
+import bcbCambio from "../../fontes/bcb-cambio.json" with { type: "json" };
 
-export const CATALOGO = new Map([brapiCotacao, brapiMcp].map((f) => [f.id, f]));
+export const CATALOGO = new Map([brapiCotacao, brapiMcp, coinpaprikaBrl, coinpaprikaUsd, bcbCambio].map((f) => [f.id, f]));
+
+/**
+ * Bolsa provável de um código: primeiro as listas de ativos das fichas do
+ * catálogo (BTC → Cripto, USDBRL → Cambio); depois, 4 letras + número = B3;
+ * o resto, EUA. Serve para o roteador não pedir PETR4 a uma fonte de cripto.
+ */
+export function mercadoDoAtivo(ativo) {
+  const a = String(ativo).toUpperCase();
+  for (const f of CATALOGO.values()) {
+    if (f.ativos && Object.hasOwn(f.ativos, a)) return f.mercados[0];
+  }
+  return /^[A-Z]{4}\d{1,2}F?$/.test(a) ? "B3" : "EUA";
+}
