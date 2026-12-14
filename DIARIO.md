@@ -203,3 +203,11 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - app\dados.js: carrega posições, alertas e avisos do motor; cota também os ativos das listas; manda ao motor as posições marcadas no primeiro uso; apaga alerta; recarrega depois de criar alerta. A faixa do topo só aparece quando algo não veio.
 - Testes: 104 do repositório passam; 29 do modo real e 11 da ponte (motor e Firebase de mentira, em jsdom) passam; o teste antigo do protótipo passa, com uma falha intermitente que já existia antes (gráfico do vendido).
 - Fotos do modo real em C:\kw-build\fotos (pasta temporária, fora do repositório), com real.html gerado por C:\kw-build\cena.mjs.
+
+## 14/12 21h (Brasília): parte social de verdade (perfis, amigos, círculos)
+- Pedido do Paulo (19h54): perfis, amigos, círculos, "hub social", ir além do que todo app de finanças faz.
+- Feito no ambiente da Claude (não no Dell): src/worker/social.js, um Durable Object novo "Social" (um só para todo mundo) ligado em /api/social. Migração v3 no wrangler.koiward.toml.
+- Entrou: perfil (só 18+), amizade e círculo por convite (código KW-XXXX-XXXX, 48 h), bloqueio e saída; retrato da carteira só em percentuais inteiros; mediana do círculo com 3 retratos ou mais; teses revistas em 90 dias; palpites com chance e placar de calibração (Brier); pergunta cega do círculo (a média só depois do voto); pactos de não vender conferidos pelos lançamentos; sequência de meses com aporte (só sim ou não, 1 mês de folga a cada 12); lista de observação do círculo; denúncia; apagar tudo.
+- O que é dos outros chega às 18h. Textos sem links e sem frases de combinar compra ou venda. Pesquisa da CVM em docs/social-cvm.md.
+- MCP: ferramenta resumo_circulos; ler bloqueia pedidos de escrita por 1 hora na sessão (texto de amigo é dado de terceiro).
+- App: app/social.js troca o "exemplo" da aba Círculos pela parte real. Testes: 13 do motor social e 14 da tela em jsdom (scripts/testar-social-tela.mjs).

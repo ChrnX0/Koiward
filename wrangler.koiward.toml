@@ -24,6 +24,11 @@ class_name = "Coordenador"
 name = "COMPARTILHADO"
 class_name = "Compartilhado"
 
+# Parte social (perfis, amizades, círculos): um objeto só, porque liga pessoas diferentes.
+[[durable_objects.bindings]]
+name = "SOCIAL"
+class_name = "Social"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Coordenador"]
@@ -31,6 +36,10 @@ new_sqlite_classes = ["Coordenador"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Compartilhado"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Social"]
 
 # IA da Cloudflare (reserva grátis da conversa, 10.000 neurons/dia para a conta inteira).
 # Só é usada se MODELO_RESERVA tiver um modelo; vazio = reserva desligada.

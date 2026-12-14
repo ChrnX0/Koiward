@@ -41,6 +41,9 @@
     return j;
   }
 
+  // A parte social (app/social.js) fala com o motor pelo mesmo login.
+  window.KoiwardApi = { api: (...a) => api(...a), logado: () => !!usuario && !!ST.real, nome: () => usuario?.displayName || "" };
+
   // Bolsa provável pelo código: 4 letras + número = B3; cripto conhecida; o resto, EUA.
   const CRIPTO = new Set(["BTC", "ETH", "SOL", "ADA", "XRP", "DOGE", "USDT", "USDC"]);
   function mercado(ativo, moeda) {

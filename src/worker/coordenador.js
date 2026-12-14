@@ -904,7 +904,15 @@ export class Coordenador {
         text: "Pedido de escrita bloqueado: esta sessão leu dados de um MCP de fora na última hora. A pessoa pode fazer isso direto no app do Koiward." }] } };
     }
     this.leuMcpDeFora = false;
-    const atender = criarServidorMcp({ uid: this.uid, ferramentas: this.ferramentas(), pedidos: this.pedidos, relogio: this.agora, nomeCliente });
+    // Resumo dos círculos (parte social): texto de amigos é dado de terceiros, então
+    // ler conta como "leu de fora" e a sessão fica sem pedidos de escrita por 1 hora.
+    const social = this.env.SOCIAL ? async (dias) => {
+      this.leuMcpDeFora = true;
+      const ns = this.env.SOCIAL;
+      const r = await ns.get(ns.idFromName("social")).fetch(new Request(`https://social/api/social/resumo?dias=${Number(dias) || 7}`, { headers: { "x-koiward-uid": this.uid } }));
+      return r.json();
+    } : null;
+    const atender = criarServidorMcp({ uid: this.uid, ferramentas: this.ferramentas(), pedidos: this.pedidos, relogio: this.agora, nomeCliente, social });
     const resposta = await atender(msg);
     if (this.leuMcpDeFora) {
       this.sql.exec("INSERT INTO contaminacao (sessao, ate) VALUES (?, ?) ON CONFLICT(sessao) DO UPDATE SET ate = excluded.ate", sessao, this.agora() + 60 * 60 * SEG);
