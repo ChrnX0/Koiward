@@ -122,6 +122,7 @@
     const col = (nome) => cab.indexOf(nome);
     const c = { data: col("data do negocio"), tipo: col("tipo de movimentacao"), mercado: col("mercado"), codigo: col("codigo de negociacao"), qtd: col("quantidade"), preco: col("preco") };
     for (const [k, i] of Object.entries(c)) if (i < 0) throw new Error(`falta a coluna ${k} no extrato`);
+    const iInst = col("instituicao"); // corretora de cada operação (para separar por carteira)
     const lancamentos = [], ignoradas = [];
     for (const l of linhas.slice(iCab + 1)) {
       if (!l || l.every((x) => x == null || x === "")) continue;
@@ -137,7 +138,8 @@
       }
       // Fracionário: PETR4F é a mesma ação PETR4.
       const codigo = mercado === "mercado fracionario" && /F$/.test(ativo) ? ativo.slice(0, -1) : ativo;
-      lancamentos.push({ ativo: codigo, tipo, quantidade, preco, data: d, taxas: 0, moeda: "BRL" });
+      const inst = iInst >= 0 ? String(l[iInst] ?? "").trim() : "";
+      lancamentos.push({ ativo: codigo, tipo, quantidade, preco, data: d, taxas: 0, moeda: "BRL", ...(inst ? { instituicao: inst } : {}) });
     }
     return { lancamentos, ignoradas };
   }

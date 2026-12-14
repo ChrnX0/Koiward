@@ -54,8 +54,15 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS classes_ativo (ativo TEXT PRIMARY KEY, classe TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS proventos (id INTEGER PRIMARY KEY, ativo TEXT NOT NULL, tipo TEXT NOT NULL, data TEXT NOT NULL,
         valor REAL NOT NULL, quantidade REAL, moeda TEXT NOT NULL, origem TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS carteiras (id TEXT PRIMARY KEY, nome TEXT NOT NULL, instituicao TEXT, criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
     `);
+    // Carteiras (e contas de corretora ou banco) marcam cada lançamento e provento.
+    // O preço médio do imposto continua somando tudo (a Receita junta todas as corretoras).
+    for (const t of ["lancamentos", "proventos"]) {
+      try { this.sql.exec(`SELECT carteira FROM ${t} LIMIT 0`); }
+      catch { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN carteira TEXT NOT NULL DEFAULT 'principal'`); } // só falta em banco antigo
+    }
     this.uid = this.sql.exec("SELECT uid FROM dono").toArray()[0]?.uid ?? null;
     this.pedidos = new PedidosPendentes(this.sql);
   }
@@ -156,12 +163,16 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/alertas") return { alertas: this.listarAlertas() };
     if (metodo === "POST" && p === "/api/alertas") return this.criarAlerta(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/alertas\/([^/]+)$/))) { this.motor().alertas.apagar(decodeURIComponent(m[1])); return { ok: true }; }
-    if (metodo === "GET" && p === "/api/posicoes") return { posicoes: this.listarPosicoes() };
+    if (metodo === "GET" && p === "/api/posicoes") return this.posicoesDa(url.searchParams.get("carteira"));
+    if (metodo === "GET" && p === "/api/carteiras") return { carteiras: this.listarCarteiras() };
+    if (metodo === "POST" && p === "/api/carteiras") return this.criarCarteira(corpo);
+    if (metodo === "PATCH" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.renomearCarteira(m[1], corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.apagarCarteira(m[1]);
     if (metodo === "POST" && p === "/api/lancamentos") return this.lancar(corpo, "app");
     if (metodo === "GET" && p === "/api/ir") return this.imposto();
     if (metodo === "GET" && p === "/api/proventos") return this.listarProventos();
-    if (metodo === "POST" && p === "/api/proventos") return this.lancarProventos([corpo], "app");
-    if (metodo === "POST" && p === "/api/proventos/lote") return this.lancarProventos(corpo?.proventos, corpo?.origem ?? "importacao");
+    if (metodo === "POST" && p === "/api/proventos") return this.lancarProventos([corpo], "app", corpo?.carteira);
+    if (metodo === "POST" && p === "/api/proventos/lote") return this.lancarProventos(corpo?.proventos, corpo?.origem ?? "importacao", corpo?.carteira);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/proventos\/(\d{1,12})$/))) return this.apagarProvento(Number(m[1]));
     if (metodo === "POST" && p === "/api/historico") return this.fotografar(corpo);
     if (metodo === "GET" && p === "/api/historico") return this.historico();
@@ -361,13 +372,85 @@ export class Coordenador {
 
   // --- carteira ---------------------------------------------------------------------------
 
+  // ---------- carteiras ----------
+  listarCarteiras() {
+    const cont = (t) => Object.fromEntries(this.sql.exec(`SELECT carteira, COUNT(*) AS n FROM ${t} GROUP BY carteira`).toArray().map((l) => [l.carteira, l.n]));
+    const lanc = cont("lancamentos"), prov = cont("proventos");
+    const lista = [{ id: "principal", nome: "Principal", instituicao: null }, ...this.sql.exec("SELECT id, nome, instituicao FROM carteiras ORDER BY criada").toArray()];
+    return lista.map((c) => ({ ...c, lancamentos: lanc[c.id] ?? 0, proventos: prov[c.id] ?? 0 }));
+  }
+
+  carteiraValida(id) {
+    id = String(id ?? "principal");
+    if (id === "principal") return id;
+    if (!/^[a-z0-9-]{1,40}$/.test(id) || !this.sql.exec("SELECT id FROM carteiras WHERE id = ?", id).toArray().length) throw erro(400, "carteira não existe");
+    return id;
+  }
+
+  criarCarteira(corpo = {}) {
+    const nome = String(corpo.nome ?? "").trim().slice(0, 60);
+    if (!nome) throw erro(400, "dê um nome à carteira");
+    const instituicao = corpo.instituicao ? String(corpo.instituicao).trim().slice(0, 80) : null;
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM carteiras").toArray()[0].n >= 50) throw erro(400, "no máximo 50 carteiras");
+    const base = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "carteira";
+    let id = base === "principal" ? "principal-2" : base;
+    for (let i = 2; this.sql.exec("SELECT id FROM carteiras WHERE id = ?", id).toArray().length; i++) id = `${base}-${i}`;
+    this.sql.exec("INSERT INTO carteiras (id, nome, instituicao, criada) VALUES (?, ?, ?, ?)", id, nome, instituicao, this.agora());
+    return { ok: true, id, nome, instituicao };
+  }
+
+  /** A carteira de uma corretora ou banco do extrato; cria na primeira vez. */
+  carteiraDaInstituicao(inst) {
+    const achada = this.sql.exec("SELECT id FROM carteiras WHERE instituicao = ?", inst).toArray()[0];
+    return achada ? achada.id : this.criarCarteira({ nome: inst, instituicao: inst }).id;
+  }
+
+  renomearCarteira(id, corpo = {}) {
+    if (id === "principal") throw erro(400, "a Principal não muda de nome");
+    this.carteiraValida(id);
+    const nome = String(corpo.nome ?? "").trim().slice(0, 60);
+    if (!nome) throw erro(400, "dê um nome à carteira");
+    this.sql.exec("UPDATE carteiras SET nome = ? WHERE id = ?", nome, id);
+    return { ok: true };
+  }
+
+  /** Apagar só carteira vazia: os lançamentos dela teriam de ir para outra antes. */
+  apagarCarteira(id) {
+    if (id === "principal") throw erro(400, "a Principal não pode ser apagada");
+    this.carteiraValida(id);
+    const c = this.listarCarteiras().find((x) => x.id === id);
+    if (c.lancamentos || c.proventos) throw erro(409, "a carteira tem lançamentos ou proventos; mova-os antes de apagar");
+    this.sql.exec("DELETE FROM carteiras WHERE id = ?", id);
+    return { ok: true };
+  }
+
+  /** Posições de todas as carteiras juntas ou de uma só (refeitas dos lançamentos dela). */
+  posicoesDa(carteira) {
+    if (!carteira || carteira === "todas") return { posicoes: this.listarPosicoes() };
+    carteira = this.carteiraValida(carteira);
+    const porAtivo = new Map();
+    for (const l of this.listarLancamentos()) if (l.carteira === carteira) { if (!porAtivo.has(l.ativo)) porAtivo.set(l.ativo, []); porAtivo.get(l.ativo).push(l); }
+    const posicoes = [], avisos = [];
+    for (const [ativo, ls] of porAtivo) {
+      try {
+        const p = this.refazerPosicao(ls);
+        if (p.quantidade > 0) posicoes.push({ ativo, quantidade: p.quantidade, precoMedio: p.precoMedio, moeda: p.moeda });
+      } catch {
+        avisos.push(`${ativo}: nesta carteira há venda maior que as compras (a compra deve estar em outra carteira)`);
+      }
+    }
+    posicoes.sort((a, b) => (a.ativo < b.ativo ? -1 : 1));
+    return { posicoes, avisos };
+  }
+
   listarPosicoes() {
     return this.sql.exec("SELECT ativo, quantidade, preco_medio AS precoMedio, moeda FROM posicoes WHERE quantidade > 0 ORDER BY ativo").toArray();
   }
 
   /** Lança uma operação já feita e recalcula a posição (preço médio ponderado). */
-  lancar({ ativo, tipo, quantidade, preco, data, taxas = 0, moeda = "BRL" } = {}, origem) {
+  lancar({ ativo, tipo, quantidade, preco, data, taxas = 0, moeda = "BRL", carteira = "principal" } = {}, origem) {
     ativo = String(ativo ?? "").toUpperCase();
+    carteira = this.carteiraValida(carteira);
     if (!ATIVO.test(ativo)) throw erro(400, "código de ativo inválido");
     if (!["compra", "venda"].includes(tipo)) throw erro(400, "tipo deve ser compra ou venda");
     if (!(quantidade > 0) || !(preco > 0) || !(taxas >= 0)) throw erro(400, "quantidade, preço e taxas inválidos");
@@ -377,7 +460,7 @@ export class Coordenador {
     let q = atual.quantidade, pm = atual.preco_medio;
     if (tipo === "compra") { pm = (q * pm + quantidade * preco + taxas) / (q + quantidade); q += quantidade; }
     else { if (quantidade > q) throw erro(400, "venda maior que a posição"); q -= quantidade; } // venda não muda o preço médio
-    this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ativo, tipo, quantidade, preco, data, taxas, moeda, origem);
+    this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira);
     this.sql.exec("INSERT INTO posicoes (ativo, quantidade, preco_medio, moeda) VALUES (?, ?, ?, ?) ON CONFLICT(ativo) DO UPDATE SET quantidade = excluded.quantidade, preco_medio = excluded.preco_medio, moeda = excluded.moeda", ativo, q, pm, moeda);
     return { ok: true, ativo, quantidade: q, precoMedio: pm };
   }
@@ -386,9 +469,9 @@ export class Coordenador {
     if (ativo) {
       ativo = String(ativo).toUpperCase();
       if (!ATIVO.test(ativo)) throw erro(400, "código de ativo inválido");
-      return this.sql.exec("SELECT id, ativo, tipo, quantidade, preco, data, taxas, moeda, origem FROM lancamentos WHERE ativo = ? ORDER BY data, id", ativo).toArray();
+      return this.sql.exec("SELECT id, ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira FROM lancamentos WHERE ativo = ? ORDER BY data, id", ativo).toArray();
     }
-    return this.sql.exec("SELECT id, ativo, tipo, quantidade, preco, data, taxas, moeda, origem FROM lancamentos ORDER BY data, id").toArray();
+    return this.sql.exec("SELECT id, ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira FROM lancamentos ORDER BY data, id").toArray();
   }
 
   /**
@@ -437,7 +520,8 @@ export class Coordenador {
    * O valor é o que caiu na conta (o JCP já vem com o imposto retido). Repetido
    * (mesmo ativo, tipo, data e valor) não entra de novo.
    */
-  lancarProventos(lista, origem) {
+  lancarProventos(lista, origem, carteira = "principal") {
+    carteira = this.carteiraValida(carteira);
     if (!Array.isArray(lista) || !lista.length) throw erro(400, "nenhum provento");
     if (lista.length > 5000) throw erro(400, "no máximo 5.000 proventos por vez");
     if (!/^[a-z0-9:-]{1,40}$/.test(String(origem))) throw erro(400, "origem inválida");
@@ -459,8 +543,8 @@ export class Coordenador {
     for (const x of novos) {
       if (existentes.has(chave(x))) { repetidos++; continue; }
       existentes.add(chave(x));
-      this.sql.exec("INSERT INTO proventos (ativo, tipo, data, valor, quantidade, moeda, origem) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        x.ativo, x.tipo, x.data, x.valor, x.quantidade, x.moeda, origem);
+      this.sql.exec("INSERT INTO proventos (ativo, tipo, data, valor, quantidade, moeda, origem, carteira) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        x.ativo, x.tipo, x.data, x.valor, x.quantidade, x.moeda, origem, carteira);
       entraram++;
     }
     return { ok: true, importados: entraram, repetidos };
@@ -474,7 +558,7 @@ export class Coordenador {
 
   /** Proventos recebidos e a receber, com totais por mês e por ativo (em cada moeda). */
   listarProventos() {
-    const lista = this.sql.exec("SELECT id, ativo, tipo, data, valor, quantidade, moeda, origem FROM proventos ORDER BY data, id").toArray();
+    const lista = this.sql.exec("SELECT id, ativo, tipo, data, valor, quantidade, moeda, origem, carteira FROM proventos ORDER BY data, id").toArray();
     const hoje = this.hojeBr();
     const recebidos = lista.filter((x) => x.data <= hoje), proximos = lista.filter((x) => x.data > hoje);
     const somar = (alvo, k, x) => { alvo[x.moeda] ??= {}; alvo[x.moeda][k] = Math.round(((alvo[x.moeda][k] ?? 0) + x.valor) * 100) / 100; };
@@ -571,7 +655,8 @@ export class Coordenador {
    * refaz cada posição em ordem de data. Se a conta de algum ativo não fecha,
    * nada é gravado.
    */
-  importarLancamentos({ lancamentos, origem = "importacao" } = {}) {
+  importarLancamentos({ lancamentos, origem = "importacao", carteira = "principal", porInstituicao = false } = {}) {
+    carteira = this.carteiraValida(carteira);
     if (!Array.isArray(lancamentos) || !lancamentos.length) throw erro(400, "nenhum lançamento para importar");
     if (lancamentos.length > 5000) throw erro(400, "no máximo 5.000 lançamentos por vez");
     if (!/^[a-z0-9:-]{1,40}$/.test(String(origem))) throw erro(400, "origem inválida");
@@ -584,7 +669,8 @@ export class Coordenador {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(l?.data))) throw erro(400, `linha ${i + 1}: data deve ser AAAA-MM-DD`);
       const moeda = String(l?.moeda ?? "BRL");
       if (!/^[A-Z]{3}$/.test(moeda)) throw erro(400, `linha ${i + 1}: moeda inválida`);
-      return { id: Number.MAX_SAFE_INTEGER - lancamentos.length + i, ativo, tipo: l.tipo, quantidade, preco, data: String(l.data), taxas, moeda };
+      const inst = porInstituicao ? String(l?.instituicao ?? "").trim().slice(0, 80) : "";
+      return { id: Number.MAX_SAFE_INTEGER - lancamentos.length + i, ativo, tipo: l.tipo, quantidade, preco, data: String(l.data), taxas, moeda, inst };
     });
     const chave = (l) => [l.ativo, l.tipo, l.data, l.quantidade, l.preco].join("|");
     const existentes = new Map();
@@ -603,9 +689,16 @@ export class Coordenador {
       try { posicoes.set(ativo, this.refazerPosicao(todos)); }
       catch (e) { throw erro(409, `${ativo}: ${e.message}`); }
     }
+    // Separar por corretora: cada instituição do extrato vira (ou reusa) uma carteira.
+    const daInst = new Map();
     for (const l of entram) {
-      this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        l.ativo, l.tipo, l.quantidade, l.preco, l.data, l.taxas, l.moeda, origem);
+      let c = carteira;
+      if (l.inst) {
+        if (!daInst.has(l.inst)) daInst.set(l.inst, this.carteiraDaInstituicao(l.inst));
+        c = daInst.get(l.inst);
+      }
+      this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        l.ativo, l.tipo, l.quantidade, l.preco, l.data, l.taxas, l.moeda, origem, c);
     }
     for (const [ativo, pos] of posicoes) this.gravarPosicao(ativo, pos);
     return { ok: true, importados: entram.length, repetidos, ativos: [...posicoes.keys()].sort() };
@@ -629,10 +722,11 @@ export class Coordenador {
     for (const k of ["quantidade", "preco"]) if (corpo[k] !== undefined) { if (!(Number(corpo[k]) > 0)) throw erro(400, `${k} inválido`); novo[k] = Number(corpo[k]); }
     if (corpo.taxas !== undefined) { if (!(Number(corpo.taxas) >= 0)) throw erro(400, "taxas inválidas"); novo.taxas = Number(corpo.taxas); }
     if (corpo.data !== undefined) { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(corpo.data))) throw erro(400, "data deve ser AAAA-MM-DD"); novo.data = String(corpo.data); }
+    if (corpo.carteira !== undefined) novo.carteira = this.carteiraValida(corpo.carteira);
     const todos = this.listarLancamentos(l.ativo).map((x) => (x.id === id ? novo : x))
       .sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id));
     const pos = this.refazerPosicao(todos); // confere antes de gravar
-    this.sql.exec("UPDATE lancamentos SET tipo = ?, quantidade = ?, preco = ?, data = ?, taxas = ? WHERE id = ?", novo.tipo, novo.quantidade, novo.preco, novo.data, novo.taxas, id);
+    this.sql.exec("UPDATE lancamentos SET tipo = ?, quantidade = ?, preco = ?, data = ?, taxas = ?, carteira = ? WHERE id = ?", novo.tipo, novo.quantidade, novo.preco, novo.data, novo.taxas, novo.carteira, id);
     this.gravarPosicao(l.ativo, pos);
     return { ok: true, ativo: l.ativo, quantidade: pos.quantidade, precoMedio: pos.precoMedio };
   }
