@@ -91,8 +91,40 @@ Koiward não tiver uma fonte que permita redistribuir, **nenhuma** cotação de
 ação pode ser compartilhada entre pessoas: cada uma traz a própria chave, e o
 custo do servidor cresce com o número de pessoas. A busca adaptativa (seção 8)
 é o que segura esse custo, porque o servidor só busca de verdade quando um
-alerta está perto. [não verificado] Quais fontes grátis permitem redistribuir
-(Coinbase, câmbio do Banco Central, FRED) é a próxima pesquisa.
+alerta está perto.
+
+### Fontes abertas (pesquisa de 14/12/2026)
+
+Li os termos de 14 fontes. Resultado:
+
+| Fonte | Mercado | Pode repassar? | No catálogo |
+|---|---|---|---|
+| Banco Central (SGS: dólar 1, euro 21619) | Cambio | sim, ODbL, citando a fonte ([li em] dadosabertos.bcb.gov.br) | `bcb-cambio` |
+| Tesouro Direto (CSV diário) | Tesouro | sim, ODbL ([li em] tesourotransparente.gov.br) | ainda não |
+| BCB SGS: Selic 11, CDI 12, IPCA 433 | indicadores | sim, ODbL | ainda não (não é preço: precisa de tipo "indicador") |
+| CoinPaprika Free | Cripto | só sem fins comerciais, com "Powered by Coinpaprika" ([li em] coinpaprika.com/api-terms-of-use) | `coinpaprika-brl`, `coinpaprika-usd` |
+| B3, Yahoo, Alpha Vantage, Twelve Data, Tiingo, Polygon/Massive, FMP, EODHD, Coinbase, Kraken, CoinLore | ações e cripto | não | — |
+
+Não existe fonte grátis que permita repassar cotação de **ações** (B3 e EUA).
+Decisão do Paulo (14/12): agora, tudo o que é grátis: ações pela chave de cada
+pessoa (escopo "usuario") e as fontes abertas acima para todo mundo. O motor
+fica pronto para o pago:
+
+- `licenca.comercial: false` marca fonte que só vale para app sem fins
+  comerciais. Com `MODO_PAGO = "1"` no Worker, o roteador desliga essas fontes
+  sozinho, inclusive fichas com a chave da pessoa (caso do TMDB no Sofaly: a
+  chave do usuário não dispensa a licença comercial quando o app tem receita).
+- Uma fonte licenciada (paga) entra como mais uma ficha: `escopo: "app"`,
+  `redistribuir: true`, `comercial: true`.
+- `licenca.atribuicao` é o crédito que a licença exige; a `/api/cotacao` devolve
+  esse texto em `atribuicao` e o app mostra na faixa do topo.
+- `ativos` na ficha é a lista do que a fonte cobre (código do app → código da
+  fonte). O roteador só chama a fonte para esses ativos.
+
+[não verificado] Se a chave de cada pessoa na brapi continua valendo quando o
+Koiward tiver plano pago: a brapi respondeu em 12/12 que a chave da pessoa é
+permitida, mas é preciso conferir se a resposta cobre app com receita antes de
+ligar o modo pago.
 
 ## 4. Registro de origem (cada número sabe de onde veio)
 

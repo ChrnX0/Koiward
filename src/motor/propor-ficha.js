@@ -14,7 +14,7 @@ Campos: id (minúsculas e hífen), tipo ("http" ou "mcp"), http.url (https, com 
 ou mcp.servidor + mcp.ferramenta + mcp.argumentos, chave.onde ("nenhuma", "query", "header" ou "bearer") e chave.nome,
 resposta.lista (opcional), resposta.campoAtivo (opcional), resposta.preco, resposta.hora (caminhos com pontos),
 resposta.formatoHora ("iso", "epoch_s" ou "epoch_ms"), resposta.moeda ou resposta.moedaFixa,
-tipos (ex.: ["cotacao"]), mercados (ex.: ["B3"]), atrasoDeclaradoMs (número), cota.porDia (se a documentação disser).
+tipos (ex.: ["cotacao"]), mercados (só B3, EUA, Cripto ou Cambio; ex.: ["B3"]), atrasoDeclaradoMs (número), cota.porDia (se a documentação disser).
 Só leitura: nunca use ferramentas ou endpoints que enviam ordens, transferem ou mudam a conta.`;
 
 /**

@@ -1,0 +1,37 @@
+{
+  "id": "bcb-cambio",
+  "nome": "Banco Central do Brasil (SGS)",
+  "conferida": true,
+  "observacao": "Série 1 = dólar (venda) e 21619 = euro (venda), uma vez por dia útil. Conferido numa chamada real em 14/12/2026. Licença ODbL (dadosabertos.bcb.gov.br): pode repassar, citando a fonte.",
+  "tipo": "http",
+  "docs": "https://dadosabertos.bcb.gov.br/dataset/1-taxa-de-cambio---livre---dolar-americano-venda---diario",
+  "http": {
+    "url": "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{ativo}/dados/ultimos/1?formato=json"
+  },
+  "resposta": {
+    "preco": "0.valor",
+    "hora": "0.data",
+    "formatoHora": "dd/mm/aaaa",
+    "moedaFixa": "BRL"
+  },
+  "ativos": {
+    "USDBRL": "1",
+    "EURBRL": "21619"
+  },
+  "tipos": [
+    "cotacao"
+  ],
+  "mercados": [
+    "Cambio"
+  ],
+  "atrasoDeclaradoMs": 345600000,
+  "licenca": {
+    "redistribuir": true,
+    "escopo": "app",
+    "comercial": true,
+    "atribuicao": "Fonte: Banco Central do Brasil (ODbL)"
+  },
+  "canario": [
+    "USDBRL"
+  ]
+}

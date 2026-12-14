@@ -1,0 +1,43 @@
+{
+  "id": "coinpaprika-usd",
+  "nome": "CoinPaprika (USD)",
+  "conferida": true,
+  "observacao": "Campos conferidos numa chamada real em 14/12/2026. Termos: uso comercial só fora do plano Free, crédito 'Powered by Coinpaprika' obrigatório (coinpaprika.com/api-terms-of-use). Por isso comercial=false: o modo pago desliga esta fonte.",
+  "tipo": "http",
+  "docs": "https://api.coinpaprika.com/",
+  "http": {
+    "url": "https://api.coinpaprika.com/v1/tickers/{ativo}?quotes=USD"
+  },
+  "resposta": {
+    "preco": "quotes.USD.price",
+    "hora": "last_updated",
+    "formatoHora": "iso",
+    "moedaFixa": "USD"
+  },
+  "ativos": {
+    "BTC-USD": "btc-bitcoin",
+    "ETH-USD": "eth-ethereum",
+    "SOL-USD": "sol-solana",
+    "ADA-USD": "ada-cardano",
+    "XRP-USD": "xrp-xrp",
+    "DOGE-USD": "doge-dogecoin",
+    "USDT-USD": "usdt-tether",
+    "USDC-USD": "usdc-usd-coin"
+  },
+  "tipos": [
+    "cotacao"
+  ],
+  "mercados": [
+    "Cripto"
+  ],
+  "atrasoDeclaradoMs": 600000,
+  "licenca": {
+    "redistribuir": true,
+    "escopo": "app",
+    "comercial": false,
+    "atribuicao": "Powered by Coinpaprika"
+  },
+  "canario": [
+    "BTC-USD"
+  ]
+}

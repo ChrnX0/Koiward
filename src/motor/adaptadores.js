@@ -15,6 +15,9 @@
 //   "tipos": ["cotacao"], "mercados": ["B3"], "atrasoDeclaradoMs": 1800000,
 //   "licenca": { "redistribuir": false, "escopo": "usuario" }, "cota": { "porDia": 47 }
 // }
+// Campo opcional "ativos": a lista do que a fonte cobre, com o código do app e
+// o código da fonte, ex.: { "BTC": "btc-bitcoin" }. Com ele, a fonte só é
+// chamada para esses ativos, e a marca {ativo} recebe o código da fonte.
 // Ficha MCP: troca "http" por { "mcp": { "servidor": "https://...", "ferramenta": "...",
 //   "argumentos": { "ticker": "{ativo}" } } }.
 
@@ -30,6 +33,8 @@ const HOSPEDAGEM_COMPARTILHADA = ["github.io", "gitbook.io", "readme.io", "verce
   "fly.dev", "glitch.me", "repl.co", "ngrok.io", "ngrok-free.app", "blogspot.com", "wordpress.com", "notion.site"];
 const CAMINHO = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
 const ATIVO = /^[A-Za-z0-9.\-^=_]{1,24}$/;
+export const MERCADOS = ["B3", "EUA", "Cripto", "Cambio"];
+const FORMATOS_HORA = ["iso", "epoch_s", "epoch_ms", "dd/mm/aaaa"];
 
 /** Confere uma ficha. Devolve a lista de problemas (vazia = ficha boa). */
 export function validarFicha(f) {
@@ -78,11 +83,26 @@ export function validarFicha(f) {
   if (r.lista && !CAMINHO.test(r.lista)) erros.push("resposta.lista inválida");
   if (r.campoAtivo && !CAMINHO.test(r.campoAtivo)) erros.push("resposta.campoAtivo inválido");
   if (!r.moeda && !r.moedaFixa) erros.push("resposta precisa de moeda ou moedaFixa");
-  if (!["iso", "epoch_s", "epoch_ms"].includes(r.formatoHora)) erros.push("resposta.formatoHora deve ser iso, epoch_s ou epoch_ms");
+  if (!FORMATOS_HORA.includes(r.formatoHora)) erros.push(`resposta.formatoHora deve ser ${FORMATOS_HORA.join(", ")}`);
+
+  if (f.ativos !== undefined) {
+    const pares = f.ativos && typeof f.ativos === "object" && !Array.isArray(f.ativos) ? Object.entries(f.ativos) : null;
+    if (!pares || !pares.length || pares.length > 200) erros.push("ativos deve ser um objeto com 1 a 200 pares");
+    else if (pares.some(([app, fonte]) => !/^[A-Z0-9.\-^=_]{1,24}$/.test(app) || typeof fonte !== "string" || !ATIVO.test(fonte))) {
+      erros.push("ativos: código do app em maiúsculas e código da fonte com letras, números, ponto ou hífen");
+    }
+  }
 
   if (!Array.isArray(f.tipos) || !f.tipos.length) erros.push("tipos é obrigatório");
+  if (f.mercados !== undefined && (!Array.isArray(f.mercados) || f.mercados.some((m) => !MERCADOS.includes(m)))) {
+    erros.push(`mercados só aceita ${MERCADOS.join(", ")}`);
+  }
   if (!Number.isFinite(f.atrasoDeclaradoMs) || f.atrasoDeclaradoMs < 0) erros.push("atrasoDeclaradoMs inválido");
   if (!f.licenca || typeof f.licenca.redistribuir !== "boolean") erros.push("licenca.redistribuir é obrigatório");
+  if (f.licenca?.comercial !== undefined && typeof f.licenca.comercial !== "boolean") erros.push("licenca.comercial deve ser true ou false");
+  if (f.licenca?.atribuicao !== undefined && !(typeof f.licenca.atribuicao === "string" && f.licenca.atribuicao.length <= 120)) {
+    erros.push("licenca.atribuicao deve ser um texto de até 120 letras");
+  }
   return erros;
 }
 
@@ -97,10 +117,14 @@ export async function executarFicha(f, ativo, { chave, fetch = globalThis.fetch,
   const erros = validarFicha(f);
   if (erros.length) throw new Error(`ficha inválida: ${erros.join("; ")}`);
   if (!ATIVO.test(ativo)) throw new Error("código de ativo inválido");
+  // Com a lista "ativos", a fonte só cobre o que está nela, e com o código dela.
+  // Object.hasOwn: "toString" e afins não contam como ativo da lista.
+  if (f.ativos && !Object.hasOwn(f.ativos, ativo.toUpperCase())) throw new Error("esta fonte não cobre este ativo");
+  const codigo = f.ativos ? f.ativos[ativo.toUpperCase()] : ativo;
 
   let corpo;
   if (f.tipo === "http") {
-    const url = new URL(f.http.url.replaceAll("{ativo}", encodeURIComponent(ativo)));
+    const url = new URL(f.http.url.replaceAll("{ativo}", encodeURIComponent(codigo)));
     const cabecalhos = { accept: "application/json" };
     const c = f.chave ?? { onde: "nenhuma" };
     if (c.onde !== "nenhuma" && !chave) throw new Error("esta fonte precisa de chave");
@@ -119,7 +143,7 @@ export async function executarFicha(f, ativo, { chave, fetch = globalThis.fetch,
       throw new Error("a ferramenta MCP não se declara só de leitura");
     }
     const args = Object.fromEntries(Object.entries(f.mcp.argumentos ?? {})
-      .map(([k, v]) => [k, v === "{ativo}" ? ativo : v]));
+      .map(([k, v]) => [k, v === "{ativo}" ? codigo : v]));
     const res = await chamarMcp(f.mcp.servidor, f.mcp.ferramenta, args);
     if (res?.isError) throw new Error("a ferramenta MCP devolveu erro");
     // Resultado MCP: usa o conteúdo estruturado; senão, o primeiro texto em JSON.
@@ -131,7 +155,7 @@ export async function executarFicha(f, ativo, { chave, fetch = globalThis.fetch,
   if (r.lista) {
     const lista = pegar(corpo, r.lista);
     if (!Array.isArray(lista) || !lista.length) throw new Error("resposta sem a lista esperada");
-    item = r.campoAtivo ? lista.find((x) => String(pegar(x, r.campoAtivo)).toUpperCase() === ativo.toUpperCase()) : lista[0];
+    item = r.campoAtivo ? lista.find((x) => String(pegar(x, r.campoAtivo)).toUpperCase() === String(codigo).toUpperCase()) : lista[0];
     if (!item) throw new Error("ativo não veio na resposta");
   }
   const preco = Number(pegar(item, r.preco)) * (r.escala ?? 1);
@@ -206,7 +230,7 @@ export function mesmoDominio(docsHost, apiHost) {
   const d = docsHost.toLowerCase(), a = apiHost.toLowerCase();
   if (d === a) return true;
   const partes = d.split(".");
-  const base = ["docs", "www", "developer", "developers", "api", "dev"].includes(partes[0]) && partes.length > 2
+  const base = ["docs", "www", "developer", "developers", "api", "dev", "dadosabertos"].includes(partes[0]) && partes.length > 2
     ? partes.slice(1).join(".") : d;
   if (HOSPEDAGEM_COMPARTILHADA.some((h) => base === h || base.endsWith(`.${h}`))) return false;
   if (base.split(".").length < 2) return false;
@@ -227,5 +251,10 @@ function lerHora(v, formato) {
   if (v == null) return NaN;
   if (formato === "iso") return Date.parse(v);
   if (formato === "epoch_s") return Number(v) * 1000;
+  if (formato === "dd/mm/aaaa") {
+    // Só a data, no horário de Brasília (UTC-3, sem horário de verão desde 2019): meia-noite de lá.
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(v));
+    return m ? Date.UTC(+m[3], +m[2] - 1, +m[1], 3) : NaN;
+  }
   return Number(v);
 }
