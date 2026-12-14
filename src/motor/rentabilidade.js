@@ -143,3 +143,35 @@ export function periodos(fotos, fluxos, hoje) {
     inicio: inicio && { ...inicio, parcial: false },
   };
 }
+
+/**
+ * Taxa interna de retorno anual (TIR, "money-weighted"): a taxa que zera o valor
+ * presente do que entrou, do que saiu e do valor final. Comparada com o TWR, mostra
+ * o efeito das datas das decisões (pôr mais perto do topo, tirar perto do fundo).
+ * fluxos: Map data -> reais (+ entrou na carteira); final: { data, valor }.
+ */
+export function tir(fluxos, final) {
+  const itens = [...fluxos].filter(([d]) => d <= final.data).map(([d, v]) => [d, -v]); // do ponto de vista do bolso
+  itens.push([final.data, final.valor]);
+  if (itens.length < 2 || !itens.some(([, v]) => v < 0) || !itens.some(([, v]) => v > 0)) return null;
+  const t0 = Date.parse(itens[0][0]);
+  const anos = itens.map(([d, v]) => [(Date.parse(d) - t0) / (365 * DIA), v]);
+  const vp = (r) => anos.reduce((s, [t, v]) => s + v / (1 + r) ** t, 0);
+  // Bisseção entre −99% e +1000% ao ano: lenta, mas sempre converge se houver troca de sinal.
+  let lo = -0.99, hi = 10, flo = vp(lo), fhi = vp(hi);
+  if (flo * fhi > 0) return null;
+  for (let k = 0; k < 200; k++) {
+    const mid = (lo + hi) / 2, fm = vp(mid);
+    if (Math.abs(fm) < 1e-7) return mid;
+    if (flo * fm < 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; }
+  }
+  return (lo + hi) / 2;
+}
+
+/** TWR anualizado entre a primeira e a última foto (null com menos de 30 dias). */
+export function twrAnual(indice) {
+  if (indice.length < 2) return null;
+  const dias = (Date.parse(indice.at(-1).data) - Date.parse(indice[0].data)) / DIA;
+  if (dias < 30) return null;
+  return indice.at(-1).indice ** (365 / dias) - 1;
+}

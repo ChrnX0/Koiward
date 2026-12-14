@@ -170,3 +170,10 @@ test("a Carteira tem busca de ativos que abre a página do ativo escolhido", () 
   assert.match(ponte, /api\("GET", "\/api\/busca\?q=" \+ encodeURIComponent\(q\)\)/);
   assert.match(ponte, /location\.hash = "ativo-" \+ x\.ativo\.toLowerCase\(\);/);
 });
+
+test("a Carteira mostra o espelho das decisões nos dois sentidos, sem sugerir compra", () => {
+  const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
+  assert.match(ponte, /api\("GET", "\/api\/espelho"\)/);
+  assert.match(ponte, /\(dif >= 0 \? " a mais" : " a menos"\)/);
+  assert.match(ponte, /É o retrovisor, não um conselho/);
+});

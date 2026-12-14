@@ -153,6 +153,7 @@
       proventos = null;
       carteiras = null;
       metas = null;
+      espelho = null;
       if (avisosCarteira && avisosCarteira.length) toast(avisosCarteira.join(" "));
       render();
       fotografar();
@@ -882,6 +883,65 @@
     catch (e) { toast("O motor não aceitou: " + e.message); }
   }
 
+  // ---------- espelho das decisões ----------
+  // Mostra o que as próprias decisões custaram ou renderam, nos dois sentidos, sem sugerir compra.
+  let espelho = null;
+  function quadroEspelho() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-esp")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-esp";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    caixa.hidden = true;
+    main.append(caixa);
+    const desenhar = () => { if (caixa.isConnected) preencherEspelho(caixa); };
+    if (espelho === null) {
+      espelho = "carregando";
+      api("GET", "/api/espelho").then(async (j) => {
+        espelho = j;
+        // Cotação de hoje do que foi vendido e já saiu da carteira.
+        const faltam = j.vendas.map((v) => v.ativo).filter((t) => !A[t] || !A[t].real);
+        if (faltam.length) await cotar(faltam).catch(() => {});
+        desenhar();
+      }).catch(() => { espelho = null; });
+      return;
+    }
+    if (espelho !== "carregando") desenhar();
+  }
+
+  function preencherEspelho(caixa) {
+    const e = espelho;
+    const linhas = [];
+    let soma = { BRL: 0, USD: 0 }, comPreco = 0;
+    const din = (moeda, v) => (moeda === "BRL" ? brl(v) : "US$ " + Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    for (const v of e.vendas) {
+      const a = A[v.ativo];
+      if (!a || !a.real || !(a.p > 0)) { linhas.push("Você vendeu " + fmtQtd(v.quantidade) + " " + v.ativo + " e recebeu " + din(v.moeda, v.recebido) + ". Sem cotação agora para comparar."); continue; }
+      const hoje = v.quantidade * a.p, dif = hoje - v.recebido;
+      soma[v.moeda] = (soma[v.moeda] ?? 0) + dif; comPreco++;
+      linhas.push("Você vendeu " + fmtQtd(v.quantidade) + " " + v.ativo + (v.vezes > 1 ? " em " + v.vezes + " vezes" : " em " + dataBr(v.ultima)) + " e recebeu " + din(v.moeda, v.recebido) +
+        ". Pela cotação de agora, valeriam " + din(v.moeda, hoje) + ": " + din(v.moeda, Math.abs(dif)) + (dif >= 0 ? " a mais" : " a menos") + " do que recebeu.");
+    }
+    if (!linhas.length && !e.ritmo) return; // nada a mostrar ainda
+    caixa.replaceChildren();
+    caixa.hidden = false;
+    const p = (texto, cls) => { const x = document.createElement("p"); x.textContent = texto; if (cls) x.className = cls; x.style.marginTop = "8px"; caixa.append(x); return x; };
+    const h = document.createElement("h2");
+    h.textContent = "Espelho das suas decisões";
+    caixa.append(h);
+    if (e.ritmo) {
+      const dif = Math.round((e.ritmo.tir - e.ritmo.twr) * 100) / 100;
+      p("Desde " + dataBr(e.ritmo.desde) + ", os seus ativos renderam " + pct(e.ritmo.twr) + " ao ano. Contando as datas em que você pôs e tirou dinheiro, " + pct(e.ritmo.tir) + " ao ano. " +
+        (Math.abs(dif) < 0.1 ? "As datas quase não mudaram o resultado." : "As datas das suas decisões " + (dif > 0 ? "somaram " : "tiraram ") + pct(Math.abs(dif)).replace("%", " pontos") + " por ano."));
+    }
+    for (const t of linhas) p(t);
+    if (comPreco > 1) p("Somando: " + Object.entries(soma).filter(([, v]) => v).map(([m, v]) => din(m, Math.abs(v)) + (v >= 0 ? " a mais" : " a menos")).join(" e ") + " do que recebeu nas vendas, pela cotação de agora.");
+    p("É o retrovisor, não um conselho: não conta o que você fez com o dinheiro das vendas nem o imposto que pagou.", "sub small");
+  }
+  const fmtQtd = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 8 });
+
   // ---------- levar os dados embora: planilha e CSV ----------
   // Tudo é montado neste aparelho a partir do que o motor guarda; nenhum arquivo passa por servidor.
   function quadroExportar() {
@@ -924,7 +984,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroEspelho(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
