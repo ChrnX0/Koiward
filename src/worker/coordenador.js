@@ -19,6 +19,7 @@ import { provedorAnthropic, provedorCompativel, provedorWorkersAI, PROVEDORES_CO
 import { criarServidorMcp, PedidosPendentes, ESCRITA } from "../mcp/servidor.js";
 import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 import { apurarIR, CLASSES } from "../motor/ir.js";
+import { fluxosDosLancamentos, ptaxDe, comparar, twr } from "../motor/rentabilidade.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
 const SEG = 1000;
@@ -50,6 +51,7 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS mcp_aprovadas (fonte TEXT PRIMARY KEY, ferramenta TEXT NOT NULL, assinatura TEXT NOT NULL, aprovada INTEGER NOT NULL, congelada INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS contaminacao (sessao TEXT PRIMARY KEY, ate INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS classes_ativo (ativo TEXT PRIMARY KEY, classe TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
     `);
     this.uid = this.sql.exec("SELECT uid FROM dono").toArray()[0]?.uid ?? null;
     this.pedidos = new PedidosPendentes(this.sql);
@@ -154,6 +156,8 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/posicoes") return { posicoes: this.listarPosicoes() };
     if (metodo === "POST" && p === "/api/lancamentos") return this.lancar(corpo, "app");
     if (metodo === "GET" && p === "/api/ir") return this.imposto();
+    if (metodo === "POST" && p === "/api/historico") return this.fotografar(corpo);
+    if (metodo === "GET" && p === "/api/historico") return this.historico();
     if (metodo === "POST" && p === "/api/ir/classe") return this.salvarClasse(corpo);
     if (metodo === "POST" && p === "/api/lancamentos/lote") return this.importarLancamentos(corpo);
     if (metodo === "GET" && p === "/api/lancamentos") return { lancamentos: this.listarLancamentos(url.searchParams.get("ativo")) };
@@ -419,6 +423,56 @@ export class Coordenador {
     if (!CLASSES.includes(classe)) throw erro(400, `classe deve ser ${CLASSES.join(", ")}`);
     this.sql.exec("INSERT INTO classes_ativo (ativo, classe) VALUES (?, ?) ON CONFLICT(ativo) DO UPDATE SET classe = excluded.classe", ativo, classe);
     return { ok: true };
+  }
+
+  /** Dia de hoje em Brasília (a carteira fecha o dia no fuso da pessoa, não no UTC). */
+  hojeBr() {
+    return new Date(this.agora() - 3 * 60 * 60 * SEG).toISOString().slice(0, 10);
+  }
+
+  /**
+   * Foto do dia: quanto a carteira vale e quanto custou, mandada pelo app depois
+   * de cotar tudo. Uma por dia (a última do dia vale). Só hoje: o passado não se reescreve.
+   */
+  fotografar(corpo) {
+    const valor = Number(corpo?.valor), investido = Number(corpo?.investido);
+    if (!Number.isFinite(valor) || valor < 0 || valor > 1e12) throw erro(400, "valor inválido");
+    if (!Number.isFinite(investido) || investido < 0 || investido > 1e12) throw erro(400, "investido inválido");
+    const data = this.hojeBr();
+    this.sql.exec("INSERT INTO historico (data, valor, investido, atualizado) VALUES (?, ?, ?, ?) ON CONFLICT(data) DO UPDATE SET valor = excluded.valor, investido = excluded.investido, atualizado = excluded.atualizado",
+      data, Math.round(valor * 100) / 100, Math.round(investido * 100) / 100, this.agora());
+    return { ok: true, data };
+  }
+
+  /** Índices do cofre compartilhado (CDI, IPCA e dólar) entre duas datas. */
+  async indices(de, ate) {
+    const ns = this.env.COMPARTILHADO;
+    if (!ns) return { cdi: {}, ipca: {}, dolar: {}, avisos: ["cofre compartilhado não ligado"] };
+    try {
+      const r = await ns.get(ns.idFromName("compartilhado")).fetch(new Request(`https://compartilhado/indices?de=${de}&ate=${ate}`));
+      const j = await r.json();
+      if (!r.ok) return { cdi: {}, ipca: {}, dolar: {}, avisos: [j.erro ?? "índices indisponíveis"] };
+      return j;
+    } catch (e) {
+      return { cdi: {}, ipca: {}, dolar: {}, avisos: [e.message] };
+    }
+  }
+
+  /** Fotos da carteira, rentabilidade por tempo e a comparação dos mesmos aportes com CDI, IPCA e dólar. */
+  async historico() {
+    const fotos = this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray();
+    const lancamentos = this.listarLancamentos();
+    const hoje = this.hojeBr();
+    const primeiro = [lancamentos[0]?.data, fotos[0]?.data].filter(Boolean).sort()[0] ?? hoje;
+    const ind = await this.indices(primeiro, hoje);
+    const { fluxos, avisos } = fluxosDosLancamentos(lancamentos, ptaxDe(ind.dolar ?? {}));
+    return {
+      fotos,
+      twr: twr(fotos, fluxos),
+      comparacao: comparar(fluxos, ind, hoje),
+      avisos: [...avisos, ...(ind.avisos ?? []).map((a) => "Índice indisponível agora (" + mascarar(a) + ")")],
+      fonte: ind.fonte ?? null,
+    };
   }
 
   async imposto() {

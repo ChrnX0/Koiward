@@ -147,6 +147,8 @@
       ST.state = posicoes.length || ST.obok ? "normal" : "empty";
       if (typeof $ === "function" && $("#st")) $("#st").value = ST.state;
       render();
+      fotografar();
+      historico = null; // a comparação é refeita com a foto nova
       cotarFaltantes();
       oferecerAvisos();
       oferecerChaveCripto();
@@ -282,6 +284,126 @@
   const brl = (v) => "R$ " + Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dataBr = (iso) => String(iso).split("-").reverse().join("/");
   const NOME_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  // ---------- histórico: foto do dia e comparação com CDI, IPCA e dólar ----------
+  // Uma foto por dia com o valor da carteira, mandada depois que tudo foi cotado.
+  // Se algum ativo ficou sem cotação (contado pelo custo), a foto não sai: ela mentiria.
+  function fotografar() {
+    if (typeof window.TW.totais !== "function" || !Object.keys(POS).length) return;
+    if (Object.keys(POS).some((t) => !A[t] || A[t].porCusto)) return;
+    const t = window.TW.totais();
+    const caixa = t.r.filter((x) => !x.ign);
+    const valor = caixa.reduce((s, x) => s + x.v, 0), investido = caixa.reduce((s, x) => s + x.c, 0);
+    if (!(valor > 0) || !Number.isFinite(investido)) return;
+    api("POST", "/api/historico", { valor, investido }).catch(() => { /* fica para a próxima vez que abrir */ });
+  }
+
+  let historico = null; // resposta do motor, "carregando" ou null
+  const CORES = { carteira: "var(--sig,#e5484d)", cdi: "var(--c2,#3e9b6e)", ipca: "var(--c3,#c98a2b)", dolar: "var(--c4,#5b7fd6)", investido: "var(--mute,#888)" };
+  const NOMES = { carteira: "Sua carteira", cdi: "Mesmos aportes no CDI", ipca: "Corrigidos pelo IPCA", dolar: "Em dólar", investido: "Dinheiro posto" };
+
+  function quadroHistorico() {
+    if (!usuario || !ST.real || ST.r !== "carteira") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-hist")) return;
+    // O lugar fica reservado já, para o quadro não cair embaixo dos outros quando a resposta chegar.
+    const caixa = document.createElement("div");
+    caixa.id = "tw-hist";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    caixa.hidden = true;
+    main.append(caixa);
+    const desenhar = () => { if (caixa.isConnected) preencherHistorico(caixa); };
+    if (historico === null) {
+      historico = "carregando";
+      api("GET", "/api/historico").then((j) => { historico = j; desenhar(); }).catch(() => { historico = null; });
+      return;
+    }
+    if (historico !== "carregando") desenhar();
+  }
+
+  function preencherHistorico(caixa) {
+    const h = historico, pts = h.comparacao.pontos;
+    if (!pts.length) return; // sem lançamentos, nada a comparar
+    caixa.replaceChildren();
+    caixa.hidden = false;
+    const p = (texto, cls) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "8px"; caixa.append(e); return e; };
+    const titulo = document.createElement("h2");
+    titulo.textContent = "Sua carteira contra CDI, IPCA e dólar";
+    caixa.append(titulo);
+    const fim = pts.at(-1);
+    const t = typeof window.TW.totais === "function" ? window.TW.totais() : null;
+    const agoraVale = t ? t.r.filter((x) => !x.ign).reduce((s, x) => s + x.v, 0) : null;
+    p("Desde " + dataBr(pts[0].data) + ", você pôs " + brl(fim.investido) + " na carteira (compras menos vendas)." +
+      (agoraVale > 0 ? " Hoje ela vale " + brl(agoraVale) + "." : ""));
+    p("Os mesmos valores, nas mesmas datas, valeriam hoje: no CDI " + brl(fim.cdi) + "; corrigidos pelo IPCA " + brl(fim.ipca) +
+      (fim.dolar != null ? "; em dólar " + brl(fim.dolar) : "") + ".");
+    caixa.append(grafico(pts, h.fotos));
+    const ult = [h.comparacao.ultimoCdi && "CDI até " + dataBr(h.comparacao.ultimoCdi),
+      h.comparacao.ultimoIpca && "IPCA até " + NOME_MES[+h.comparacao.ultimoIpca.slice(5, 7) - 1] + "/" + h.comparacao.ultimoIpca.slice(0, 4) + " (o de cada mês sai no seguinte)"].filter(Boolean).join("; ");
+    p((ult ? ult + ". " : "") + (h.fotos.length
+      ? "A linha da carteira começa em " + dataBr(h.fotos[0].data) + ", o primeiro dia em que o Koiward a guardou com cotações; ganha um ponto por dia em que você abre o app."
+      : "A linha da carteira aparece a partir de hoje: o Koiward guarda um ponto por dia em que você abre o app com cotações.") +
+      (h.fonte ? " Fonte dos índices: " + h.fonte + "." : ""), "sub small");
+    for (const a of h.avisos || []) p(a, "sub small");
+  }
+
+  // Gráfico de linhas simples em SVG, nas cores do tema escolhido.
+  function grafico(pts, fotos) {
+    const NS = "http://www.w3.org/2000/svg", L = 320, A_ = 150, M = 4;
+    const series = { investido: pts.map((x) => [x.data, x.investido]), cdi: pts.map((x) => [x.data, x.cdi]),
+      ipca: pts.map((x) => [x.data, x.ipca]), dolar: pts.filter((x) => x.dolar != null).map((x) => [x.data, x.dolar]),
+      carteira: fotos.map((f) => [f.data, f.valor]) };
+    const dias = (d) => Date.parse(d) / 86400000;
+    const x0 = dias(pts[0].data), x1 = Math.max(dias(pts.at(-1).data), x0 + 1);
+    const todos = Object.values(series).flat().map((v) => v[1]);
+    let y0 = Math.min(...todos), y1 = Math.max(...todos);
+    if (y1 - y0 < 1) { y0 -= 1; y1 += 1; }
+    const px = (d) => M + ((dias(d) - x0) / (x1 - x0)) * (L - 2 * M);
+    const py = (v) => A_ - M - ((v - y0) / (y1 - y0)) * (A_ - 2 * M);
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${L} ${A_}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Gráfico do valor da carteira e dos mesmos aportes no CDI, no IPCA e em dólar");
+    svg.style.cssText = "width:100%;height:auto;margin-top:10px;display:block";
+    for (const nome of ["investido", "ipca", "dolar", "cdi", "carteira"]) {
+      const s = series[nome];
+      if (!s.length) continue;
+      const linha = document.createElementNS(NS, s.length > 1 ? "polyline" : "circle");
+      if (s.length > 1) {
+        linha.setAttribute("points", s.map(([d, v]) => px(d).toFixed(1) + "," + py(v).toFixed(1)).join(" "));
+        linha.setAttribute("fill", "none");
+        linha.setAttribute("stroke-width", nome === "carteira" ? "2.5" : "1.5");
+        if (nome === "investido") linha.setAttribute("stroke-dasharray", "4 3");
+      } else {
+        linha.setAttribute("cx", px(s[0][0]).toFixed(1)); linha.setAttribute("cy", py(s[0][1]).toFixed(1)); linha.setAttribute("r", "3.5");
+        linha.style.fill = CORES[nome];
+      }
+      linha.style.stroke = CORES[nome];
+      svg.append(linha);
+    }
+    const legenda = document.createElement("div");
+    legenda.className = "sub small";
+    legenda.style.cssText = "display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px";
+    for (const nome of ["carteira", "cdi", "ipca", "dolar", "investido"]) {
+      if (!series[nome].length) continue;
+      const item = document.createElement("span");
+      const marca = document.createElement("span");
+      marca.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px;background:" + CORES[nome];
+      item.append(marca, NOMES[nome]);
+      legenda.append(item);
+    }
+    const eixo = document.createElement("div");
+    eixo.className = "sub small";
+    eixo.style.cssText = "display:flex;justify-content:space-between;margin-top:2px";
+    const ini = document.createElement("span"), meio = document.createElement("span"), fimE = document.createElement("span");
+    ini.textContent = dataBr(pts[0].data); fimE.textContent = dataBr(pts.at(-1).data);
+    meio.textContent = "de " + brl(y0) + " a " + brl(y1);
+    eixo.append(ini, meio, fimE);
+    const bloco = document.createElement("div");
+    bloco.append(svg, eixo, legenda);
+    return bloco;
+  }
+
   function quadroIR() {
     if (!usuario || !ST.real || ST.r !== "carteira") return;
     const main = document.getElementById("main");
@@ -382,7 +504,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { quadroLancamentos(); quadroImportar(); quadroIR(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { quadroHistorico(); quadroLancamentos(); quadroImportar(); quadroIR(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a

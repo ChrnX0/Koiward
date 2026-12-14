@@ -47,7 +47,7 @@ trocar("setInterval(()=>{if(ST.state!=='normal'||document.hidden)return;const ts
 const fimDoBloco = html.lastIndexOf("}\n</script>");
 if (fimDoBloco < 0) throw new Error("não achei o fim do bloco do script do protótipo");
 html = html.slice(0, fimDoBloco) +
-  "window.TW={ST,POS,A,render:()=>render(),toast:(t)=>toast(t),num:(s)=>num(s),$:(s)=>$(s),fx:(v)=>{if(v>0)FX=v}};\n" +
+  "window.TW={ST,POS,A,render:()=>render(),toast:(t)=>toast(t),num:(s)=>num(s),$:(s)=>$(s),fx:(v)=>{if(v>0)FX=v},totais:()=>totals()};\n" +
   html.slice(fimDoBloco);
 // A ponte roda depois do script do protótipo (precisa das funções dele já criadas).
 const fim = html.lastIndexOf("</body>");
