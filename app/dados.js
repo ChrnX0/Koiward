@@ -336,8 +336,53 @@
     main.append(caixa);
   }
 
+  // ---------- importar o extrato de Negociação da B3 (arquivo .xlsx da Área do Investidor) ----------
+  // O arquivo é lido no próprio celular (app/xlsx.js); só as operações vão ao motor.
+  function quadroImportar() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || !window.KoiwardXlsx) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-b3")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-b3";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    const h = document.createElement("h2");
+    h.textContent = "Importar da B3";
+    const p = document.createElement("p");
+    p.className = "sub small";
+    p.style.marginTop = "6px";
+    p.textContent = "Na Área do Investidor (investidor.b3.com.br), abra Extratos, Negociação, escolha o período e baixe em Excel. " +
+      "Depois escolha o arquivo aqui. Ele é lido neste aparelho; só as compras e vendas vão para a sua carteira.";
+    const entrada = document.createElement("input");
+    entrada.type = "file";
+    entrada.accept = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    entrada.style.marginTop = "10px";
+    entrada.addEventListener("change", async () => {
+      const arq = entrada.files && entrada.files[0];
+      entrada.value = "";
+      if (!arq) return;
+      try {
+        const { lancamentos, ignoradas } = window.KoiwardXlsx.lerNegociacao(await window.KoiwardXlsx.lerXlsx(await arq.arrayBuffer()));
+        if (!lancamentos.length) { toast("Não achei compras ou vendas no mercado à vista neste arquivo."); return; }
+        const datas = lancamentos.map((l) => l.data).sort();
+        const compras = lancamentos.filter((l) => l.tipo === "compra").length;
+        const resumo = "Achei " + lancamentos.length + " operações de " + dataBr(datas[0]) + " a " + dataBr(datas.at(-1)) + ": " +
+          compras + " compras e " + (lancamentos.length - compras) + " vendas." +
+          (ignoradas.length ? " " + ignoradas.length + " linhas de opções, futuros ou termo ficam de fora." : "") +
+          " O extrato não traz corretagem; as que já estiverem no Koiward não entram de novo. Importar?";
+        if (!window.confirm(resumo)) return;
+        const r = await api("POST", "/api/lancamentos/lote", { lancamentos, origem: "b3" });
+        toast(r.importados + " operações importadas" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
+        lancamentosDe.clear();
+        carregar();
+      } catch (e) { toast("Não consegui importar: " + e.message); }
+    });
+    caixa.append(h, p, entrada);
+    main.append(caixa);
+  }
+
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { quadroLancamentos(); quadroIR(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { quadroLancamentos(); quadroImportar(); quadroIR(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
