@@ -12,8 +12,12 @@ import brapiMcp from "../../fontes/brapi-mcp.json" with { type: "json" };
 import coinpaprikaBrl from "../../fontes/coinpaprika-brl.json" with { type: "json" };
 import coinpaprikaUsd from "../../fontes/coinpaprika-usd.json" with { type: "json" };
 import bcbCambio from "../../fontes/bcb-cambio.json" with { type: "json" };
+import ipeaCambio from "../../fontes/ipea-cambio.json" with { type: "json" };
+import coingeckoUsd from "../../fontes/coingecko-usd.json" with { type: "json" };
+import coingeckoBrl from "../../fontes/coingecko-brl.json" with { type: "json" };
 
-export const CATALOGO = new Map([brapiCotacao, brapiMcp, coinpaprikaBrl, coinpaprikaUsd, bcbCambio].map((f) => [f.id, f]));
+export const CATALOGO = new Map([brapiCotacao, brapiMcp, coinpaprikaBrl, coinpaprikaUsd, bcbCambio, ipeaCambio, coingeckoUsd, coingeckoBrl]
+  .map((f) => [f.id, f]));
 
 /**
  * Bolsa provável de um código: primeiro as listas de ativos das fichas do

@@ -72,3 +72,14 @@ test("sem cotação, a posição vale o preço de compra, nunca um preço de exe
   assert.equal(ap.precoProvisorio({ ativo: "BTC", quantidade: 0.01, precoMedio: 46000, moeda: "USD" }), 46000);
   assert.equal(ap.precoProvisorio({ ativo: "BTC", quantidade: 1 }), 0);
 });
+
+test("com os dados da pessoa, o 'ao vivo' de mentira do protótipo não mexe nos preços", () => {
+  assert.match(html, /setInterval\(\(\)=>\{if\(ST\.state!=='normal'\|\|document\.hidden\|\|ST\.real\)return;/);
+});
+
+test("a ponte manda alerta de cripto em dólar e só confere alerta no app quando não há chave", () => {
+  const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
+  assert.match(ponte, /ativo: ehCripto && !ativo\.endsWith\("-USD"\) \? ativo \+ "-USD" : ativo/);
+  assert.match(ponte, /if \(temChaveCripto \|\| !Array\.isArray\(ST\.rAl\)\) return;/);
+  assert.match(ponte, /catalogo: "coingecko-usd", chave/);
+});

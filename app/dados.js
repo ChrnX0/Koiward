@@ -84,7 +84,7 @@
           const d = await APARELHO.cripto(codigo, fetch.bind(window));
           if (d) { preco = d.preco; credito = d.atribuicao; }
         }
-        if (preco) { a.p = preco; a.d = 0; a.w = 0; a.real = 1; a.porCusto = 0; semPreco.delete(t); }
+        if (preco) { a.p = preco; a.d = 0; a.w = 0; a.real = 1; a.porCusto = 0; semPreco.delete(t); conferirAlertasAqui(t, preco); }
         else semPreco.add(t);
         if (credito) creditos.add(credito);
       } catch { semPreco.add(t); }
@@ -94,14 +94,19 @@
   // Dólar do Banco Central (PTAX venda) no lugar do valor fixo do desenho.
   async function atualizarDolar() {
     if (typeof window.TW.fx !== "function") return;
+    // Primeiro o celular, direto do Banco Central (dólar do dia). O motor vem
+    // depois: na Cloudflare o Banco Central recusa, e o motor usa o Ipeadata,
+    // que fica um dia útil atrás.
     let preco = 0, credito = null;
-    try {
-      const c = await api("GET", "/api/cotacao/USDBRL");
-      if (c.mostrar && c.mostrar.preco > 0) { preco = c.mostrar.preco; credito = c.atribuicao; }
-    } catch { /* tenta direto do aparelho */ }
-    if (!preco && APARELHO) {
+    if (APARELHO) {
       const d = await APARELHO.dolar(fetch.bind(window));
       if (d) { preco = d.preco; credito = d.atribuicao; }
+    }
+    if (!preco) {
+      try {
+        const c = await api("GET", "/api/cotacao/USDBRL");
+        if (c.mostrar && c.mostrar.preco > 0) { preco = c.mostrar.preco; credito = c.atribuicao; }
+      } catch { /* fica o valor do desenho */ }
     }
     if (!preco) return; // fica o valor do desenho
     window.TW.fx(preco);
@@ -119,9 +124,11 @@
 
   async function carregar() {
     try {
-      const [{ posicoes }, { alertas }, { avisos }] = await Promise.all([
+      const [{ posicoes }, { alertas }, { avisos }, { fontes }] = await Promise.all([
         api("GET", "/api/posicoes"), api("GET", "/api/alertas"), api("GET", "/api/avisos"),
+        api("GET", "/api/fontes").catch(() => ({ fontes: [] })),
       ]);
+      temChaveCripto = (fontes || []).some((f) => f.id === "coingecko-usd" && f.temChave);
       if (typeof ST.ativarReal === "function") ST.ativarReal(); // tira tudo que é exemplo
       for (const k of Object.keys(POS)) delete POS[k];
       for (const p of posicoes) {
@@ -131,7 +138,8 @@
         // exemplo, como BTC a 96.400, que não podem entrar no patrimônio de ninguém).
         if (!a.real) { a.p = APARELHO ? APARELHO.precoProvisorio(p) : p.precoMedio; a.d = 0; a.w = 0; a.porCusto = 1; }
       }
-      ST.rAl = alertas || [];
+      // O motor guarda alerta de cripto em dólar (BTC-USD); a tela mostra BTC.
+      ST.rAl = (alertas || []).map((a) => ({ ...a, motor: a.ativo, ativo: a.ativo.replace(/-USD$/, "") }));
       ST.rAv = avisos || [];
       await Promise.all([cotar(posicoes.map((p) => p.ativo)), atualizarDolar()]);
       // Sem posição e sem ter passado pelo primeiro uso: abre o primeiro uso.
@@ -140,9 +148,64 @@
       render();
       cotarFaltantes();
       oferecerAvisos();
+      oferecerChaveCripto();
     } catch (e) {
       mostrarFaixa("Não consegui falar com o motor: " + e.message);
     }
+  }
+
+  // ---------- alertas de cripto com o app aberto ----------
+  // O motor só consegue preço de cripto com a chave CoinGecko da própria pessoa
+  // (a CoinPaprika sem chave recusa a Cloudflare). Sem a chave, quem confere é o
+  // app, com o preço que o celular buscou: funciona enquanto o Koiward está aberto.
+  let temChaveCripto = false;
+  const DISPAROU = "koiward-alertas-aqui";
+  function conferirAlertasAqui(t, preco) {
+    if (temChaveCripto || !Array.isArray(ST.rAl)) return;
+    const base = t.replace(/-USD$/, "");
+    let feitos = {};
+    try { feitos = JSON.parse(sessionStorage.getItem(DISPAROU) || "{}"); } catch { feitos = {}; }
+    for (const al of ST.rAl) {
+      if (al.ativo !== base || !/-USD$/.test(al.motor || "") || feitos[al.id]) continue;
+      const passou = al.lado === "acima" ? preco >= +al.limite : al.lado === "abaixo" ? preco <= +al.limite : false;
+      if (!passou) continue;
+      feitos[al.id] = 1; // uma vez por sessão do app; o motor não marca nada
+      const texto = base + (al.lado === "acima" ? " passou de US$ " : " caiu abaixo de US$ ") + (+al.limite).toLocaleString("pt-BR") +
+        ": agora US$ " + preco.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + ".";
+      toast(texto);
+      if ("Notification" in window && Notification.permission === "granted" && "serviceWorker" in navigator) {
+        navigator.serviceWorker.ready.then((reg) => reg.showNotification("Koiward", { body: texto, tag: "alerta-" + al.id })).catch(() => {});
+      }
+    }
+    try { sessionStorage.setItem(DISPAROU, JSON.stringify(feitos)); } catch { /* sem guardar: pode avisar de novo */ }
+  }
+  // Convite para cadastrar a chave grátis do CoinGecko (plano Demo, criada pela própria pessoa).
+  let conviteChave = null;
+  function oferecerChaveCripto() {
+    const temAlertaCripto = (ST.rAl || []).some((a) => /-USD$/.test(a.motor || ""));
+    if (temChaveCripto || !temAlertaCripto) { if (conviteChave) { conviteChave.remove(); conviteChave = null; mostrarFaixa(faixaTexto.textContent); } return; }
+    if (conviteChave) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = "Alertas de cripto com o app fechado";
+    b.style.cssText = "margin-left:8px;font:inherit;padding:2px 10px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer";
+    b.addEventListener("click", async () => {
+      const chave = (window.prompt(
+        "Os alertas de cripto com o Koiward fechado usam a sua chave grátis do CoinGecko (plano Demo). " +
+        "Crie em coingecko.com/en/api/pricing e cole aqui. Ela fica guardada cifrada e serve só para os seus alertas.") || "").trim();
+      if (!chave) return;
+      if (!/^[A-Za-z0-9_-]{10,80}$/.test(chave)) { toast("Essa chave não parece do CoinGecko."); return; }
+      b.disabled = true;
+      try {
+        await api("POST", "/api/fontes", { catalogo: "coingecko-usd", chave });
+        temChaveCripto = true;
+        toast("Pronto: os alertas de cripto também chegam com o app fechado.");
+        carregar();
+      } catch (e) { b.disabled = false; toast("Não consegui guardar a chave: " + e.message); }
+    });
+    conviteChave = b;
+    faixaConvite.append(b);
+    faixa.hidden = false;
   }
 
   // ---------- avisos no celular (Web Push) ----------
@@ -242,8 +305,14 @@
       const ativo = (document.getElementById("alt").value || "").trim().toUpperCase();
       const limite = num(document.getElementById("alv").value);
       if (lado !== "abaixo" && lado !== "acima") { ev.stopImmediatePropagation(); toast("Por enquanto, o motor avisa só acima ou abaixo de um preço."); return; }
-      try { await api("POST", "/api/alertas", { ativo, lado, limite }); carregar(); }
-      catch (e) { toast("O motor não aceitou o alerta: " + e.message); }
+      const ehCripto = garantirAtivo(ativo).m === "Cripto";
+      try {
+        // Cripto aparece em dólar no app, então o alerta também é em dólar (BTC-USD no motor).
+        await api("POST", "/api/alertas", { ativo: ehCripto && !ativo.endsWith("-USD") ? ativo + "-USD" : ativo, lado, limite });
+        if (ehCripto && !temChaveCripto) setTimeout(() => toast("Sem a sua chave do CoinGecko, este alerta só avisa com o Koiward aberto."), 1600);
+        if (ativo === "USDBRL") setTimeout(() => toast("Com o app fechado, o alerta do dólar usa a PTAX do dia útil anterior (Ipeadata)."), 1600);
+        carregar();
+      } catch (e) { toast("O motor não aceitou o alerta: " + e.message); }
       return;
     }
     if (d.alx) { // apagar um alerta real

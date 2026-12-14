@@ -183,6 +183,10 @@ export class Coordenador {
     const { resultado, tentativas } = await m.buscar(ativo, {
       mercado: mercadoDoAtivo(ativo), uid: this.uid, relogio: this.agora,
       executar: async (fonte) => {
+        // Fonte do catálogo servida pelo cofre compartilhado (uma busca para o app inteiro).
+        // Só vale para ficha do catálogo: uma ficha da pessoa não consegue pedir isso.
+        const compartilhado = CATALOGO.get(fonte.id)?.compartilhado;
+        if (compartilhado) return this.doCompartilhado(compartilhado);
         const chave = await this.chave(fonte.id);
         return executarFicha(fonte, ativo, {
           chave, fetch: this.fetchExterno, agora: this.agora(),
@@ -193,6 +197,16 @@ export class Coordenador {
     this.sql.exec("INSERT INTO buscas (ativo, ultima) VALUES (?, ?) ON CONFLICT(ativo) DO UPDATE SET ultima = excluded.ultima", ativo, this.agora());
     if (resultado?.disparados?.length) await this.avisar(resultado.disparados);
     return { resultado, tentativas };
+  }
+
+  async doCompartilhado(dado) {
+    const ns = this.env.COMPARTILHADO;
+    if (!ns) throw new Error("cofre compartilhado não ligado");
+    const r = await ns.get(ns.idFromName("compartilhado")).fetch(new Request(`https://compartilhado/${dado}`));
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.erro ?? `cofre compartilhado respondeu ${r.status}`);
+    if (!(j.preco > 0) || !Number.isFinite(j.hora)) throw new Error("cofre compartilhado sem preço");
+    return { preco: j.preco, tsBolsa: j.hora, moeda: "BRL" };
   }
 
   async cotacao(ativo) {

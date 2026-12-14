@@ -18,9 +18,19 @@ custom_domain = true
 name = "COORDENADOR"
 class_name = "Coordenador"
 
+# Cofre compartilhado: um objeto só, para dados abertos que servem a todo mundo
+# (hoje, o dólar do Ipeadata, buscado uma vez a cada 12 horas).
+[[durable_objects.bindings]]
+name = "COMPARTILHADO"
+class_name = "Compartilhado"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Coordenador"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Compartilhado"]
 
 # IA da Cloudflare (reserva grátis da conversa, 10.000 neurons/dia para a conta inteira).
 # Só é usada se MODELO_RESERVA tiver um modelo; vazio = reserva desligada.

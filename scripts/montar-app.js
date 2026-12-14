@@ -37,6 +37,11 @@ html = html.replace(fx[0], `let FX=${fx[1]};const FX0=`);
 // o ponto é milhar só no formato 1.234 ou 1.234.567 (e nunca depois de um zero sozinho).
 const numAntigo = "function num(s){return parseFloat(String(s).replace(/\\./g,'').replace(',','.'))}";
 trocar(numAntigo, "function num(s){s=String(s).trim().replace(/\\s/g,'');if(s.includes(','))return parseFloat(s.replace(/\\./g,'').replace(',','.'));if(/^[1-9]\\d{0,2}(\\.\\d{3})+$/.test(s))return parseFloat(s.replace(/\\./g,''));return parseFloat(s)}");
+// "Ao vivo" de mentira: o protótipo mexe sozinho, ao acaso, nos preços fora da B3
+// (a cada poucos segundos). Com os dados da pessoa isso inventaria preço (o BTC de
+// 14/12 apareceu a ~US$ 90 mil em vez de 46 mil). No modo real, nada se mexe sozinho.
+trocar("setInterval(()=>{if(ST.state!=='normal'||document.hidden)return;const ts=Object.keys(A)",
+  "setInterval(()=>{if(ST.state!=='normal'||document.hidden||ST.real)return;const ts=Object.keys(A)");
 // O script do protótipo fica dentro de um bloco { ... }, então as variáveis dele
 // não são vistas de fora. Esta "porta" entrega à ponte só o que ela usa.
 const fimDoBloco = html.lastIndexOf("}\n</script>");

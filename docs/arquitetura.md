@@ -136,10 +136,35 @@ pede direto à fonte. O limite passa a ser o da internet dela, e o dado vai da
 fonte para ela, sem o Koiward repassar nada. Sem cotação nenhuma, a posição vale
 o preço de compra (nunca o preço de exemplo do desenho) e a faixa avisa.
 
-Ainda falta: os alertas de cripto e dólar rodam no motor, que continua sem
-essas fontes. Caminhos: chave própria da CoinPaprika para o motor (conta do
-Paulo), ou o app mandar ao motor o preço que viu (precisa de cuidado: o motor
-não pode confiar cegamente num número vindo do aparelho).
+Para os alertas (que rodam no motor, com o app fechado):
+
+- **Dólar:** ficha `ipea-cambio`. O Ipeadata republica a mesma PTAX de venda
+  (série GM366_ERV366, origem Bacen/SGS) e responde à Cloudflare. Termos
+  ([li em] ipeadata.gov.br/ajuda, "Direito de uso"): informação pública, livre
+  para distribuir e copiar citando o Ipeadata. Fica um dia útil atrás, e a API
+  ignora filtros (devolve a série inteira, ~1,8 MB). Por isso quem busca é o
+  **cofre compartilhado** (`src/worker/compartilhado.js`, Durable Object
+  `Compartilhado`, um só para o app inteiro): uma busca a cada 12 horas; se a
+  fonte cair, vale o último valor bom, com a hora dele. Só ficha do catálogo usa
+  o cofre (campo `compartilhado`); ficha da pessoa não consegue.
+- **Cripto:** mesma decisão das ações, chave de cada pessoa. Fichas
+  `coingecko-usd` e `coingecko-brl` (plano Demo, grátis, chave criada pela
+  própria pessoa, 10 mil chamadas/mês). Termos lidos em 14/12: o Demo não dá
+  direito comercial (support.coingecko.com, FAQ 1) e exige "Powered by
+  CoinGecko" (api_terms 4.4). Com plano pago no Koiward, a CoinGecko exige plano
+  pago do próprio Koiward mesmo com a chave da pessoa (FAQ 8): `comercial: false`.
+  Sem chave, o app confere o alerta com o preço que o celular buscou, e só
+  enquanto está aberto; o app diz isso ao criar o alerta.
+- Descartadas: Coinbase (responde à Cloudflare, mas os termos de dados de
+  mercado proíbem mostrar a terceiros, inclusive derivados); CoinPaprika (não há
+  chave grátis; o grátis é só uso pessoal); CoinMarketCap com chave da pessoa
+  (os termos proíbem compartilhar a chave). A chave Basic grátis do **próprio
+  Koiward** na CoinMarketCap tem licença comercial para até 100 mil usuários com
+  "Data provided by CoinMarketCap.com", mas pede conta do Paulo.
+
+[atenção] A página de preços da CoinPaprika diz "Personal use only" para o
+grátis, mais restrito do que a leitura de antes ("sem fins comerciais"). O app
+ainda usa a CoinPaprika no celular da pessoa; decidir com o Paulo.
 
 [não verificado] Se a chave de cada pessoa na brapi continua valendo quando o
 Koiward tiver plano pago: a brapi respondeu em 12/12 que a chave da pessoa é

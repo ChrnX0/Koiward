@@ -14,9 +14,10 @@
 
 import { conferirToken, chavesDoGoogle } from "./auth.js";
 import { Coordenador } from "./coordenador.js";
+import { Compartilhado } from "./compartilhado.js";
 import * as oauth from "./oauth.js";
 
-export { Coordenador };
+export { Coordenador, Compartilhado };
 
 /** Lê ORIGENS_APP ("https://a.app, https://b.app") e devolve a lista limpa. */
 export function origensPermitidas(env) {

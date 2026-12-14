@@ -1,0 +1,37 @@
+{
+  "id": "ipea-cambio",
+  "nome": "Ipeadata: dólar PTAX de venda (dados do Banco Central)",
+  "conferida": true,
+  "observacao": "O Banco Central recusa pedidos vindos da Cloudflare (HTTP 403, 14/12/2026); o Ipeadata publica a mesma PTAX (série GM366_ERV366, origem Bacen/SGS) e responde. Fica um dia útil atrás. Termos (ipeadata.gov.br/ajuda, 'Direito de uso'): informação pública, livre para distribuir e copiar citando o Ipeadata. A API ignora filtros e devolve a série inteira (~1,8 MB), então quem busca é o cofre compartilhado (src/worker/compartilhado.js), uma vez a cada 12 horas para todo mundo; esta ficha não faz a chamada sozinha.",
+  "tipo": "http",
+  "docs": "https://www.ipeadata.gov.br/doc/api_publica.html",
+  "http": {
+    "url": "https://www.ipeadata.gov.br/api/odata4/ValoresSerie(SERCODIGO='{ativo}')"
+  },
+  "resposta": {
+    "preco": "preco",
+    "hora": "hora",
+    "formatoHora": "epoch_ms",
+    "moedaFixa": "BRL"
+  },
+  "ativos": {
+    "USDBRL": "GM366_ERV366"
+  },
+  "compartilhado": "dolar",
+  "tipos": [
+    "cotacao"
+  ],
+  "mercados": [
+    "Cambio"
+  ],
+  "atrasoDeclaradoMs": 345600000,
+  "licenca": {
+    "redistribuir": true,
+    "escopo": "app",
+    "comercial": true,
+    "atribuicao": "Fonte: Ipeadata (dados do Banco Central)"
+  },
+  "canario": [
+    "USDBRL"
+  ]
+}
