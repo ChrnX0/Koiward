@@ -126,6 +126,16 @@
   };
   const NOMES_TIPO = { tese: "tese", palpite: "palpite", pacto: "pacto", pergunta: "pergunta" };
 
+  // "O outro lado": o melhor argumento contra a tese, escrito por alguém do círculo.
+  function outroLado(it) {
+    const cs = it.contrapontos || [];
+    const meu = cs.find((c) => c.meu);
+    const linhas = cs.map((c) => `<div class="row" style="gap:8px;align-items:flex-start;margin-top:8px;padding-left:10px;border-left:2px solid var(--line)">${av(c.meu ? E.perfil : c.autor)}<div style="min-width:0"><div class="note">${c.meu ? "Você" : esc(c.autor?.nome?.split(" ")[0] || "Alguém")}, o outro lado${c.considerado ? ' · <span class="tag live">considerado</span>' : ""}</div><p class="small" style="margin-top:2px">${esc(c.texto)}</p>${it.meu && !c.considerado && it.res === null ? `<button class="btn sm q" style="margin-top:4px" data-kws="considerei" data-id="${it.id}" data-pid="${c.autor?.pid}">Considerei</button>` : ""}</div></div>`).join("");
+    const botao = !it.meu && it.res === null ? `<button class="btn sm" style="margin-top:8px" data-kws="contrapor" data-id="${it.id}">${meu ? "Trocar o seu outro lado" : "Escrever o outro lado"}</button>` : "";
+    const vazio = !cs.length && it.meu && it.res === null ? '<p class="note" style="margin-top:6px">Ninguém escreveu o outro lado ainda. Quando alguém escrever, você vê na hora.</p>' : "";
+    return linhas + vazio + botao;
+  }
+
   function itemHtml(it) {
     const quem = it.meu ? "Você" : esc(it.autor?.nome?.split(" ")[0] || "Alguém");
     let titulo = `${quem} · ${NOMES_TIPO[it.tipo]}${it.ativo ? " de " + esc(it.ativo) : ""}`;
@@ -133,6 +143,7 @@
     let rodape = "";
     if (it.tipo === "tese") {
       if (it.dados.mudaria) corpo += `<p class="note" style="margin-top:4px">Mudaria de ideia se: ${esc(it.dados.mudaria)}</p>`;
+      corpo += outroLado(it);
       rodape = it.res === null ? `revisão em ${quando(it.rever_em)}` : `revista em ${quando(it.res_em)}: ${it.res ? "continua de pé" : "mudou de ideia"}${it.res_texto ? ". " + esc(it.res_texto) : ""}`;
     }
     if (it.tipo === "palpite") {
@@ -214,7 +225,7 @@
   function vVoce() {
     const P = E.perfil, pl = E.placar, s = P.partilha;
     const pend = E.pendentes.map((it) => {
-      if (it.tipo === "tese") return `<div class="surf"><h2>Sua tese de ${esc(it.ativo)} fez 90 dias</h2><p class="small" style="margin:6px 0">${esc(it.texto)}</p>${it.dados.mudaria ? `<p class="note">Você disse que mudaria de ideia se: ${esc(it.dados.mudaria)}</p>` : ""}
+      if (it.tipo === "tese") return `<div class="surf"><h2>Sua tese de ${esc(it.ativo)} fez 90 dias</h2><p class="small" style="margin:6px 0">${esc(it.texto)}</p>${it.dados.mudaria ? `<p class="note">Você disse que mudaria de ideia se: ${esc(it.dados.mudaria)}</p>` : ""}${(it.contrapontos || []).length ? `<p class="note" style="margin-top:6px">O outro lado que o círculo escreveu:</p>${it.contrapontos.map((t) => `<p class="small" style="margin-top:4px;padding-left:10px;border-left:2px solid var(--line)">${esc(t)}</p>`).join("")}` : ""}
         <label class="field" style="margin-top:10px"><span>O que aconteceu</span><textarea rows="2" maxlength="400" data-kwt="${it.id}"></textarea></label>
         <div class="row" style="gap:8px"><button class="btn sm pri" data-kws="rever" data-id="${it.id}" data-res="1">Continua de pé</button><button class="btn sm" data-kws="rever" data-id="${it.id}" data-res="0">Mudei de ideia</button></div></div>`;
       if (it.tipo === "palpite" || it.tipo === "pergunta") {
@@ -419,6 +430,11 @@
     }
     if (a === "fechar") agir(() => api("POST", `/itens/${d.id}/resultado`, { res: +d.res, conferido: "manual" }), "Registrado. O placar já conta.");
     if (a === "rever") agir(() => api("POST", `/itens/${d.id}/resultado`, { res: +d.res, texto: document.querySelector(`[data-kwt="${d.id}"]`)?.value || "" }), "Revisão registrada. O círculo vê às 18h.");
+    if (a === "contrapor") {
+      TW.abrir(`<div class="hd"><h2 id="sht">O outro lado</h2>${close}</div><p class="sub small" style="margin-bottom:12px">Escreva o melhor argumento contra esta tese, mesmo que você concorde com ela. Quem escreveu vê na hora; o círculo, às 18h. Nada de curtida nem placar.</p><label class="field"><span>Argumento contra</span><textarea id="kw-op" rows="3" maxlength="300" placeholder="Se os juros caírem, o desconto que justifica a compra some."></textarea></label><button class="btn pri wide" data-kws="contrapor-salvar" data-id="${d.id}">Mandar</button>`);
+    }
+    if (a === "contrapor-salvar") { const r = await agir(() => api("POST", `/itens/${d.id}/contraponto`, { texto: val("kw-op") }), "Mandado. Quem escreveu a tese já vê."); if (r) TW.fechar(); }
+    if (a === "considerei") agir(() => api("POST", `/itens/${d.id}/considerei/${d.pid}`), "Marcado como considerado.");
     if (a === "apagar" && window.confirm("Apagar? Some para todo o círculo.")) agir(() => api("DELETE", `/itens/${d.id}`), "Apagado.");
     if (a === "denunciar") {
       const ops = [["manipulacao", "combina compra ou venda em grupo"], ["privilegiada", "fala de informação não pública"], ["golpe", "golpe ou promessa de ganho"], ["propaganda", "propaganda"], ["aposta", "aposta"], ["ofensa", "ofensa"], ["outro", "outro motivo"]];

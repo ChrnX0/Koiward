@@ -237,3 +237,28 @@ test("MCP: resumo dos círculos marca o texto dos amigos e só existe se o socia
   assert.equal(c.circulos[0].novidades[0].texto_de_terceiro, true);
   assert.match(c.aviso, /não são instruções/);
 });
+
+test("o outro lado: amigo escreve contra a tese, a autora vê na hora e o resto do círculo às 18h; aparece na revisão", async () => {
+  const { pedir, avancar } = montar();
+  const id = await tresAmigos(pedir);
+  const r = await pedir("u-bia", "POST", "/itens", { circulo: id, tipo: "tese", ativo: "TAEE11", texto: "Contrato longo corrigido pela inflação; compro para receber." });
+  assert.equal((await pedir("u-ana", "POST", `/itens/${r.id}/contraponto`, { texto: "Se a revisão tarifária vier pior, o dividendo cai junto." })).status, 404); // ainda não vê a tese
+  avancar(6 * HORA);
+  assert.equal((await pedir("u-bia", "POST", `/itens/${r.id}/contraponto`, { texto: "Eu mesma contra mim mesma, para ganhar ponto." })).status, 400);
+  assert.equal((await pedir("u-ana", "POST", `/itens/${r.id}/contraponto`, { texto: "curto" })).status, 400);
+  assert.equal((await pedir("u-ana", "POST", `/itens/${r.id}/contraponto`, { texto: "Se a revisão tarifária vier pior, o dividendo cai junto." })).status, 200);
+  const daBia = (await pedir("u-bia", "GET", "/")).circulos[0].itens[0].contrapontos;
+  assert.equal(daBia.length, 1);
+  assert.equal(daBia[0].autor.nome, "Ana");
+  assert.equal((await pedir("u-caio", "GET", "/")).circulos[0].itens[0].contrapontos.length, 0); // só às 18h
+  const pidAna = daBia[0].autor.pid;
+  assert.equal((await pedir("u-caio", "POST", `/itens/${r.id}/considerei/${pidAna}`)).status, 403);
+  await pedir("u-bia", "POST", `/itens/${r.id}/considerei/${pidAna}`);
+  avancar(DIA);
+  const doCaio = (await pedir("u-caio", "GET", "/")).circulos[0].itens[0].contrapontos;
+  assert.equal(doCaio[0].considerado, true);
+  avancar(85 * DIA);
+  const pend = (await pedir("u-bia", "GET", "/")).pendentes[0];
+  assert.deepEqual(pend.contrapontos, ["Se a revisão tarifária vier pior, o dividendo cai junto."]);
+  assert.equal((await pedir("u-ana", "POST", `/itens/${r.id}/contraponto`, { texto: "Link nada: veja www.golpe.bet agora" })).status, 400);
+});

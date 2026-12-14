@@ -133,6 +133,8 @@ export class Social {
       CREATE TABLE IF NOT EXISTS votos (item TEXT NOT NULL, uid TEXT NOT NULL, p REAL NOT NULL, criado_em INTEGER NOT NULL, PRIMARY KEY (item, uid));
       CREATE TABLE IF NOT EXISTS observacao (circulo TEXT NOT NULL, ativo TEXT NOT NULL, por TEXT NOT NULL, motivo TEXT NOT NULL,
         criado_em INTEGER NOT NULL, PRIMARY KEY (circulo, ativo));
+      CREATE TABLE IF NOT EXISTS contrapontos (item TEXT NOT NULL, uid TEXT NOT NULL, texto TEXT NOT NULL, criado_em INTEGER NOT NULL,
+        visivel_em INTEGER NOT NULL, considerado INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (item, uid));
       CREATE TABLE IF NOT EXISTS denuncias (item TEXT NOT NULL, uid TEXT NOT NULL, motivo TEXT NOT NULL, criado_em INTEGER NOT NULL, PRIMARY KEY (item, uid));`);
   }
 
@@ -170,6 +172,9 @@ export class Social {
     if (metodo === "POST" && (m = p.match(/^\/itens\/([a-z0-9-]{6,30})\/voto$/))) return this.votar(uid, m[1], c);
     if (metodo === "POST" && (m = p.match(/^\/itens\/([a-z0-9-]{6,30})\/resultado$/))) return this.resultado(uid, m[1], c);
     if (metodo === "POST" && (m = p.match(/^\/itens\/([a-z0-9-]{6,30})\/denunciar$/))) return this.denunciar(uid, m[1], c);
+    if (metodo === "POST" && (m = p.match(/^\/itens\/([a-z0-9-]{6,30})\/contraponto$/))) return this.contrapor(uid, m[1], c);
+    if (metodo === "DELETE" && (m = p.match(/^\/itens\/([a-z0-9-]{6,30})\/contraponto$/))) return this.tirarContraponto(uid, m[1]);
+    if (metodo === "POST" && (m = p.match(/^\/itens\/([a-z0-9-]{6,30})\/considerei\/([A-Za-z0-9]{6,20})$/))) return this.considerar(uid, m[1], m[2]);
     if (metodo === "DELETE" && (m = p.match(/^\/itens\/([a-z0-9-]{6,30})$/))) return this.apagarItem(uid, m[1]);
     if (metodo === "POST" && p === "/observar") return this.observar(uid, c);
     if (metodo === "DELETE" && (m = p.match(/^\/observar\/([a-z0-9]{6,20})\/([A-Z0-9.\-]{1,16})$/))) return this.desobservar(uid, m[1], m[2]);
@@ -216,7 +221,8 @@ export class Social {
   /** LGPD art. 18: a pessoa apaga tudo o que é dela na parte social, de uma vez. */
   apagarTudo(uid) {
     for (const c of this.todos("SELECT id FROM circulos WHERE dono = ?", uid)) this.apagarCirculo(c.id);
-    for (const t of ["membros", "retratos", "constancia", "votos", "denuncias"]) this.sql.exec(`DELETE FROM ${t} WHERE uid = ?`, uid);
+    for (const t of ["membros", "retratos", "constancia", "votos", "denuncias", "contrapontos"]) this.sql.exec(`DELETE FROM ${t} WHERE uid = ?`, uid);
+    this.sql.exec("DELETE FROM contrapontos WHERE item IN (SELECT id FROM itens WHERE autor = ?)", uid);
     this.sql.exec("DELETE FROM itens WHERE autor = ?", uid);
     this.sql.exec("DELETE FROM observacao WHERE por = ?", uid);
     this.sql.exec("DELETE FROM amizades WHERE a = ? OR b = ?", uid, uid);
@@ -228,6 +234,7 @@ export class Social {
   apagarCirculo(id) {
     for (const t of ["membros WHERE circulo", "observacao WHERE circulo", "convites WHERE circulo", "circulos WHERE id"]) this.sql.exec(`DELETE FROM ${t} = ?`, id);
     this.sql.exec("DELETE FROM votos WHERE item IN (SELECT id FROM itens WHERE circulo = ?)", id);
+    this.sql.exec("DELETE FROM contrapontos WHERE item IN (SELECT id FROM itens WHERE circulo = ?)", id);
     this.sql.exec("DELETE FROM itens WHERE circulo = ?", id);
   }
 
@@ -457,6 +464,7 @@ export class Social {
     const dono = this.um("SELECT dono FROM circulos WHERE id = ?", it.circulo)?.dono;
     if (it.autor !== uid && dono !== uid) throw erro(403, "só quem escreveu ou quem criou o círculo apaga");
     this.sql.exec("DELETE FROM votos WHERE item = ?", id);
+    this.sql.exec("DELETE FROM contrapontos WHERE item = ?", id);
     this.sql.exec("DELETE FROM itens WHERE id = ?", id);
     return { ok: true, estado: this.estado(uid) };
   }
@@ -471,7 +479,47 @@ export class Social {
     return { ok: true, estado: this.estado(uid) };
   }
 
-  // ---------- lista de observação do círculo ----------
+  // ---------- o outro lado de uma tese ----------
+  /**
+   * Contraponto: um amigo do círculo escreve, numa tese, o melhor argumento contra ela.
+   * Um por pessoa por tese (dá para trocar), sem curtida nem placar. A pessoa que escreveu
+   * a tese vê os contrapontos na hora (o resto do círculo, às 18h), pode marcar
+   * "considerei" e os revê na revisão dos 90 dias. Pensar no lado contrário antes de
+   * decidir é a forma mais simples de diminuir o viés de confirmação.
+   */
+  contrapor(uid, id, { texto } = {}) {
+    const it = this.item(id, uid);
+    if (it.tipo !== "tese") throw erro(400, "o outro lado só existe para teses");
+    if (it.autor === uid) throw erro(400, "o outro lado é escrito por outra pessoa do círculo");
+    if (it.res !== null) throw erro(400, "a tese já foi revista");
+    const t = limparTexto(texto, 300);
+    if (t.length < 15) throw erro(400, "escreva o argumento contra em uma frase");
+    const agora = this.agora();
+    this.sql.exec(`INSERT INTO contrapontos (item, uid, texto, criado_em, visivel_em) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(item, uid) DO UPDATE SET texto = excluded.texto, criado_em = excluded.criado_em, visivel_em = excluded.visivel_em, considerado = 0`,
+      id, uid, t, agora, fimDoDia(agora));
+    return { ok: true, estado: this.estado(uid) };
+  }
+  tirarContraponto(uid, id) {
+    this.sql.exec("DELETE FROM contrapontos WHERE item = ? AND uid = ?", id, uid);
+    return { ok: true, estado: this.estado(uid) };
+  }
+  considerar(uid, id, pid) {
+    const it = this.item(id, uid);
+    if (it.autor !== uid) throw erro(403, "só quem escreveu a tese marca");
+    const outro = this.uidDe(pid);
+    this.sql.exec("UPDATE contrapontos SET considerado = 1 WHERE item = ? AND uid = ?", id, outro);
+    return { ok: true, estado: this.estado(uid) };
+  }
+  contrapontosDe(it, uid, pub) {
+    const bloqueei = new Set(this.todos("SELECT alvo FROM bloqueios WHERE quem = ?", uid).map((l) => l.alvo));
+    return this.todos("SELECT * FROM contrapontos WHERE item = ? ORDER BY criado_em", it.id)
+      // Quem escreveu o contraponto e quem escreveu a tese veem na hora; o resto, às 18h.
+      .filter((c) => !bloqueei.has(c.uid) && (c.uid === uid || it.autor === uid || c.visivel_em <= this.agora()) && this.membro(it.circulo, c.uid))
+      .map((c) => ({ autor: pub(c.uid), meu: c.uid === uid, texto: c.texto, criado_em: c.criado_em, considerado: !!c.considerado }));
+  }
+
+
   observar(uid, { circulo, ativo, motivo } = {}) {
     this.exigirMembro(String(circulo ?? ""), uid);
     const a = ativoValido(ativo);
@@ -497,7 +545,8 @@ export class Social {
     const amigos = this.amigos(uid).map(pub).filter(Boolean).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     // Meus itens abertos que pedem algo de mim: palpites e pactos vencidos, teses perto dos 90 dias.
     const pendentes = this.todos("SELECT id, tipo, ativo, texto, dados, rever_em FROM itens WHERE autor = ? AND res IS NULL AND apagado = 0 AND rever_em IS NOT NULL AND rever_em <= ?",
-      uid, agora + 7 * DIA).filter((l) => l.tipo === "tese" || l.rever_em <= agora).map((l) => ({ ...l, dados: JSON.parse(l.dados) }));
+      uid, agora + 7 * DIA).filter((l) => l.tipo === "tese" || l.rever_em <= agora).map((l) => ({ ...l, dados: JSON.parse(l.dados),
+        contrapontos: l.tipo === "tese" ? this.todos("SELECT texto FROM contrapontos WHERE item = ?", l.id).map((c) => c.texto) : undefined }));
     return {
       perfil: { pid: eu.pid, nome: eu.nome, cor: eu.cor, partilha: JSON.parse(eu.partilha), criado_em: eu.criado_em },
       placar: this.placar(uid), constancia: this.constanciaDe(uid), retrato: this.retratoVisto(uid, uid),
@@ -541,6 +590,7 @@ export class Social {
     const out = { id: it.id, tipo: it.tipo, ativo: it.ativo, texto: it.texto, dados, autor: pub(it.autor), meu: it.autor === uid,
       criado_em: it.criado_em, visivel_em: it.visivel_em, rever_em: it.rever_em,
       res: resVisivel ? it.res : null, res_texto: resVisivel ? it.res_texto : null, res_em: resVisivel ? it.res_em : null };
+    if (it.tipo === "tese") out.contrapontos = this.contrapontosDe(it, uid, pub);
     if (it.tipo === "pergunta") {
       const votos = this.todos("SELECT uid, p FROM votos WHERE item = ?", it.id);
       const meu = votos.find((v) => v.uid === uid);
@@ -578,6 +628,7 @@ export class Social {
         novidades: c.itens.filter((it) => it.criado_em >= desde || (it.res_em ?? 0) >= desde).map((it) => ({
           tipo: it.tipo, ativo: it.ativo, autor: it.meu ? "você" : it.autor?.nome, texto_de_terceiro: !it.meu, texto: it.texto,
           prazo: it.dados.ate ?? null, chance: it.dados.p ?? null, resultado: it.res, revisao: it.res_texto,
+          contrapontos_de_terceiros: (it.contrapontos || []).filter((x) => !x.meu).map((x) => x.texto),
         })),
       })),
       meu_placar: e.placar, minha_constancia: { meses: e.constancia.meses },
