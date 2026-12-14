@@ -95,6 +95,8 @@
         ...(d.posicoes || []).map((p) => [p.ativo, p.quantidade, p.precoMedio, p.moeda])] },
       { nome: "Proventos", arquivo: "proventos", linhas: [["Data", "Ativo", "Tipo", "Valor", "Quantidade", "Moeda", "Carteira", "Origem"],
         ...(d.proventos || []).map((x) => [x.data, x.ativo, x.tipo, x.valor, x.quantidade, x.moeda, nomeCart[x.carteira] ?? x.carteira, x.origem])] },
+      { nome: "Renda fixa", arquivo: "renda-fixa", linhas: [["Nome", "Tipo", "Instituição", "Indexador", "Taxa", "Aplicado", "Data", "Vencimento", "Isento de IR", "Carteira"],
+        ...(d.rendaFixa || []).map((t) => [t.nome, t.tipo, t.emissor, t.indexador, t.taxa, t.aplicado, t.data, t.vencimento, t.isento ? "sim" : "não", nomeCart[t.carteira] ?? t.carteira])] },
       { nome: "Carteiras", arquivo: "carteiras", linhas: [["Nome", "Corretora ou banco", "Lançamentos", "Proventos"],
         ...(d.carteiras || []).map((c) => [c.nome, c.instituicao, c.lancamentos, c.proventos])] },
       { nome: "Histórico", arquivo: "historico", linhas: [["Data", "Valor da carteira", "Custo"],
