@@ -1044,7 +1044,12 @@
         : "Os seus dados foram apagados, mas o login do Google no Koiward continuou. Se entrar de novo, começa uma conta vazia. Para tirar o acesso do Koiward à sua conta Google, vá nas configurações da sua conta Google, na parte de apps de terceiros conectados.");
       location.replace("/");
     });
-    caixa.append(h, p1, rot, botao);
+    const p2 = document.createElement("p");
+    p2.className = "note"; p2.style.marginTop = "10px";
+    const link = document.createElement("a");
+    link.href = "/privacidade"; link.target = "_blank"; link.rel = "noopener"; link.textContent = "Como o Koiward trata os seus dados";
+    p2.append(link);
+    caixa.append(h, p1, rot, botao, p2);
     main.append(caixa);
   }
 

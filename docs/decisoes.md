@@ -1,0 +1,23 @@
+# Decisões do Koiward
+
+Cada decisão com a data, quem decidiu e o motivo. As de 14/12/2026 em diante foram tomadas pela Claude com a delegação do Paulo ("Estuda e faz tudo o q vc achar melhor, mas documenta e me dá um resumo no final", 14/12 20h40).
+
+## 14/12/2026: parte social (hub)
+- **Nada público, só convite.** Amizade e círculo só por código (48 h). Motivo: a pesquisa da CVM (docs/social-cvm.md) mostra que alcance e público aproximam de influenciador e de deveres maiores de plataforma.
+- **Só percentuais, nunca reais; peso por ativo desligado por padrão.** Motivo: privacidade e LGPD (minimização).
+- **Atraso até as 18h.** Motivo: tira o tempo real de que uma combinação de compra ("pump") precisa e reduz compra por impulso.
+- **Sem gurus, grupos públicos, prêmios, ranking ou dinheiro.** Motivo: remunerar ou destacar autor é o critério da CVM para "caráter profissional" (Ofício-Circular 13/2020/CVM/SIN); prêmio pede autorização (Lei 5.768/71).
+- **Mediana do círculo só com 3 retratos, como retrato e não como meta.** Motivo: com 2 não diz nada; comparar e mandar agir aproxima de consultoria (Res. CVM 19, art. 1º, §3º).
+- **Textos sem links e sem frases de combinar compra ou venda; denúncia com 3 votos tira do ar.** Motivo: Lei 6.385, arts. 27-C e 27-D, e MP 1.394/2026 (propaganda de aposta).
+- **Só 18+.** Motivo: LGPD art. 14 e ECA Digital.
+
+## 14/12/2026: apagar a conta inteira no app
+- Em Ajustes, escrevendo APAGAR. Apaga a parte social primeiro; se ela falhar, nada é apagado. Pelo MCP, nunca. Motivo: LGPD art. 18, VI, sem depender de pedido por e-mail.
+
+## 14/12/2026: política de privacidade (app/privacidade.html, koiward.com/privacidade)
+- **Responsável: "Paulo Eduardo (pessoa física, responsável pelo Koiward)".** Motivo: ainda não existe empresa. Não pus sobrenome completo nem CPF.
+  - Atenção: a LGPD (art. 9º, III) pede a identificação do controlador. Um advogado pode pedir a identificação completa. Se o Paulo abrir empresa, o controlador passa a ser a empresa (razão social e CNPJ) e a página precisa mudar.
+- **Contato: privacidade@koiward.com**, encaminhado para o Gmail pessoal do Paulo (criado pela conversa principal a pedido dele, 14/12).
+- **Bases legais:** execução do serviço (art. 7º, V) para a carteira; consentimento (art. 7º, I) para a parte social. Motivo: a parte social é opcional e mostra dados a terceiros.
+- **Em vigor desde 14/12/2026.** Nenhum advogado revisou.
+- **Em aberto para advogado:** guarda de registros de acesso por 6 meses (Marco Civil, art. 15) se o Koiward virar pessoa jurídica com fim econômico; as 10 perguntas de docs/social-cvm.md, seção 6.
