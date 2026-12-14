@@ -724,8 +724,49 @@
     main.append(caixa);
   }
 
+  // ---------- levar os dados embora: planilha e CSV ----------
+  // Tudo é montado neste aparelho a partir do que o motor guarda; nenhum arquivo passa por servidor.
+  function quadroExportar() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || !window.KoiwardExportar) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-exp")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-exp";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    const h = document.createElement("h2");
+    h.textContent = "Levar seus dados";
+    const p = document.createElement("p");
+    p.className = "sub small"; p.style.marginTop = "6px";
+    p.textContent = "Lançamentos, posições, proventos, carteiras, histórico e alertas. As chaves que você guardou não saem.";
+    const linha = document.createElement("div");
+    linha.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px";
+    const botao = (texto, fazer) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn sm"; b.textContent = texto;
+      b.addEventListener("click", async () => {
+        try { const d = await api("GET", "/api/exportar"); fazer(window.KoiwardExportar.tabelas(d)); }
+        catch (e) { toast("Não consegui exportar: " + e.message); }
+      });
+      linha.append(b);
+    };
+    const dia = hoje();
+    botao("Planilha (.xlsx)", (tabs) => baixar(window.KoiwardExportar.xlsx(tabs), "koiward-" + dia + ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+    botao("CSV (.zip)", (tabs) => baixar(window.KoiwardExportar.zip(Object.fromEntries(tabs.map((t) => [t.arquivo + ".csv", window.KoiwardExportar.csv(t.linhas)]))),
+      "koiward-" + dia + "-csv.zip", "application/zip"));
+    caixa.append(h, p, linha);
+    main.append(caixa);
+  }
+  function baixar(bytes, nome, tipo) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: tipo }));
+    const a = document.createElement("a");
+    a.href = url; a.download = nome;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroHistorico(); quadroProventos(); quadroLancamentos(); quadroImportar(); quadroIR(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroHistorico(); quadroProventos(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a

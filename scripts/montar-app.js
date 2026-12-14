@@ -52,7 +52,7 @@ html = html.slice(0, fimDoBloco) +
 // A ponte roda depois do script do protótipo (precisa das funções dele já criadas).
 const fim = html.lastIndexOf("</body>");
 if (fim < 0) throw new Error("não achei </body> no protótipo");
-html = html.slice(0, fim) + '<script src="/aparelho.js"></script>\n<script src="/xlsx.js"></script>\n<script src="/dados.js"></script>\n' + html.slice(fim);
+html = html.slice(0, fim) + '<script src="/aparelho.js"></script>\n<script src="/xlsx.js"></script>\n<script src="/exportar.js"></script>\n<script src="/dados.js"></script>\n' + html.slice(fim);
 
 writeFileSync(new URL("app/index.html", raiz), html);
 console.log(`app/index.html gerado (${html.length} caracteres)`);

@@ -165,6 +165,7 @@ export class Coordenador {
     if (metodo === "DELETE" && (m = p.match(/^\/api\/alertas\/([^/]+)$/))) { this.motor().alertas.apagar(decodeURIComponent(m[1])); return { ok: true }; }
     if (metodo === "GET" && p === "/api/posicoes") return this.posicoesDa(url.searchParams.get("carteira"));
     if (metodo === "GET" && p === "/api/carteiras") return { carteiras: this.listarCarteiras() };
+    if (metodo === "GET" && p === "/api/exportar") return this.exportar();
     if (metodo === "POST" && p === "/api/carteiras") return this.criarCarteira(corpo);
     if (metodo === "PATCH" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.renomearCarteira(m[1], corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.apagarCarteira(m[1]);
@@ -371,6 +372,19 @@ export class Coordenador {
   }
 
   // --- carteira ---------------------------------------------------------------------------
+
+  /** Tudo o que a pessoa guardou no Koiward, para levar embora (planilha ou CSV). Chaves e segredos ficam de fora. */
+  exportar() {
+    return {
+      geradoEm: new Date(this.agora()).toISOString(),
+      lancamentos: this.listarLancamentos(),
+      posicoes: this.listarPosicoes(),
+      proventos: this.sql.exec("SELECT data, ativo, tipo, valor, quantidade, moeda, carteira, origem FROM proventos ORDER BY data, id").toArray(),
+      carteiras: this.listarCarteiras(),
+      historico: this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray(),
+      alertas: this.listarAlertas(),
+    };
+  }
 
   // ---------- carteiras ----------
   listarCarteiras() {
