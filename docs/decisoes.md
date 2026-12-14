@@ -29,3 +29,7 @@ Cada decisão com a data, quem decidiu e o motivo. As de 14/12/2026 em diante fo
 ## 14/12/2026: mês do círculo e ativos em comum
 - **Mês do círculo:** "3 de 5 já aportaram em dezembro", com barra. É meta do grupo, não disputa: sem ordem de quem aportou primeiro, sem prêmio, sem valor. Conta só quem compartilha aportes. Motivo: o Stock Events e o Cal AI usam sequência e ranking individual; um objetivo cooperativo usa a pressão boa do grupo (lembrar) sem a ruim (competir).
 - **Ativos em comum:** quantas pessoas têm cada ativo, entre as que ligaram "peso por ativo", só com 3 pessoas ou mais nessa condição e só ativos de 2 pessoas ou mais. Nunca os pesos. A tela diz "ter em comum não quer dizer que é bom". Motivo: mostra concentração do grupo (efeito manada) sem virar lista de recomendação.
+
+## 14/12/2026: aviso das 18h05 no celular
+- Um aviso por dia, às 18h05 de Brasília, só para quem tem novidade nos círculos (teses, palpites, pactos, perguntas e resultados de outras pessoas que ficaram visíveis às 18h). Liga e desliga em Círculos > Você; começa ligado e só chega a quem já ligou os avisos do celular no Koiward.
+- O texto diz só quantas novidades e em quais círculos ("2 novidades nos seus círculos: Faculdade (2)"), sem ativo, sem opinião. Motivo: a tela de bloqueio é vista por qualquer um, e um aviso com "PETR4" vira gatilho de compra no impulso, o contrário do atraso até as 18h. Um aviso só por dia, juntando tudo, para não competir por atenção (o estudo de concorrentes mostrou que ninguém vende calma).

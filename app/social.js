@@ -259,7 +259,9 @@
         <p class="note" style="margin-top:8px">O placar mede se as suas chances batem com o que acontece: 0 é perfeito e 0,25 é o mesmo que chutar 50%. Você está ${brTxt(pl.brier)}.</p>
         <h3 style="margin:16px 0 8px">O que os amigos veem</h3>${E.retrato?.classes ? cbar(E.retrato.classes) + legenda(E.retrato.classes) : '<p class="note">Seu retrato aparece quando a carteira tiver posições com cotação.</p>'}
         <div class="chips w" style="margin-top:10px">${chip("classes", "Peso das classes")}${chip("ativos", "Peso por ativo")}${chip("teses", "Teses")}${chip("palpites", "Palpites e placar")}${chip("constancia", "Aportes seguidos")}</div>
-        <p class="note" style="margin-top:8px">Valores, quantidades e preço médio nunca saem do seu aparelho. Só sai a porcentagem, arredondada.</p></div>
+        <p class="note" style="margin-top:8px">Valores, quantidades e preço médio nunca saem do seu aparelho. Só sai a porcentagem, arredondada.</p>
+        <label class="sw" style="padding:12px 0 0"><span class="t">Aviso às 18h no celular quando houver novidade nos círculos</span><input type="checkbox" class="tog" data-kws="aviso" ${P.aviso !== false ? "checked" : ""} aria-label="Aviso às 18h no celular"></label>
+        <p class="note">Um aviso por dia, só com o número de novidades e o nome do círculo. Nada de ativo ou texto na tela de bloqueio. Precisa dos avisos do celular ligados no Koiward.</p></div>
       <div class="grid">${pend}
         <div class="surf"><div class="hd"><h2>Amigos</h2><button class="btn sm pri" data-kws="convidar">${ic("plus")}Convidar</button></div>
           <div class="list">${E.amigos.length ? E.amigos.map((a) => `<div class="it" style="grid-template-columns:auto minmax(0,1fr) auto auto">${av(a)}<span>${esc(a.nome)}</span><button class="btn sm q" data-kws="desfazer" data-pid="${a.pid}">Desfazer</button><button class="btn sm q" data-kws="bloquear" data-pid="${a.pid}">Bloquear</button></div>`).join("") : '<p class="sub small">Ninguém ainda. Mande um convite: vale 48 horas.</p>'}</div>
@@ -397,6 +399,7 @@
       const n = window.prompt("Nome que os amigos veem:", E.perfil.nome);
       if (n !== null) agir(() => api("POST", "/perfil", { nome: n }), "Nome trocado.");
     }
+    if (a === "aviso") agir(() => api("POST", "/perfil", { nome: E.perfil.nome, aviso: !!el.checked }), el.checked ? "Aviso das 18h ligado." : "Aviso das 18h desligado.");
     if (a === "partilha") agir(() => api("POST", "/perfil", { nome: E.perfil.nome, partilha: { [d.k]: !E.perfil.partilha[d.k] } }));
     if (a === "novo-circulo") {
       const n = window.prompt("Nome do círculo (ex.: Família, Amigos da faculdade):");

@@ -283,3 +283,22 @@ test("mês do círculo e ativos em comum: só contagens, com mínimo de 3 pessoa
   assert.deepEqual(c.em_comum, [{ ativo: "VALE3", pessoas: 3 }]);
   assert.equal(id.length, 10);
 });
+
+test("aviso das 18h: um por pessoa, só com contagem e nome do círculo; quem desligou ou escreveu não recebe", async () => {
+  let t = T0, alarme = null;
+  const enviados = [];
+  const COORDENADOR = { idFromName: (u) => u, get: (u) => ({ fetch: async (r) => { enviados.push([u, (await r.json()).texto, new URL(r.url).pathname]); return Response.json({ ok: true }); } }) };
+  const s = new Social({ storage: { sql: criarSqlDeTeste(), setAlarm: async (q) => { alarme = q; } } }, { __relogio: () => t, COORDENADOR });
+  const pedir = async (uid, metodo, caminho, corpo) => (await s.fetch(new Request(`https://social/api/social${caminho}`, {
+    method: metodo, headers: { "x-koiward-uid": uid }, body: corpo ? JSON.stringify(corpo) : undefined }))).json();
+  const id = await tresAmigos(async (u, m, c, b) => ({ status: 200, ...(await pedir(u, m, c, b)) }));
+  await pedir("u-caio", "POST", "/perfil", { nome: "Caio", aviso: false });
+  await pedir("u-bia", "POST", "/itens", { circulo: id, tipo: "tese", ativo: "TAEE11", texto: "Contrato longo corrigido pela inflação; compro para receber." });
+  await pedir("u-bia", "POST", "/itens", { circulo: id, tipo: "pergunta", texto: "Ibovespa acima de 140 mil pontos?", ate: "2027-03-31" });
+  assert.equal(alarme, Date.UTC(2026, 11, 14, 21, 5));
+  t = alarme;
+  assert.equal(await s.alarm(), 1);
+  assert.deepEqual(enviados, [["u-ana", "2 novidades nos seus círculos: Faculdade (2).", "/interno/aviso-social"]]);
+  assert.ok(!enviados[0][1].includes("TAEE11"));
+  assert.equal(await s.alarm(), 0); // nada novo desde a última rodada
+});

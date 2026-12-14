@@ -49,3 +49,11 @@ test("apagar a conta: se a parte social falhar, nada é apagado; pelo MCP, nunca
   assert.equal((await pedir("DELETE", "/api/conta", { confirmar: "APAGAR" }, { "x-koiward-concessao": "g-1" })).status >= 400, true);
   assert.equal((await pedir("GET", "/api/lancamentos")).json.lancamentos.length, 1);
 });
+
+test("aviso social chega pelo caminho interno e fica nos avisos da pessoa", async () => {
+  const { pedir } = montar();
+  assert.equal((await pedir("POST", "/interno/aviso-social", { texto: "2 novidades nos seus círculos: Faculdade (2)." })).status, 200);
+  const avisos = (await pedir("GET", "/api/avisos")).json.avisos;
+  assert.equal(avisos[0].texto, "2 novidades nos seus círculos: Faculdade (2).");
+  assert.equal((await pedir("POST", "/interno/aviso-social", {})).status, 400);
+});
