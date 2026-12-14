@@ -57,7 +57,7 @@
   async function mandarRetrato() {
     let T;
     try { T = TW.totals(); } catch { return; }
-    if (!T || !(T.v > 0)) return;
+    if (!T || !(T.v > 0) || !ST.real || ST.state === "empty") return;
     const classes = {}, ativos = {};
     for (const [k, v] of Object.entries(T.byc)) if (v > 0) classes[CLASSES_SERVIDOR.includes(k) ? k : "Outros"] = (classes[k] || 0) + v / T.v * 100;
     for (const x of T.r.filter((x) => !x.ign && x.v > 0)) ativos[x.t] = x.v / T.v * 100;
@@ -201,7 +201,8 @@
     return `<div class="chips" style="margin:0 0 12px" role="group" aria-label="Círculos">${meusCirculos().map((c) => `<button class="chip" aria-pressed="${c.id === C.id}" data-kws="circulo" data-id="${c.id}">${esc(c.nome)}</button>`).join("")}<button class="chip" data-kws="novo-circulo">${ic("plus")}Novo</button></div>
     <div class="grid g3" style="align-items:start">
       <div class="surf"><div class="hd"><h2>${esc(C.nome)}</h2><span class="sub small">${C.pessoas.length} pessoa${C.pessoas.length === 1 ? "" : "s"}</span></div>
-        <div class="list">${C.pessoas.map((p) => `<div class="it" style="grid-template-columns:auto minmax(0,1fr) auto">${av(p)}<div><div class="tk">${esc(p.nome)}${p.eu ? ' <span class="note">você</span>' : ""}${p.dono ? ' <span class="tag">criou</span>' : ""}</div>${p.retrato?.classes ? cbar(p.retrato.classes) : '<p class="note">Sem retrato compartilhado.</p>'}${p.constancia ? `<div class="row" style="gap:8px;margin-top:6px">${pontos(p.constancia.ultimos)}<span class="note">${p.constancia.meses} ${p.constancia.meses === 1 ? "mês" : "meses"} seguidos</span></div>` : ""}</div>${!p.eu && C.dono ? `<button class="ib" aria-label="Tirar ${esc(p.nome)} do círculo" data-kws="tirar" data-pid="${p.pid}">${ic("x")}</button>` : "<span></span>"}</div>`).join("")}</div>
+        <div class="list">${C.pessoas.map((p) => `<div class="it" style="grid-template-columns:auto minmax(0,1fr) auto">${av(p)}<div><div class="tk">${esc(p.nome)}${p.eu ? ' <span class="note">você</span>' : ""}${p.dono ? ' <span class="tag">criou</span>' : ""}</div>${p.retrato?.classes ? cbar(p.retrato.classes) : '<p class="note">Sem retrato compartilhado.</p>'}${p.constancia && Object.keys(p.constancia.ultimos || {}).length ? `<div class="row" style="gap:8px;margin-top:6px">${pontos(p.constancia.ultimos)}<span class="note">${p.constancia.meses} ${p.constancia.meses === 1 ? "mês" : "meses"} seguidos</span></div>` : ""}</div>${!p.eu && C.dono ? `<button class="ib" aria-label="Tirar ${esc(p.nome)} do círculo" data-kws="tirar" data-pid="${p.pid}">${ic("x")}</button>` : "<span></span>"}</div>`).join("")}</div>
+        <div class="row wrap" style="gap:12px;margin-top:10px" aria-hidden="true">${Object.entries(CLS).map(([k, v]) => `<span class="note row" style="gap:5px"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${v.c}"></i>${esc(k)}</span>`).join("")}</div>
         <p class="note" style="margin-top:8px">Ordem por nome. Não há ranking de quem ganhou mais. As bolinhas são meses com aporte; um mês perdido a cada 12 não quebra a sequência.</p>
         <div class="row wrap" style="gap:8px;margin-top:12px"><button class="btn sm pri" data-kws="convidar" data-id="${C.id}">${ic("plus")}Convidar</button><button class="btn sm q" data-kws="sair" data-id="${C.id}">Sair do círculo</button></div></div>
       <div class="surf" style="grid-row:span 2"><div class="hd"><h2>Do círculo</h2><button class="btn sm pri" data-kws="escrever">${ic("plus")}Escrever</button></div><p class="note" style="margin:-4px 0 6px">Chega às 18h. É opinião de cada um, não recomendação.</p><div class="list">${feed}</div></div>

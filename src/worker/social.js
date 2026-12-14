@@ -402,7 +402,7 @@ export class Social {
     }
     const id = `i-${agora.toString(36)}-${this.id(5).toLowerCase()}`;
     this.sql.exec(`INSERT INTO itens (id, circulo, autor, tipo, ativo, texto, dados, criado_em, visivel_em, rever_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      id, circulo, uid, tipo, ativo, texto || (tipo === "pacto" ? `Não vendo ${ativo} antes de ${dados.ate}.` : ""), JSON.stringify(dados), agora, fimDoDia(agora), rever);
+      id, circulo, uid, tipo, ativo, texto || (tipo === "pacto" ? `Não vendo ${ativo} antes de ${dados.ate.split("-").reverse().join("/")}.` : ""), JSON.stringify(dados), agora, fimDoDia(agora), rever);
     if (tipo === "pergunta" && Number.isFinite(Number(c.p))) this.votar(uid, id, { p: c.p });
     return { id, visivel_em: fimDoDia(agora), estado: this.estado(uid) };
   }
