@@ -16,5 +16,5 @@ window.KOIWARD_CONFIG = {
   firebaseVersao: "13.4.0",
   // Chave PÚBLICA dos avisos no celular (VAPID). A privada fica só no Worker.
   // Vazia: o app não oferece avisos no celular.
-  vapidPublica: "",
+  vapidPublica: "BLramkG_y61vgd22pui9JLn76b7Fx3rJxTI0lvuYGAL20kgPdRswJtvAfymSkvWH1QykQxNTsMTlhuFyXqGHcvk",
 };
