@@ -83,4 +83,27 @@ ok(d.querySelector('[data-kws="partilha"][data-k="ativos"]').getAttribute("aria-
 await clicar('[data-kws="aba"][data-k="circ"]');
 ok(!/R\$ ?\d/.test(main().replace(/PETR4 acima de R\$ 40,00[^.]*/g, "")), "nenhum valor em reais na tela (fora o preço do palpite)");
 ok(erros.length === 0, "sem erros no console: " + erros.slice(0, 3).join(" | "));
+
+// o outro lado
+const cid = (await chamar("u-paulo", "GET", "/")).circulos[0].id;
+const tb = await chamar("u-bia", "POST", "/itens", { circulo: cid, tipo: "tese", ativo: "WEGE3", texto: "Empresa com caixa líquido e crescimento constante há décadas." });
+const minha = (await chamar("u-paulo", "GET", "/")).circulos[0].itens.find((i) => i.meu && i.tipo === "tese");
+t += 24 * 3600_000;
+await chamar("u-bia", "POST", `/itens/${minha.id}/contraponto`, { texto: "Taxa de juros alta derruba o valor de quem paga dividendo." });
+w.location.hash = "inicio"; await espera(50); w.location.hash = "social"; await espera(150);
+ok(main().includes("Escrever o outro lado"), "botão do outro lado na tese de outra pessoa");
+await clicar('[data-kws="contrapor"]');
+d.getElementById("kw-op").value = "Crescimento já está no preço, qualquer tropeço pesa.";
+await clicar('[data-kws="contrapor-salvar"]'); await espera(80);
+ok(main().includes("Crescimento já está no preço"), "meu outro lado aparece");
+ok(main().includes("Taxa de juros alta") && !!d.querySelector('[data-kws="considerei"]'), "na minha tese, vejo o outro lado da Bia e o botão Considerei");
+await clicar('[data-kws="considerei"]');
+ok(main().includes("considerado"), "marcado como considerado");
+ok(erros.length === 0, "sem erros no fim: " + erros.slice(0, 3).join(" | "));
+ok(/\d de \d já aportaram em dezembro/.test(main()), "mês do círculo aparece");
+await clicar('[data-kws="aba"][data-k="voce"]');
+const tog = d.querySelector('[data-kws="aviso"]');
+ok(tog && tog.checked, "aviso das 18h começa ligado");
+tog.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await espera(80);
+ok((await chamar("u-paulo", "GET", "/")).perfil.aviso === false, "desligar o aviso grava no motor");
 w.close(); process.exit(process.exitCode ?? 0);

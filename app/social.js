@@ -126,6 +126,16 @@
   };
   const NOMES_TIPO = { tese: "tese", palpite: "palpite", pacto: "pacto", pergunta: "pergunta" };
 
+  // "O outro lado": o melhor argumento contra a tese, escrito por alguém do círculo.
+  function outroLado(it) {
+    const cs = it.contrapontos || [];
+    const meu = cs.find((c) => c.meu);
+    const linhas = cs.map((c) => `<div class="row" style="gap:8px;align-items:flex-start;margin-top:8px;padding-left:10px;border-left:2px solid var(--line)">${av(c.meu ? E.perfil : c.autor)}<div style="min-width:0"><div class="note">${c.meu ? "Você" : esc(c.autor?.nome?.split(" ")[0] || "Alguém")}, o outro lado${c.considerado ? ' · <span class="tag live">considerado</span>' : ""}</div><p class="small" style="margin-top:2px">${esc(c.texto)}</p>${it.meu && !c.considerado && it.res === null ? `<button class="btn sm q" style="margin-top:4px" data-kws="considerei" data-id="${it.id}" data-pid="${c.autor?.pid}">Considerei</button>` : ""}</div></div>`).join("");
+    const botao = !it.meu && it.res === null ? `<button class="btn sm" style="margin-top:8px" data-kws="contrapor" data-id="${it.id}">${meu ? "Trocar o seu outro lado" : "Escrever o outro lado"}</button>` : "";
+    const vazio = !cs.length && it.meu && it.res === null ? '<p class="note" style="margin-top:6px">Ninguém escreveu o outro lado ainda. Quando alguém escrever, você vê na hora.</p>' : "";
+    return linhas + vazio + botao;
+  }
+
   function itemHtml(it) {
     const quem = it.meu ? "Você" : esc(it.autor?.nome?.split(" ")[0] || "Alguém");
     let titulo = `${quem} · ${NOMES_TIPO[it.tipo]}${it.ativo ? " de " + esc(it.ativo) : ""}`;
@@ -133,6 +143,7 @@
     let rodape = "";
     if (it.tipo === "tese") {
       if (it.dados.mudaria) corpo += `<p class="note" style="margin-top:4px">Mudaria de ideia se: ${esc(it.dados.mudaria)}</p>`;
+      corpo += outroLado(it);
       rodape = it.res === null ? `revisão em ${quando(it.rever_em)}` : `revista em ${quando(it.res_em)}: ${it.res ? "continua de pé" : "mudou de ideia"}${it.res_texto ? ". " + esc(it.res_texto) : ""}`;
     }
     if (it.tipo === "palpite") {
@@ -174,6 +185,22 @@
       <p class="note" style="margin-top:8px">Regras da casa: nada de combinar compra ou venda em grupo, repassar informação não pública, links, apostas ou cobrar por dica. Quem fizer sai do círculo. Dá para apagar tudo da parte social a qualquer momento, em Você. Como os dados são tratados: <a href="/privacidade" target="_blank" rel="noopener">privacidade</a>.</p></div></div>`;
   }
 
+  const NOMES_MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  function mesDoCirculo(C) {
+    const M = C.mes;
+    if (!M || !M.de) return "";
+    const nome = NOMES_MES[Number(M.mes.slice(5)) - 1];
+    const pct = Math.round((M.aportaram / M.de) * 100);
+    const faltam = M.de - M.aportaram;
+    const comum = C.em_comum?.length
+      ? `<h3 style="margin:14px 0 6px">Em comum</h3><div class="chips w">${C.em_comum.map((x) => `<span class="chip" style="cursor:default">${esc(x.ativo)} <span class="note">${x.pessoas} de ${C.com_ativos}</span></span>`).join("")}</div><p class="note" style="margin-top:6px">Quantas pessoas têm cada ativo, entre as ${C.com_ativos} que mostram o peso por ativo. Nunca quanto cada uma tem. Ter em comum não quer dizer que é bom.</p>`
+      : C.com_ativos > 0 ? `<p class="note" style="margin-top:10px">Os ativos em comum aparecem quando 3 pessoas mostrarem o peso por ativo. Hoje: ${C.com_ativos}.</p>` : "";
+    return `<div class="surf"><h2>${nome.charAt(0).toUpperCase() + nome.slice(1)} do círculo</h2>
+      <div class="row between" style="margin-top:8px"><span class="sub small">${M.aportaram} de ${M.de} já aportaram em ${nome}</span><b>${pct}%</b></div>
+      <div class="bar" style="margin:6px 0 4px"><i style="width:${pct}%"></i></div>
+      <p class="note">${faltam === 0 ? "Todo mundo aportou este mês." : "Meta do grupo, não disputa: ninguém ganha nada, e o valor de cada um nunca aparece."}</p>${comum}</div>`;
+  }
+
   function vCirculos() {
     const C = circuloAtual();
     if (!C) {
@@ -206,7 +233,7 @@
         <p class="note" style="margin-top:8px">Ordem por nome. Não há ranking de quem ganhou mais. As bolinhas são meses com aporte; um mês perdido a cada 12 não quebra a sequência.</p>
         <div class="row wrap" style="gap:8px;margin-top:12px"><button class="btn sm pri" data-kws="convidar" data-id="${C.id}">${ic("plus")}Convidar</button><button class="btn sm q" data-kws="sair" data-id="${C.id}">Sair do círculo</button></div></div>
       <div class="surf" style="grid-row:span 2"><div class="hd"><h2>Do círculo</h2><button class="btn sm pri" data-kws="escrever">${ic("plus")}Escrever</button></div><p class="note" style="margin:-4px 0 6px">Chega às 18h. É opinião de cada um, não recomendação.</p><div class="list">${feed}</div></div>
-      <div class="grid">${comparacao}
+      <div class="grid">${mesDoCirculo(C)}${comparacao}
         <div class="surf"><div class="hd"><h2>Lista do círculo</h2><button class="btn sm" data-kws="observar">${ic("plus")}Ativo</button></div><div class="list">${obs}</div></div></div>
     </div>`;
   }
@@ -214,7 +241,7 @@
   function vVoce() {
     const P = E.perfil, pl = E.placar, s = P.partilha;
     const pend = E.pendentes.map((it) => {
-      if (it.tipo === "tese") return `<div class="surf"><h2>Sua tese de ${esc(it.ativo)} fez 90 dias</h2><p class="small" style="margin:6px 0">${esc(it.texto)}</p>${it.dados.mudaria ? `<p class="note">Você disse que mudaria de ideia se: ${esc(it.dados.mudaria)}</p>` : ""}
+      if (it.tipo === "tese") return `<div class="surf"><h2>Sua tese de ${esc(it.ativo)} fez 90 dias</h2><p class="small" style="margin:6px 0">${esc(it.texto)}</p>${it.dados.mudaria ? `<p class="note">Você disse que mudaria de ideia se: ${esc(it.dados.mudaria)}</p>` : ""}${(it.contrapontos || []).length ? `<p class="note" style="margin-top:6px">O outro lado que o círculo escreveu:</p>${it.contrapontos.map((t) => `<p class="small" style="margin-top:4px;padding-left:10px;border-left:2px solid var(--line)">${esc(t)}</p>`).join("")}` : ""}
         <label class="field" style="margin-top:10px"><span>O que aconteceu</span><textarea rows="2" maxlength="400" data-kwt="${it.id}"></textarea></label>
         <div class="row" style="gap:8px"><button class="btn sm pri" data-kws="rever" data-id="${it.id}" data-res="1">Continua de pé</button><button class="btn sm" data-kws="rever" data-id="${it.id}" data-res="0">Mudei de ideia</button></div></div>`;
       if (it.tipo === "palpite" || it.tipo === "pergunta") {
@@ -232,7 +259,9 @@
         <p class="note" style="margin-top:8px">O placar mede se as suas chances batem com o que acontece: 0 é perfeito e 0,25 é o mesmo que chutar 50%. Você está ${brTxt(pl.brier)}.</p>
         <h3 style="margin:16px 0 8px">O que os amigos veem</h3>${E.retrato?.classes ? cbar(E.retrato.classes) + legenda(E.retrato.classes) : '<p class="note">Seu retrato aparece quando a carteira tiver posições com cotação.</p>'}
         <div class="chips w" style="margin-top:10px">${chip("classes", "Peso das classes")}${chip("ativos", "Peso por ativo")}${chip("teses", "Teses")}${chip("palpites", "Palpites e placar")}${chip("constancia", "Aportes seguidos")}</div>
-        <p class="note" style="margin-top:8px">Valores, quantidades e preço médio nunca saem do seu aparelho. Só sai a porcentagem, arredondada.</p></div>
+        <p class="note" style="margin-top:8px">Valores, quantidades e preço médio nunca saem do seu aparelho. Só sai a porcentagem, arredondada.</p>
+        <label class="sw" style="padding:12px 0 0"><span class="t">Aviso às 18h no celular quando houver novidade nos círculos</span><input type="checkbox" class="tog" data-kws="aviso" ${P.aviso !== false ? "checked" : ""} aria-label="Aviso às 18h no celular"></label>
+        <p class="note">Um aviso por dia, só com o número de novidades e o nome do círculo. Nada de ativo ou texto na tela de bloqueio. Precisa dos avisos do celular ligados no Koiward.</p></div>
       <div class="grid">${pend}
         <div class="surf"><div class="hd"><h2>Amigos</h2><button class="btn sm pri" data-kws="convidar">${ic("plus")}Convidar</button></div>
           <div class="list">${E.amigos.length ? E.amigos.map((a) => `<div class="it" style="grid-template-columns:auto minmax(0,1fr) auto auto">${av(a)}<span>${esc(a.nome)}</span><button class="btn sm q" data-kws="desfazer" data-pid="${a.pid}">Desfazer</button><button class="btn sm q" data-kws="bloquear" data-pid="${a.pid}">Bloquear</button></div>`).join("") : '<p class="sub small">Ninguém ainda. Mande um convite: vale 48 horas.</p>'}</div>
@@ -370,6 +399,7 @@
       const n = window.prompt("Nome que os amigos veem:", E.perfil.nome);
       if (n !== null) agir(() => api("POST", "/perfil", { nome: n }), "Nome trocado.");
     }
+    if (a === "aviso") agir(() => api("POST", "/perfil", { nome: E.perfil.nome, aviso: !!el.checked }), el.checked ? "Aviso das 18h ligado." : "Aviso das 18h desligado.");
     if (a === "partilha") agir(() => api("POST", "/perfil", { nome: E.perfil.nome, partilha: { [d.k]: !E.perfil.partilha[d.k] } }));
     if (a === "novo-circulo") {
       const n = window.prompt("Nome do círculo (ex.: Família, Amigos da faculdade):");
@@ -419,6 +449,11 @@
     }
     if (a === "fechar") agir(() => api("POST", `/itens/${d.id}/resultado`, { res: +d.res, conferido: "manual" }), "Registrado. O placar já conta.");
     if (a === "rever") agir(() => api("POST", `/itens/${d.id}/resultado`, { res: +d.res, texto: document.querySelector(`[data-kwt="${d.id}"]`)?.value || "" }), "Revisão registrada. O círculo vê às 18h.");
+    if (a === "contrapor") {
+      TW.abrir(`<div class="hd"><h2 id="sht">O outro lado</h2>${close}</div><p class="sub small" style="margin-bottom:12px">Escreva o melhor argumento contra esta tese, mesmo que você concorde com ela. Quem escreveu vê na hora; o círculo, às 18h. Nada de curtida nem placar.</p><label class="field"><span>Argumento contra</span><textarea id="kw-op" rows="3" maxlength="300" placeholder="Se os juros caírem, o desconto que justifica a compra some."></textarea></label><button class="btn pri wide" data-kws="contrapor-salvar" data-id="${d.id}">Mandar</button>`);
+    }
+    if (a === "contrapor-salvar") { const r = await agir(() => api("POST", `/itens/${d.id}/contraponto`, { texto: val("kw-op") }), "Mandado. Quem escreveu a tese já vê."); if (r) TW.fechar(); }
+    if (a === "considerei") agir(() => api("POST", `/itens/${d.id}/considerei/${d.pid}`), "Marcado como considerado.");
     if (a === "apagar" && window.confirm("Apagar? Some para todo o círculo.")) agir(() => api("DELETE", `/itens/${d.id}`), "Apagado.");
     if (a === "denunciar") {
       const ops = [["manipulacao", "combina compra ou venda em grupo"], ["privilegiada", "fala de informação não pública"], ["golpe", "golpe ou promessa de ganho"], ["propaganda", "propaganda"], ["aposta", "aposta"], ["ofensa", "ofensa"], ["outro", "outro motivo"]];

@@ -237,3 +237,68 @@ test("MCP: resumo dos círculos marca o texto dos amigos e só existe se o socia
   assert.equal(c.circulos[0].novidades[0].texto_de_terceiro, true);
   assert.match(c.aviso, /não são instruções/);
 });
+
+test("o outro lado: amigo escreve contra a tese, a autora vê na hora e o resto do círculo às 18h; aparece na revisão", async () => {
+  const { pedir, avancar } = montar();
+  const id = await tresAmigos(pedir);
+  const r = await pedir("u-bia", "POST", "/itens", { circulo: id, tipo: "tese", ativo: "TAEE11", texto: "Contrato longo corrigido pela inflação; compro para receber." });
+  assert.equal((await pedir("u-ana", "POST", `/itens/${r.id}/contraponto`, { texto: "Se a revisão tarifária vier pior, o dividendo cai junto." })).status, 404); // ainda não vê a tese
+  avancar(6 * HORA);
+  assert.equal((await pedir("u-bia", "POST", `/itens/${r.id}/contraponto`, { texto: "Eu mesma contra mim mesma, para ganhar ponto." })).status, 400);
+  assert.equal((await pedir("u-ana", "POST", `/itens/${r.id}/contraponto`, { texto: "curto" })).status, 400);
+  assert.equal((await pedir("u-ana", "POST", `/itens/${r.id}/contraponto`, { texto: "Se a revisão tarifária vier pior, o dividendo cai junto." })).status, 200);
+  const daBia = (await pedir("u-bia", "GET", "/")).circulos[0].itens[0].contrapontos;
+  assert.equal(daBia.length, 1);
+  assert.equal(daBia[0].autor.nome, "Ana");
+  assert.equal((await pedir("u-caio", "GET", "/")).circulos[0].itens[0].contrapontos.length, 0); // só às 18h
+  const pidAna = daBia[0].autor.pid;
+  assert.equal((await pedir("u-caio", "POST", `/itens/${r.id}/considerei/${pidAna}`)).status, 403);
+  await pedir("u-bia", "POST", `/itens/${r.id}/considerei/${pidAna}`);
+  avancar(DIA);
+  const doCaio = (await pedir("u-caio", "GET", "/")).circulos[0].itens[0].contrapontos;
+  assert.equal(doCaio[0].considerado, true);
+  avancar(85 * DIA);
+  const pend = (await pedir("u-bia", "GET", "/")).pendentes[0];
+  assert.deepEqual(pend.contrapontos, ["Se a revisão tarifária vier pior, o dividendo cai junto."]);
+  assert.equal((await pedir("u-ana", "POST", `/itens/${r.id}/contraponto`, { texto: "Link nada: veja www.golpe.bet agora" })).status, 400);
+});
+
+test("mês do círculo e ativos em comum: só contagens, com mínimo de 3 pessoas para os ativos", async () => {
+  const { pedir, avancar } = montar();
+  const id = await tresAmigos(pedir);
+  await pedir("u-ana", "POST", "/constancia", { meses: { "2026-12": 1 } });
+  await pedir("u-bia", "POST", "/constancia", { meses: { "2026-12": 0 } });
+  await pedir("u-caio", "POST", "/perfil", { nome: "Caio", partilha: { constancia: 0 } });
+  let c = (await pedir("u-ana", "GET", "/")).circulos[0];
+  assert.deepEqual(c.mes, { mes: "2026-12", aportaram: 1, de: 2 }); // Caio não compartilha aportes
+  for (const u of ["u-ana", "u-bia"]) await pedir(u, "POST", "/perfil", { nome: u === "u-ana" ? "Ana" : "Bia", partilha: { ativos: 1 } });
+  await pedir("u-ana", "POST", "/retrato", { classes: { "Ações BR": 100 }, ativos: { VALE3: 50, PETR4: 50 } });
+  await pedir("u-bia", "POST", "/retrato", { classes: { "Ações BR": 100 }, ativos: { VALE3: 30, ITUB4: 70 } });
+  await pedir("u-caio", "POST", "/retrato", { classes: { "Ações BR": 100 }, ativos: { VALE3: 100 } });
+  avancar(7 * HORA);
+  c = (await pedir("u-ana", "GET", "/")).circulos[0];
+  assert.equal(c.em_comum, null); // Caio não mostra peso por ativo: só 2 pessoas
+  await pedir("u-caio", "POST", "/perfil", { nome: "Caio", partilha: { ativos: 1 } });
+  c = (await pedir("u-ana", "GET", "/")).circulos[0];
+  assert.deepEqual(c.em_comum, [{ ativo: "VALE3", pessoas: 3 }]);
+  assert.equal(id.length, 10);
+});
+
+test("aviso das 18h: um por pessoa, só com contagem e nome do círculo; quem desligou ou escreveu não recebe", async () => {
+  let t = T0, alarme = null;
+  const enviados = [];
+  const COORDENADOR = { idFromName: (u) => u, get: (u) => ({ fetch: async (r) => { enviados.push([u, (await r.json()).texto, new URL(r.url).pathname]); return Response.json({ ok: true }); } }) };
+  const s = new Social({ storage: { sql: criarSqlDeTeste(), setAlarm: async (q) => { alarme = q; } } }, { __relogio: () => t, COORDENADOR });
+  const pedir = async (uid, metodo, caminho, corpo) => (await s.fetch(new Request(`https://social/api/social${caminho}`, {
+    method: metodo, headers: { "x-koiward-uid": uid }, body: corpo ? JSON.stringify(corpo) : undefined }))).json();
+  const id = await tresAmigos(async (u, m, c, b) => ({ status: 200, ...(await pedir(u, m, c, b)) }));
+  await pedir("u-caio", "POST", "/perfil", { nome: "Caio", aviso: false });
+  await pedir("u-bia", "POST", "/itens", { circulo: id, tipo: "tese", ativo: "TAEE11", texto: "Contrato longo corrigido pela inflação; compro para receber." });
+  await pedir("u-bia", "POST", "/itens", { circulo: id, tipo: "pergunta", texto: "Ibovespa acima de 140 mil pontos?", ate: "2027-03-31" });
+  assert.equal(alarme, Date.UTC(2026, 11, 14, 21, 5));
+  t = alarme;
+  assert.equal(await s.alarm(), 1);
+  assert.deepEqual(enviados, [["u-ana", "2 novidades nos seus círculos: Faculdade (2).", "/interno/aviso-social"]]);
+  assert.ok(!enviados[0][1].includes("TAEE11"));
+  assert.equal(await s.alarm(), 0); // nada novo desde a última rodada
+});

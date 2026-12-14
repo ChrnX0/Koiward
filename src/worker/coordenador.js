@@ -221,6 +221,14 @@ export class Coordenador {
     if (metodo === "POST" && p === "/interno/concessao") return this.criarConcessao(corpo);
     if (metodo === "POST" && p === "/interno/codigo") return this.usarCodigo(corpo);
     if (metodo === "POST" && p === "/interno/renovar") return this.renovarConcessao(corpo);
+    if (metodo === "POST" && p === "/interno/aviso-social") {
+      // Vem só do objeto Social (às 18h05). O texto não leva ativo nem opinião: só quantas novidades e em quais círculos.
+      const texto = String(corpo?.texto ?? "").slice(0, 200);
+      if (!texto) throw erro(400, "sem texto");
+      this.sql.exec("INSERT INTO avisos (ts, texto) VALUES (?, ?)", this.agora(), texto);
+      await this.mandarPush({ titulo: texto, corpo: "Toque para abrir os Círculos.", url: "/#social" });
+      return { ok: true };
+    }
     if (metodo === "GET" && p === "/api/avisos") return { avisos: this.sql.exec("SELECT * FROM avisos ORDER BY ts DESC LIMIT 100").toArray() };
     throw erro(404, `rota não existe: ${metodo} ${p}`);
   }
