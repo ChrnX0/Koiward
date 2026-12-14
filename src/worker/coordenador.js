@@ -74,6 +74,8 @@ export class Coordenador {
       try { this.sql.exec(`SELECT carteira FROM ${t} LIMIT 0`); }
       catch { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN carteira TEXT NOT NULL DEFAULT 'principal'`); } // só falta em banco antigo
     }
+    // LCD e LH passaram a ser isentas por padrão em 15/12/2026; corrige as cadastradas antes disso.
+    this.sql.exec("UPDATE renda_fixa SET isento = 1 WHERE tipo IN ('lcd', 'lh') AND isento = 0 AND criada < ?", Date.UTC(2026, 11, 15, 6));
     this.uid = this.sql.exec("SELECT uid FROM dono").toArray()[0]?.uid ?? null;
     this.pedidos = new PedidosPendentes(this.sql);
   }
