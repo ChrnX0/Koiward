@@ -25,6 +25,7 @@ import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from
 const SEG = 1000;
 const DIA = 24 * 60 * 60 * SEG;
 const ATIVO = /^[A-Z0-9.\-^=_]{1,24}$/;
+const TIPOS_PROVENTO = ["dividendo", "jcp", "rendimento", "juros", "outro"];
 
 export class Coordenador {
   constructor(ctx, env) {
@@ -51,6 +52,8 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS mcp_aprovadas (fonte TEXT PRIMARY KEY, ferramenta TEXT NOT NULL, assinatura TEXT NOT NULL, aprovada INTEGER NOT NULL, congelada INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS contaminacao (sessao TEXT PRIMARY KEY, ate INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS classes_ativo (ativo TEXT PRIMARY KEY, classe TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS proventos (id INTEGER PRIMARY KEY, ativo TEXT NOT NULL, tipo TEXT NOT NULL, data TEXT NOT NULL,
+        valor REAL NOT NULL, quantidade REAL, moeda TEXT NOT NULL, origem TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
     `);
     this.uid = this.sql.exec("SELECT uid FROM dono").toArray()[0]?.uid ?? null;
@@ -156,6 +159,10 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/posicoes") return { posicoes: this.listarPosicoes() };
     if (metodo === "POST" && p === "/api/lancamentos") return this.lancar(corpo, "app");
     if (metodo === "GET" && p === "/api/ir") return this.imposto();
+    if (metodo === "GET" && p === "/api/proventos") return this.listarProventos();
+    if (metodo === "POST" && p === "/api/proventos") return this.lancarProventos([corpo], "app");
+    if (metodo === "POST" && p === "/api/proventos/lote") return this.lancarProventos(corpo?.proventos, corpo?.origem ?? "importacao");
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/proventos\/(\d{1,12})$/))) return this.apagarProvento(Number(m[1]));
     if (metodo === "POST" && p === "/api/historico") return this.fotografar(corpo);
     if (metodo === "GET" && p === "/api/historico") return this.historico();
     if (metodo === "POST" && p === "/api/ir/classe") return this.salvarClasse(corpo);
@@ -425,6 +432,62 @@ export class Coordenador {
     return { ok: true };
   }
 
+  /**
+   * Proventos (dividendos, JCP, rendimentos de FII, juros): um ou vários de uma vez.
+   * O valor é o que caiu na conta (o JCP já vem com o imposto retido). Repetido
+   * (mesmo ativo, tipo, data e valor) não entra de novo.
+   */
+  lancarProventos(lista, origem) {
+    if (!Array.isArray(lista) || !lista.length) throw erro(400, "nenhum provento");
+    if (lista.length > 5000) throw erro(400, "no máximo 5.000 proventos por vez");
+    if (!/^[a-z0-9:-]{1,40}$/.test(String(origem))) throw erro(400, "origem inválida");
+    const novos = lista.map((x, i) => {
+      const ativo = String(x?.ativo ?? "").toUpperCase();
+      const valor = Number(x?.valor), quantidade = x?.quantidade == null ? null : Number(x.quantidade);
+      const moeda = String(x?.moeda ?? "BRL");
+      if (!ATIVO.test(ativo)) throw erro(400, `item ${i + 1}: código de ativo inválido`);
+      if (!TIPOS_PROVENTO.includes(x?.tipo)) throw erro(400, `item ${i + 1}: tipo deve ser ${TIPOS_PROVENTO.join(", ")}`);
+      if (!(valor > 0) || valor > 1e10) throw erro(400, `item ${i + 1}: valor inválido`);
+      if (quantidade != null && !(quantidade > 0)) throw erro(400, `item ${i + 1}: quantidade inválida`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(x?.data))) throw erro(400, `item ${i + 1}: data deve ser AAAA-MM-DD`);
+      if (!/^[A-Z]{3}$/.test(moeda)) throw erro(400, `item ${i + 1}: moeda inválida`);
+      return { ativo, tipo: x.tipo, data: String(x.data), valor: Math.round(valor * 100) / 100, quantidade, moeda };
+    });
+    const chave = (x) => [x.ativo, x.tipo, x.data, x.valor.toFixed(2)].join("|");
+    const existentes = new Set(this.sql.exec("SELECT ativo, tipo, data, valor FROM proventos").toArray().map(chave));
+    let entraram = 0, repetidos = 0;
+    for (const x of novos) {
+      if (existentes.has(chave(x))) { repetidos++; continue; }
+      existentes.add(chave(x));
+      this.sql.exec("INSERT INTO proventos (ativo, tipo, data, valor, quantidade, moeda, origem) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        x.ativo, x.tipo, x.data, x.valor, x.quantidade, x.moeda, origem);
+      entraram++;
+    }
+    return { ok: true, importados: entraram, repetidos };
+  }
+
+  apagarProvento(id) {
+    if (!this.sql.exec("SELECT id FROM proventos WHERE id = ?", id).toArray().length) throw erro(404, "provento não encontrado");
+    this.sql.exec("DELETE FROM proventos WHERE id = ?", id);
+    return { ok: true };
+  }
+
+  /** Proventos recebidos e a receber, com totais por mês e por ativo (em cada moeda). */
+  listarProventos() {
+    const lista = this.sql.exec("SELECT id, ativo, tipo, data, valor, quantidade, moeda, origem FROM proventos ORDER BY data, id").toArray();
+    const hoje = this.hojeBr();
+    const recebidos = lista.filter((x) => x.data <= hoje), proximos = lista.filter((x) => x.data > hoje);
+    const somar = (alvo, k, x) => { alvo[x.moeda] ??= {}; alvo[x.moeda][k] = Math.round(((alvo[x.moeda][k] ?? 0) + x.valor) * 100) / 100; };
+    const porMes = {}, porAtivo = {}, ultimos12 = {};
+    const corte = new Date(Date.parse(hoje) - 365 * DIA).toISOString().slice(0, 10);
+    for (const x of recebidos) {
+      somar(porMes, x.data.slice(0, 7), x);
+      somar(porAtivo, x.ativo, x);
+      if (x.data > corte) somar(ultimos12, "total", x);
+    }
+    return { proventos: lista, proximos, resumo: { porMes, porAtivo, ultimos12 } };
+  }
+
   /** Dia de hoje em Brasília (a carteira fecha o dia no fuso da pessoa, não no UTC). */
   hojeBr() {
     return new Date(this.agora() - 3 * 60 * 60 * SEG).toISOString().slice(0, 10);
@@ -465,7 +528,10 @@ export class Coordenador {
     const hoje = this.hojeBr();
     const primeiro = [lancamentos[0]?.data, fotos[0]?.data].filter(Boolean).sort()[0] ?? hoje;
     const ind = await this.indices(primeiro, hoje);
-    const { fluxos, avisos } = fluxosDosLancamentos(lancamentos, ptaxDe(ind.dolar ?? {}));
+    // Provento recebido é dinheiro que saiu da carteira (para a conta): entra como venda.
+    const recebidos = this.sql.exec("SELECT ativo, data, valor, moeda FROM proventos WHERE data <= ?", hoje).toArray()
+      .map((x) => ({ ativo: x.ativo, tipo: "venda", quantidade: 1, preco: x.valor, taxas: 0, data: x.data, moeda: x.moeda }));
+    const { fluxos, avisos } = fluxosDosLancamentos([...lancamentos, ...recebidos], ptaxDe(ind.dolar ?? {}));
     return {
       fotos,
       twr: twr(fotos, fluxos),

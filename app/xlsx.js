@@ -142,5 +142,50 @@
     return { lancamentos, ignoradas };
   }
 
-  raiz.KoiwardXlsx = { lerXlsx, lerNegociacao, numero, data };
+  /**
+   * Linhas da aba Movimentação -> proventos que caíram na conta (crédito).
+   * Colunas (como descritas pelos importadores abertos; a B3 não publica o formato):
+   * Entrada/Saída | Data | Movimentação | Produto | Instituição | Quantidade | Preço unitário | Valor da Operação.
+   * Desdobro, bonificação, transferências e leilões ficam de fora (mudam a quantidade,
+   * não são dinheiro; o Koiward ainda não os aplica sozinho).
+   */
+  const TIPO_MOV = { "dividendo": "dividendo", "juros sobre capital proprio": "jcp", "rendimento": "rendimento", "juros": "juros" };
+  function lerMovimentacao(abas) {
+    const nomeAba = Object.keys(abas).find((n) => semAcento(n) === "movimentacao") ?? Object.keys(abas)[0];
+    const linhas = abas[nomeAba] ?? [];
+    const iCab = linhas.findIndex((l) => (l ?? []).some((c) => semAcento(c) === "entrada/saida"));
+    if (iCab < 0) throw new Error("não achei a coluna \"Entrada/Saída\": este arquivo não parece o extrato de Movimentação da B3");
+    const cab = linhas[iCab].map(semAcento);
+    const col = (nome) => cab.indexOf(nome);
+    const c = { es: col("entrada/saida"), data: col("data"), mov: col("movimentacao"), produto: col("produto"), qtd: col("quantidade"), valor: col("valor da operacao") };
+    for (const [k, i] of Object.entries(c)) if (i < 0) throw new Error(`falta a coluna ${k} no extrato`);
+    const proventos = [], ignoradas = [];
+    for (const l of linhas.slice(iCab + 1)) {
+      if (!l || l.every((x) => x == null || x === "")) continue;
+      const tipo = TIPO_MOV[semAcento(l[c.mov])];
+      const d = data(l[c.data]);
+      const ativo = String(l[c.produto] ?? "").split(" - ")[0].trim().toUpperCase();
+      const valor = numero(l[c.valor]), quantidade = numero(l[c.qtd]);
+      if (semAcento(l[c.es]) !== "credito" || !tipo || !d || !/^[A-Z0-9]{4,12}$/.test(ativo) || !(valor > 0)) {
+        ignoradas.push({ movimentacao: l[c.mov] ?? "", ativo, data: d });
+        continue;
+      }
+      proventos.push({ ativo, tipo, data: d, valor: Math.round(valor * 100) / 100, quantidade: quantidade > 0 ? quantidade : null, moeda: "BRL" });
+    }
+    return { proventos, ignoradas };
+  }
+
+  /** Qual extrato é: Negociação (compras e vendas) ou Movimentação (proventos e eventos). */
+  function tipoDeExtrato(abas) {
+    for (const linhas of Object.values(abas)) {
+      for (const l of (linhas ?? []).slice(0, 30)) {
+        const cel = (l ?? []).map(semAcento);
+        if (cel.includes("data do negocio")) return "negociacao";
+        if (cel.includes("entrada/saida")) return "movimentacao";
+      }
+    }
+    return null;
+  }
+
+  raiz.KoiwardXlsx = { lerXlsx, lerNegociacao, lerMovimentacao, tipoDeExtrato, numero, data };
 })(typeof window !== "undefined" ? window : globalThis);
