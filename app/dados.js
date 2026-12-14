@@ -154,6 +154,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
+      rendaFixa = null;
       disciplina = null;
       if (avisosCarteira && avisosCarteira.length) toast(avisosCarteira.join(" "));
       render();
