@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { criarSqlDeTeste } from "./apoio/sqlite-do.js";
-import { Social, fimDoDia, brier, mediana, sequencia } from "../src/worker/social.js";
+import { Social, fimDoDia, mesBr, brier, mediana, sequencia } from "../src/worker/social.js";
 import { criarServidorMcp } from "../src/mcp/servidor.js";
 
 const HORA = 3600_000, DIA = 24 * HORA;
@@ -288,7 +288,7 @@ test("aviso das 18h: um por pessoa, só com contagem e nome do círculo; quem de
   let t = T0, alarme = null;
   const enviados = [];
   const COORDENADOR = { idFromName: (u) => u, get: (u) => ({ fetch: async (r) => { enviados.push([u, (await r.json()).texto, new URL(r.url).pathname]); return Response.json({ ok: true }); } }) };
-  const s = new Social({ storage: { sql: criarSqlDeTeste(), setAlarm: async (q) => { alarme = q; } } }, { __relogio: () => t, COORDENADOR });
+  const s = new Social({ storage: { sql: criarSqlDeTeste(), setAlarm: async (q) => { alarme = q; }, getAlarm: async () => alarme } }, { __relogio: () => t, COORDENADOR });
   const pedir = async (uid, metodo, caminho, corpo) => (await s.fetch(new Request(`https://social/api/social${caminho}`, {
     method: metodo, headers: { "x-koiward-uid": uid }, body: corpo ? JSON.stringify(corpo) : undefined }))).json();
   const id = await tresAmigos(async (u, m, c, b) => ({ status: 200, ...(await pedir(u, m, c, b)) }));
@@ -296,9 +296,52 @@ test("aviso das 18h: um por pessoa, só com contagem e nome do círculo; quem de
   await pedir("u-bia", "POST", "/itens", { circulo: id, tipo: "tese", ativo: "TAEE11", texto: "Contrato longo corrigido pela inflação; compro para receber." });
   await pedir("u-bia", "POST", "/itens", { circulo: id, tipo: "pergunta", texto: "Ibovespa acima de 140 mil pontos?", ate: "2027-03-31" });
   assert.equal(alarme, Date.UTC(2026, 11, 14, 21, 5));
+  // Quem escreve entre 18h00 e 18h05 cai no dia seguinte, mas não adia o aviso de hoje.
+  t = Date.UTC(2026, 11, 14, 21, 2);
+  await pedir("u-ana", "POST", "/itens", { circulo: id, tipo: "tese", ativo: "WEGE3", texto: "Exporta muito e cresce mesmo com o real forte." });
+  assert.equal(alarme, Date.UTC(2026, 11, 14, 21, 5));
   t = alarme;
   assert.equal(await s.alarm(), 1);
   assert.deepEqual(enviados, [["u-ana", "2 novidades nos seus círculos: Faculdade (2).", "/interno/aviso-social"]]);
   assert.ok(!enviados[0][1].includes("TAEE11"));
+  assert.equal(alarme, Date.UTC(2026, 11, 15, 21, 5)); // a tese das 18h02 fica visível amanhã
   assert.equal(await s.alarm(), 0); // nada novo desde a última rodada
+});
+
+test("mês em Brasília: das 21h do último dia até a meia-noite ainda é o mês velho", () => {
+  assert.equal(mesBr(Date.UTC(2027, 0, 1, 1)), "2026-12"); // 31/12 22h em Brasília
+  assert.equal(mesBr(Date.UTC(2027, 0, 1, 3)), "2027-01");
+});
+
+test("revisão independente: bloqueio some da revisão, moderação do outro lado e tese escondida", async () => {
+  const { pedir, avancar } = montar();
+  const id = await tresAmigos(pedir);
+  const r = await pedir("u-bia", "POST", "/itens", { circulo: id, tipo: "tese", ativo: "TAEE11", texto: "Contrato longo corrigido pela inflação; compro para receber." });
+  avancar(6 * HORA);
+  await pedir("u-ana", "POST", `/itens/${r.id}/contraponto`, { texto: "Se a revisão tarifária vier pior, o dividendo cai junto." });
+  await pedir("u-caio", "POST", `/itens/${r.id}/contraponto`, { texto: "Juros altos por muito tempo derrubam o preço da ação." });
+  const cs = (await pedir("u-bia", "GET", "/")).circulos[0].itens[0].contrapontos;
+  const pid = Object.fromEntries(cs.map((c) => [c.autor.nome, c.autor.pid]));
+  assert.ok(cs.every((c) => c.pode_tirar)); // Bia escreveu a tese
+  assert.equal((await pedir("u-caio", "DELETE", `/itens/${r.id}/contraponto/${pid.Ana}`)).status, 403);
+  assert.equal((await pedir("u-bia", "DELETE", `/itens/${r.id}/contraponto/${pid.Caio}`)).status, 200);
+  assert.equal((await pedir("u-bia", "GET", "/")).circulos[0].itens[0].contrapontos.length, 1);
+  await pedir("u-bia", "POST", "/bloquear", { pid: pid.Ana });
+  avancar(85 * DIA);
+  assert.deepEqual((await pedir("u-bia", "GET", "/")).pendentes[0].contrapontos, []);
+  const r2 = await pedir("u-bia", "POST", "/itens", { circulo: id, tipo: "tese", ativo: "WEGE3", texto: "Exporta muito e cresce mesmo com o real forte." });
+  avancar(DIA);
+  await pedir("u-bia", "POST", "/perfil", { nome: "Bia", partilha: { teses: 0 } });
+  assert.equal((await pedir("u-caio", "POST", `/itens/${r2.id}/contraponto`, { texto: "O real forte por muito tempo aperta a margem dela." })).status, 404);
+});
+
+test("em comum: quem não mostra o peso por ativo não entra na conta, nem para si", async () => {
+  const { pedir, avancar } = montar();
+  await tresAmigos(pedir);
+  for (const [u, n] of [["u-bia", "Bia"], ["u-caio", "Caio"]]) await pedir(u, "POST", "/perfil", { nome: n, partilha: { ativos: 1 } });
+  for (const u of ["u-ana", "u-bia", "u-caio"]) await pedir(u, "POST", "/retrato", { classes: { "Ações BR": 100 }, ativos: { VALE3: 100 } });
+  avancar(7 * HORA);
+  const c = (await pedir("u-ana", "GET", "/")).circulos[0];
+  assert.equal(c.com_ativos, 2);
+  assert.equal(c.em_comum, null);
 });

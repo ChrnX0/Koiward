@@ -45,3 +45,17 @@ Decisões da rodada "estudar e fazer o que falta", depois de comparar com Invest
 - **IR regressivo (22,5% a 15%) e IOF dos primeiros 30 dias**, como se resgatasse hoje. LCI, LCA, CRI, CRA e poupança entram isentos por padrão. Motivo: o número que importa para quem vai resgatar é o líquido.
 - **FGC por instituição, com o nome normalizado** ("Banco Inter S.A." e "Inter" contam juntos), limite de R$ 250 mil por CPF e teto global de R$ 1 milhão. Produtos cobertos conforme fgc.org.br (lido em 14/12): conta, poupança, CDB, RDB, LCI, LCA, LCD, LH, LC. Motivo: concentração acima do limite é o risco mais comum e menos visível de quem compra CDB de banco médio. O Koiward não sabe quais bancos são do mesmo conglomerado; a tela pede o mesmo nome para o mesmo grupo.
 - **Renda fixa fica fora do total e da rentabilidade da carteira.** Motivo: as fotos diárias e a rentabilidade por tempo usam os lançamentos de ações e cripto; misturar títulos sem fluxo de caixa registrado distorceria o retorno. Fica num quadro próprio, com total, e entra na exportação (aba "Renda fixa").
+
+## 14/12/2026: revisão independente dos PRs #31 a #33
+O revisor automático do Codex estava sem limite de uso, então um revisor separado (que não viu o raciocínio de quem escreveu) leu o código. Corrigido aqui:
+- O aviso das 18h05 não é mais adiado por quem escreve entre 18h00 e 18h05: o alarme só é antecipado, nunca empurrado para o dia seguinte.
+- O aviso social não entra mais na lista de alertas de preço. Antes, a tela inicial passava a dizer "um alerta seu disparou hoje" e "precisa de você" por causa de uma novidade no círculo, o oposto da calma que o app promete. Agora ele é só o toque no celular; a novidade está nos Círculos.
+- A revisão dos 90 dias usa os mesmos filtros do feed: contraponto de quem a pessoa bloqueou, ou de quem saiu do círculo, não volta a aparecer ali.
+- "Em comum" só conta a própria pessoa se ela também mostra o peso por ativo. Antes, quem não mostrava se contava sozinho e via a lista com 2 pessoas de verdade.
+- O outro lado agora pode ser tirado por quem escreveu a tese e por quem criou o círculo, não só por quem o escreveu. Motivo: é texto de terceiro visível ao círculo inteiro, e antes a única saída para uma ofensa era expulsar a pessoa ou apagar a tese.
+- Contraponto pela API é recusado em tese que a autora deixou de compartilhar, que a pessoa denunciou ou de quem ela bloqueou. Antes das 18h, uma tese já revista não recusa mais o contraponto, porque a recusa entregaria que a revisão aconteceu.
+- O mês do círculo e a sequência de aportes usam o mês de Brasília (antes viravam o mês às 21h do último dia).
+- O texto do aviso conta por círculo (dois círculos com o mesmo nome não se somam), mostra no máximo 3 nomes curtos e "mais N".
+- O resumo para a IA (MCP) diz que os contrapontos também são texto de terceiros.
+- Se gravar o liga/desliga do aviso falhar, a caixinha volta ao estado do servidor.
+Ficou de fora, de propósito: o alarme manda os avisos um a um e grava a hora antes de mandar; se o objeto cair no meio, quem ficou para trás perde o aviso daquele dia. Com poucas pessoas, o custo de mudar é maior que o ganho. O nome do círculo, escrito pelo dono, vai para a tela de bloqueio; se o nome tiver um ticker, ele aparece. Aceito: quem escolhe o nome é o próprio grupo.

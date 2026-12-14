@@ -99,6 +99,10 @@ ok(main().includes("Crescimento já está no preço"), "meu outro lado aparece")
 ok(main().includes("Taxa de juros alta") && !!d.querySelector('[data-kws="considerei"]'), "na minha tese, vejo o outro lado da Bia e o botão Considerei");
 await clicar('[data-kws="considerei"]');
 ok(main().includes("considerado"), "marcado como considerado");
+ok(!!d.querySelector('[data-kws="tirar-contraponto"]'), "na minha tese aparece Tirar no outro lado");
+{ const antes = d.querySelectorAll('[data-kws="tirar-contraponto"]').length; w.confirm = () => true;
+  await clicar('[data-kws="tirar-contraponto"]'); await espera(80);
+  ok(d.querySelectorAll('[data-kws="tirar-contraponto"]').length === antes - 1, "Tirar remove o outro lado"); }
 ok(erros.length === 0, "sem erros no fim: " + erros.slice(0, 3).join(" | "));
 ok(/\d de \d já aportaram em dezembro/.test(main()), "mês do círculo aparece");
 await clicar('[data-kws="aba"][data-k="voce"]');
