@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Ligar uma IA ao Koiward</title>
+<link rel="icon" href="/icone.svg">
+<style>
+  /* Tela simples de consentimento. O visual definitivo é da thread de design. */
+  :root { color-scheme: light dark; --bg:#0f1412; --card:#18201d; --ink:#eef3f0; --mute:#9db0a7; --line:#2a3631; --acc:#e4573d; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f4f6f5; --card:#fff; --ink:#14201b; --mute:#5b6d65; --line:#dbe3df; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, sans-serif; padding:20px; }
+  main { width:100%; max-width:420px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px; }
+  h1 { font-size:20px; margin:0 0 12px; }
+  p { margin:0 0 12px; }
+  .mute { color:var(--mute); font-size:14px; }
+  ul { margin:0 0 16px; padding-left:20px; }
+  .dest { font-family:ui-monospace, monospace; font-size:13px; word-break:break-all; background:var(--bg); padding:8px 10px; border-radius:8px; }
+  .botoes { display:flex; gap:10px; margin-top:18px; }
+  button { flex:1; font:inherit; padding:12px; border-radius:10px; border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer; }
+  button.sim { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/icone.svg" alt="" width="40" height="40">
+  <div id="pedido" hidden>
+    <h1><span id="nome"></span> quer ligar à sua conta Koiward</h1>
+    <p>Se você permitir, essa IA poderá:</p>
+    <ul>
+      <li>ver sua carteira, cotações, alertas e notas;</li>
+      <li>propor alertas, notas e lançamentos, que só valem depois que você confirmar no app.</li>
+    </ul>
+    <p class="mute">Ela não consegue mexer em dinheiro, corretora, chaves ou fontes. Você pode desligar o acesso quando quiser.</p>
+    <p class="mute">Depois de permitir, você volta para:</p>
+    <p class="dest" id="destino"></p>
+    <div class="botoes">
+      <button id="nao" type="button">Não permitir</button>
+      <button id="sim" class="sim" type="button">Entrar e permitir</button>
+    </div>
+  </div>
+  <p id="aviso" role="status"></p>
+</main>
+<script src="/config.js"></script>
+<script type="module">
+  // Lê o pedido assinado pelo motor (vem depois do "#", que não vai para servidor nenhum).
+  // O que aparece aqui é só para a pessoa ler: o motor confere a assinatura de novo ao aprovar.
+  const CFG = window.KOIWARD_CONFIG || {};
+  const aviso = document.getElementById("aviso");
+  const mostrarAviso = (t) => { aviso.textContent = t; };
+  const pedido = new URLSearchParams(location.hash.slice(1)).get("pedido");
+  history.replaceState(null, "", location.pathname); // tira o pedido da barra de endereço
+
+  function lerPedido(texto) {
+    try {
+      const meio = texto.split(".")[1].replaceAll("-", "+").replaceAll("_", "/");
+      return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(meio), (c) => c.charCodeAt(0))));
+    } catch { return null; }
+  }
+  const dados = pedido ? lerPedido(pedido) : null;
+
+  if (!dados || !(dados.exp > Date.now())) {
+    mostrarAviso("Este pedido de ligação não é válido ou venceu. Volte para a sua IA e peça para conectar de novo.");
+  } else {
+    document.getElementById("nome").textContent = dados.n + (dados.d ? " (" + dados.d + ")" : "");
+    document.getElementById("destino").textContent = new URL(dados.ru).origin;
+    document.getElementById("pedido").hidden = false;
+  }
+
+  let auth = null;
+  async function entrar() {
+    const v = CFG.firebaseVersao;
+    const [app, mod] = await Promise.all([
+      import(`https://www.gstatic.com/firebasejs/${v}/firebase-app.js`),
+      import(`https://www.gstatic.com/firebasejs/${v}/firebase-auth.js`),
+    ]);
+    const a = mod.getAuth(app.initializeApp(CFG.firebase));
+    if (!a.currentUser) await a.authStateReady?.();
+    if (!a.currentUser) await mod.signInWithPopup(a, new mod.GoogleAuthProvider());
+    auth = { mod, usuario: a.currentUser };
+  }
+
+  async function responder(aprovar) {
+    for (const b of document.querySelectorAll("button")) b.disabled = true;
+    try {
+      mostrarAviso(aprovar ? "Entrando…" : "Avisando a IA…");
+      const cabecalhos = { "content-type": "application/json" };
+      if (aprovar) {
+        await entrar();
+        cabecalhos.authorization = "Bearer " + (await auth.mod.getIdToken(auth.usuario));
+      }
+      // Até o "não" passa pelo motor: só ele confere a assinatura do endereço de volta.
+      const r = await fetch(CFG.api + "/oauth/aprovar", {
+        method: "POST",
+        headers: cabecalhos,
+        body: JSON.stringify({ pedido, aprovar }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.redirecionar) throw new Error(j.erro || "o motor respondeu " + r.status);
+      mostrarAviso(aprovar ? "Pronto. Voltando para a sua IA…" : "Ok, não liguei. Voltando…");
+      location.assign(j.redirecionar);
+    } catch (e) {
+      mostrarAviso("Não deu certo: " + e.message);
+      for (const b of document.querySelectorAll("button")) b.disabled = false;
+    }
+  }
+  document.getElementById("sim").addEventListener("click", () => responder(true));
+  document.getElementById("nao").addEventListener("click", () => responder(false));
+</script>
+</body>
+</html>

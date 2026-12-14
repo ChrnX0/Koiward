@@ -427,7 +427,25 @@ Mais:
 - **Vantagem:** usa a assinatura que a pessoa já paga (assinatura não é chave
   de API) e não custa nada ao Koiward além de algumas requisições do Worker.
 - **Login:** OAuth com a mesma conta Google do app. Cada pessoa só vê e só
-  escreve nos dados dela.
+  escreve nos dados dela. Feito em `src/worker/oauth.js` (14/12/2026), pela
+  especificação de autorização do MCP de 2026-07-28 ([li em] Context7):
+  1. A IA chama o `/mcp` sem token e recebe 401 com
+     `resource_metadata="https://api.koiward.com/.well-known/oauth-protected-resource"`.
+  2. Lê os metadados (`/.well-known/oauth-authorization-server`): PKCE S256,
+     cliente por documento (CIMD) ou registro na hora em `/oauth/registrar`.
+  3. Manda a pessoa para `/oauth/autorizar`, que confere o pedido e leva à tela
+     `https://koiward.com/autorizar`. Lá ela entra com o Google e diz sim ou não.
+  4. A tela chama `/oauth/aprovar` com o login; o Worker cria uma concessão no
+     Coordenador dela e devolve o código (vale 1 minuto, uma vez só).
+  5. A IA troca o código em `/oauth/token` (confere PKCE, cliente, endereço de
+     volta e recurso) e recebe um token de acesso de 1 hora, preso ao `/mcp`, e
+     um de renovação de 60 dias, que gira a cada uso.
+  - Tudo é assinado com HMAC de uma chave derivada do `SEGREDO_COFRE`; o que
+    precisa de memória (concessão, código usado, versão da renovação) fica no
+    Coordenador da pessoa.
+  - Código usado duas vezes ou renovação antiga reusada derrubam a concessão.
+  - A pessoa vê e desliga as IAs ligadas em `GET/DELETE /api/concessoes`; o
+    acesso cai na hora. Os pedidos pendentes mostram o nome da IA que pediu.
 - **Limite:** o Koiward não controla o texto final que a IA de fora escreve.
   Ele garante que os números das ferramentas venham com fonte, hora e estado;
   a conferência de números do caminho 2 não alcança uma IA de fora.
@@ -660,11 +678,10 @@ Onde fica cada parte:
   estar em Authentication > Settings > Authorized domains.
 
 Ainda não feito:
-- o login OAuth que o Claude e o ChatGPT pedem para adicionar um conector
-  (hoje o `/mcp` aceita o mesmo token do app);
 - o cliente MCP de verdade (as fichas MCP ainda não são executadas);
-- o Mercado compartilhado, que espera uma fonte grátis que permita
-  redistribuir;
+- o Mercado compartilhado (uma busca servindo muita gente) para as fontes
+  abertas do catálogo; hoje cada Coordenador busca por si;
+- a tela do app que lista e desliga as IAs ligadas (a API já existe);
 - aviso fora do app (Telegram, notificação no celular); hoje os avisos ficam
   em `/api/avisos`.
 

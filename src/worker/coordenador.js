@@ -39,6 +39,9 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS avisos (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, texto TEXT NOT NULL, lido INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS buscas (ativo TEXT PRIMARY KEY, ultima INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS uso_ia (dia INTEGER PRIMARY KEY, perguntas INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS concessoes (id TEXT PRIMARY KEY, cliente TEXT NOT NULL, nome TEXT NOT NULL,
+        criada INTEGER NOT NULL, versao INTEGER NOT NULL DEFAULT 1, usada INTEGER);
+      CREATE TABLE IF NOT EXISTS codigos_usados (jti TEXT PRIMARY KEY, ate INTEGER NOT NULL);
     `);
     this.uid = this.sql.exec("SELECT uid FROM dono").toArray()[0]?.uid ?? null;
     this.pedidos = new PedidosPendentes(this.sql);
@@ -86,6 +89,9 @@ export class Coordenador {
       this.conferirDono(request.headers.get("x-koiward-uid"));
       const url = new URL(request.url);
       const corpo = ["POST", "PUT", "DELETE"].includes(request.method) ? await lerJson(request) : null;
+      // Pedido do MCP com token OAuth: a concessão precisa existir (a pessoa pode ter revogado).
+      this.concessao = request.headers.get("x-koiward-concessao");
+      if (this.concessao) this.conferirConcessao(this.concessao);
       const r = await this.rota(request.method, url.pathname, corpo, url);
       return Response.json(r);
     } catch (e) {
@@ -109,6 +115,15 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/conversa") return this.conversa(corpo);
     if (metodo === "GET" && p === "/api/pedidos") return { pedidos: this.pedidos.pendentes(this.uid, this.agora()) };
     if (metodo === "POST" && (m = p.match(/^\/api\/pedidos\/([^/]+)$/))) return this.decidirPedido(decodeURIComponent(m[1]), corpo);
+    if (metodo === "GET" && p === "/api/concessoes") return { concessoes: this.listarConcessoes() };
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/concessoes\/([^/]+)$/))) {
+      this.sql.exec("DELETE FROM concessoes WHERE id = ?", decodeURIComponent(m[1]));
+      return { ok: true };
+    }
+    // Rotas internas: o Worker só repassa /api/* e /mcp vindos de fora, então estas só vêm dele mesmo.
+    if (metodo === "POST" && p === "/interno/concessao") return this.criarConcessao(corpo);
+    if (metodo === "POST" && p === "/interno/codigo") return this.usarCodigo(corpo);
+    if (metodo === "POST" && p === "/interno/renovar") return this.renovarConcessao(corpo);
     if (metodo === "GET" && p === "/api/avisos") return { avisos: this.sql.exec("SELECT * FROM avisos ORDER BY ts DESC LIMIT 100").toArray() };
     throw erro(404, `rota não existe: ${metodo} ${p}`);
   }
@@ -295,8 +310,57 @@ export class Coordenador {
     return { texto: r.exibir, via: r.via, motivo: r.motivo ?? null };
   }
 
+  // --- concessões do login OAuth do MCP (src/worker/oauth.js) -------------------------
+
+  criarConcessao({ cliente, nome } = {}) {
+    if (!cliente || !nome) throw erro(400, "cliente e nome obrigatórios");
+    const id = `cc-${this.agora().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
+    this.sql.exec("INSERT INTO concessoes (id, cliente, nome, criada) VALUES (?, ?, ?, ?)", id, String(cliente), String(nome).slice(0, 80), this.agora());
+    return { gid: id };
+  }
+
+  conferirConcessao(gid) {
+    const l = this.sql.exec("SELECT id FROM concessoes WHERE id = ?", gid).toArray()[0];
+    if (!l) throw erro(401, "acesso revogado ou inexistente");
+    this.sql.exec("UPDATE concessoes SET usada = ? WHERE id = ?", this.agora(), gid);
+  }
+
+  /** Código de autorização: vale uma vez só. */
+  usarCodigo({ jti, gid, ate } = {}) {
+    this.sql.exec("DELETE FROM codigos_usados WHERE ate < ?", this.agora()); // limpa os vencidos
+    if (this.sql.exec("SELECT jti FROM codigos_usados WHERE jti = ?", String(jti)).toArray().length) {
+      // Código usado duas vezes: alguém pode tê-lo copiado. Revoga a concessão (OAuth 2.1, seção 4.1.3).
+      this.sql.exec("DELETE FROM concessoes WHERE id = ?", String(gid));
+      throw erro(400, "código já usado");
+    }
+    this.sql.exec("INSERT INTO codigos_usados (jti, ate) VALUES (?, ?)", String(jti), Number(ate) || this.agora());
+    const l = this.sql.exec("SELECT versao FROM concessoes WHERE id = ?", String(gid)).toArray()[0];
+    if (!l) throw erro(400, "concessão não existe");
+    return { ver: l.versao };
+  }
+
+  /** Token de renovação: cada um vale uma vez; o reuso de um antigo revoga tudo (rotação). */
+  renovarConcessao({ gid, ver } = {}) {
+    const l = this.sql.exec("SELECT versao FROM concessoes WHERE id = ?", String(gid)).toArray()[0];
+    if (!l) throw erro(400, "acesso revogado");
+    if (l.versao !== ver) {
+      this.sql.exec("DELETE FROM concessoes WHERE id = ?", String(gid));
+      throw erro(400, "token de renovação reusado: acesso revogado por segurança");
+    }
+    this.sql.exec("UPDATE concessoes SET versao = versao + 1 WHERE id = ?", String(gid));
+    return { ver: l.versao + 1 };
+  }
+
+  listarConcessoes() {
+    return this.sql.exec("SELECT id, nome, cliente, criada, usada FROM concessoes ORDER BY criada DESC").toArray();
+  }
+
   async mcp(msg) {
-    const atender = criarServidorMcp({ uid: this.uid, ferramentas: this.ferramentas(), pedidos: this.pedidos, relogio: this.agora, nomeCliente: "mcp" });
+    // Com token OAuth, o nome da IA que a pessoa aprovou aparece nos pedidos pendentes.
+    const nomeCliente = this.concessao
+      ? this.sql.exec("SELECT nome FROM concessoes WHERE id = ?", this.concessao).toArray()[0]?.nome ?? "mcp"
+      : "mcp";
+    const atender = criarServidorMcp({ uid: this.uid, ferramentas: this.ferramentas(), pedidos: this.pedidos, relogio: this.agora, nomeCliente });
     const resposta = await atender(msg);
     return resposta ?? {};
   }
