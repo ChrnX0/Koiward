@@ -9,6 +9,7 @@
   "use strict";
   // O que o protótipo entrega pela "porta" (ver scripts/montar-app.js).
   const { ST, POS, A, render, toast, num, $ } = window.TW;
+  const APARELHO = window.KoiwardAparelho; // cotações que o próprio celular busca (app/aparelho.js)
   const CFG = window.KOIWARD_CONFIG || {};
   const fb = CFG.firebase || {};
   const loginLigado = !!(fb.apiKey && fb.projectId && fb.appId);
@@ -60,7 +61,13 @@
   const semPreco = new Set();
   const creditos = new Set(); // créditos que a licença de cada fonte pede para mostrar
   function atualizarFaixa() {
-    mostrarFaixa([semPreco.size ? "Sem cotação agora: " + [...semPreco].join(", ") + "." : "", creditos.size ? [...creditos].join(" · ") + "." : ""].filter(Boolean).join(" "));
+    const falta = [...semPreco].filter((t) => POS[t]);
+    const outros = [...semPreco].filter((t) => !POS[t]);
+    mostrarFaixa([
+      falta.length ? "Sem cotação agora: " + falta.join(", ") + " (" + (falta.length > 1 ? "contados" : "contado") + " pelo preço de compra)." : "",
+      outros.length ? "Sem cotação agora: " + outros.join(", ") + "." : "",
+      creditos.size ? [...creditos].join(" · ") + "." : "",
+    ].filter(Boolean).join(" "));
   }
   async function cotar(ativos) {
     await Promise.all(ativos.map(async (t) => {
@@ -69,10 +76,17 @@
       try {
         // O desenho converte em reais tudo que não é da B3 pelo dólar: cripto vem então em dólar (BTC-USD).
         const codigo = a.m === "Cripto" && !t.endsWith("-USD") ? t + "-USD" : t;
-        const c = await api("GET", "/api/cotacao/" + encodeURIComponent(codigo));
-        if (c.mostrar && c.mostrar.preco > 0) { a.p = c.mostrar.preco; a.d = 0; a.w = 0; a.real = 1; semPreco.delete(t); }
+        let c = null;
+        try { c = await api("GET", "/api/cotacao/" + encodeURIComponent(codigo)); } catch { c = null; }
+        let preco = c && c.mostrar && c.mostrar.preco > 0 ? c.mostrar.preco : 0, credito = c && c.mostrar ? c.atribuicao : null;
+        // O motor não trouxe: as fontes abertas atendem o aparelho direto.
+        if (!preco && APARELHO && a.m === "Cripto") {
+          const d = await APARELHO.cripto(codigo, fetch.bind(window));
+          if (d) { preco = d.preco; credito = d.atribuicao; }
+        }
+        if (preco) { a.p = preco; a.d = 0; a.w = 0; a.real = 1; a.porCusto = 0; semPreco.delete(t); }
         else semPreco.add(t);
-        if (c.atribuicao) creditos.add(c.atribuicao);
+        if (credito) creditos.add(credito);
       } catch { semPreco.add(t); }
     }));
     atualizarFaixa();
@@ -80,14 +94,19 @@
   // Dólar do Banco Central (PTAX venda) no lugar do valor fixo do desenho.
   async function atualizarDolar() {
     if (typeof window.TW.fx !== "function") return;
+    let preco = 0, credito = null;
     try {
       const c = await api("GET", "/api/cotacao/USDBRL");
-      if (c.mostrar && c.mostrar.preco > 0) {
-        window.TW.fx(c.mostrar.preco);
-        if (c.atribuicao) { creditos.add(c.atribuicao); atualizarFaixa(); }
-        render();
-      }
-    } catch { /* fica o valor do desenho; a faixa já avisa o que não veio */ }
+      if (c.mostrar && c.mostrar.preco > 0) { preco = c.mostrar.preco; credito = c.atribuicao; }
+    } catch { /* tenta direto do aparelho */ }
+    if (!preco && APARELHO) {
+      const d = await APARELHO.dolar(fetch.bind(window));
+      if (d) { preco = d.preco; credito = d.atribuicao; }
+    }
+    if (!preco) return; // fica o valor do desenho
+    window.TW.fx(preco);
+    if (credito) { creditos.add(credito); atualizarFaixa(); }
+    // Quem chama (carregar) desenha a tela depois.
   }
   let cotando = false;
   async function cotarFaltantes() {
@@ -105,16 +124,21 @@
       ]);
       if (typeof ST.ativarReal === "function") ST.ativarReal(); // tira tudo que é exemplo
       for (const k of Object.keys(POS)) delete POS[k];
-      for (const p of posicoes) { POS[p.ativo] = [p.quantidade, p.precoMedio]; garantirAtivo(p.ativo, p.moeda).real = 0; }
+      for (const p of posicoes) {
+        POS[p.ativo] = [p.quantidade, p.precoMedio];
+        const a = garantirAtivo(p.ativo, p.moeda);
+        // Até chegar a cotação, a posição vale o que custou (o desenho traz preços de
+        // exemplo, como BTC a 96.400, que não podem entrar no patrimônio de ninguém).
+        if (!a.real) { a.p = APARELHO ? APARELHO.precoProvisorio(p) : p.precoMedio; a.d = 0; a.w = 0; a.porCusto = 1; }
+      }
       ST.rAl = alertas || [];
       ST.rAv = avisos || [];
-      await cotar(posicoes.map((p) => p.ativo));
+      await Promise.all([cotar(posicoes.map((p) => p.ativo)), atualizarDolar()]);
       // Sem posição e sem ter passado pelo primeiro uso: abre o primeiro uso.
       ST.state = posicoes.length || ST.obok ? "normal" : "empty";
       if (typeof $ === "function" && $("#st")) $("#st").value = ST.state;
       render();
       cotarFaltantes();
-      atualizarDolar();
       oferecerAvisos();
     } catch (e) {
       mostrarFaixa("Não consegui falar com o motor: " + e.message);
@@ -124,9 +148,12 @@
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
   // pessoa ainda não decidiu. O pedido de permissão só sai depois do toque dela.
+  let avisosOferecidos = false; // a carteira recarrega a cada lançamento: o convite entra uma vez só
   function oferecerAvisos() {
+    if (avisosOferecidos) return;
     if (!CFG.vapidPublica || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
     if (Notification.permission === "denied") return;
+    avisosOferecidos = true;
     navigator.serviceWorker.ready.then((reg) => reg.pushManager.getSubscription()).then((ja) => {
       if (ja) return enviarInscricao(ja).catch(() => {}); // já inscrito: garante que o motor sabe
       const b = document.createElement("button");

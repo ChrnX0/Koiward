@@ -1,0 +1,74 @@
+// Partes do app que rodam no navegador: leitura dos números digitados e as cotações
+// que o próprio aparelho busca quando o motor não traz (app/aparelho.js).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const raiz = new URL("../", import.meta.url);
+const html = readFileSync(new URL("app/index.html", raiz), "utf8");
+
+function carregarAparelho() {
+  const caixa = { setTimeout, clearTimeout, AbortController };
+  vm.runInNewContext(readFileSync(new URL("app/aparelho.js", raiz), "utf8"), caixa);
+  return caixa.KoiwardAparelho;
+}
+const resposta = (corpo, ok = true) => async () => ({ ok, json: async () => corpo });
+
+test("número digitado: vírgula é decimal; ponto só é milhar no formato 1.234", () => {
+  const codigo = /function num\(s\)\{.*?\}(?=\n|function |const |let )/.exec(html)?.[0];
+  assert.ok(codigo, "achei a função num no app");
+  const num = vm.runInNewContext(`(${codigo.replace("function num", "function")})`);
+  const casos = [
+    ["0,01", 0.01], ["0.01", 0.01], ["0.001", 0.001], ["1.00", 1], ["1.5", 1.5], ["0.5", 0.5],
+    ["10", 10], ["96.400", 96400], ["96.400,50", 96400.5], ["1.234.567", 1234567], ["268.000,00", 268000],
+    [" 2,5 ", 2.5], ["0.100", 0.1],
+  ];
+  for (const [entrada, esperado] of casos) assert.equal(num(entrada), esperado, entrada);
+});
+
+test("o app carrega aparelho.js antes da ponte com o motor", () => {
+  const a = html.indexOf('<script src="/aparelho.js">'), d = html.indexOf('<script src="/dados.js">');
+  assert.ok(a > 0 && d > a);
+  assert.match(readFileSync(new URL("app/sw.js", raiz), "utf8"), /"\/aparelho\.js"/);
+});
+
+test("cripto direto da CoinPaprika: pede o código dela, sem cookie, e lê o preço em dólar", async () => {
+  const ap = carregarAparelho();
+  const pedidos = [];
+  const fetch = async (url, opcoes) => {
+    pedidos.push({ url, opcoes });
+    return { ok: true, json: async () => ({ id: "btc-bitcoin", quotes: { USD: { price: 46396.15 } } }) };
+  };
+  const r = await ap.cripto("BTC-USD", fetch);
+  assert.deepEqual({ ...r }, { preco: 46396.15, moeda: "USD", atribuicao: "Powered by Coinpaprika" });
+  assert.equal(pedidos[0].url, "https://api.coinpaprika.com/v1/tickers/btc-bitcoin?quotes=USD");
+  assert.equal(pedidos[0].opcoes.credentials, "omit");
+  assert.equal(pedidos[0].opcoes.redirect, "error");
+  assert.equal(await ap.cripto("PETR4", fetch), null); // fora da lista: nem pede
+  assert.equal(pedidos.length, 1);
+});
+
+test("cripto: limite estourado, resposta de outra moeda ou preço estranho viram 'sem cotação'", async () => {
+  const ap = carregarAparelho();
+  assert.equal(await ap.cripto("BTC", resposta({ type: "payment_required" }, false)), null);
+  assert.equal(await ap.cripto("BTC", resposta({ id: "eth-ethereum", quotes: { USD: { price: 3000 } } })), null);
+  assert.equal(await ap.cripto("BTC", resposta({ id: "btc-bitcoin", quotes: { USD: { price: -1 } } })), null);
+  assert.equal(await ap.cripto("BTC", async () => { throw new Error("sem rede"); }), null);
+});
+
+test("dólar direto do Banco Central (série 1), com faixa de bom senso", async () => {
+  const ap = carregarAparelho();
+  const r = await ap.dolar(resposta([{ data: "14/12/2026", valor: "5.7686" }]));
+  assert.equal(r.preco, 5.7686);
+  assert.equal(r.atribuicao, "Fonte: Banco Central do Brasil (ODbL)");
+  assert.equal(await ap.dolar(resposta([{ data: "14/12/2026", valor: "576.86" }])), null);
+  assert.equal(await ap.dolar(resposta("<html>"), null), null);
+  assert.equal(await ap.dolar(resposta([], false)), null);
+});
+
+test("sem cotação, a posição vale o preço de compra, nunca um preço de exemplo", () => {
+  const ap = carregarAparelho();
+  assert.equal(ap.precoProvisorio({ ativo: "BTC", quantidade: 0.01, precoMedio: 46000, moeda: "USD" }), 46000);
+  assert.equal(ap.precoProvisorio({ ativo: "BTC", quantidade: 1 }), 0);
+});
