@@ -171,7 +171,7 @@
       <label class="field" style="margin-top:12px"><span>Nome que os amigos veem</span><input id="kw-nome" maxlength="40" value="${nome}" autocomplete="name"></label>
       <label class="sw" style="padding:0 0 12px"><span class="t">Tenho 18 anos ou mais</span><input type="checkbox" class="tog" id="kw-18" aria-label="Tenho 18 anos ou mais"></label>
       <button class="btn pri wide" data-kws="criar-perfil">Criar perfil</button>
-      <p class="note" style="margin-top:8px">Regras da casa: nada de combinar compra ou venda em grupo, repassar informação não pública, links, apostas ou cobrar por dica. Quem fizer sai do círculo. Dá para apagar tudo da parte social a qualquer momento, em Você.</p></div></div>`;
+      <p class="note" style="margin-top:8px">Regras da casa: nada de combinar compra ou venda em grupo, repassar informação não pública, links, apostas ou cobrar por dica. Quem fizer sai do círculo. Dá para apagar tudo da parte social a qualquer momento, em Você. Como os dados são tratados: <a href="/privacidade" target="_blank" rel="noopener">privacidade</a>.</p></div></div>`;
   }
 
   function vCirculos() {
