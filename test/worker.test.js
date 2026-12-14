@@ -210,3 +210,48 @@ test("CORS: só a origem do app na lista recebe permissão; /mcp e origem estran
   const nada = await pedir("/api/posicoes", { metodo: "OPTIONS", origem: "https://koiward.vercel.app", tok: null });
   assert.equal(nada.status, 403);
 });
+
+test("lançamentos: listar, corrigir e apagar refazem a posição; conta que não fecha é recusada sem mudar nada", async () => {
+  const amb = ambiente();
+  const lancar = (d) => chamar(amb, "POST", "/api/lancamentos", { tipo: "compra", taxas: 0, moeda: "USD", ...d });
+  await lancar({ ativo: "BTC", quantidade: 100, preco: 46000, data: "2026-12-14" }); // o "100" que devia ser 0,01
+  await lancar({ ativo: "BTC", quantidade: 1, preco: 50000, data: "2026-12-10" });
+  await lancar({ ativo: "BTC", tipo: "venda", quantidade: 0.5, preco: 47000, data: "2026-12-12" });
+  const lista = (await chamar(amb, "GET", "/api/lancamentos?ativo=btc")).json.lancamentos;
+  assert.deepEqual(lista.map((l) => [l.data, l.tipo, l.quantidade]), [["2026-12-10", "compra", 1], ["2026-12-12", "venda", 0.5], ["2026-12-14", "compra", 100]]);
+  const posicao = async () => (await chamar(amb, "GET", "/api/posicoes")).json.posicoes.find((p) => p.ativo === "BTC");
+
+  // Corrige o 100 para 0,01: a posição é refeita em ordem de data.
+  const errado = lista[2].id;
+  assert.equal((await chamar(amb, "PATCH", `/api/lancamentos/${errado}`, { quantidade: 0.01 })).status, 200);
+  let p = await posicao();
+  assert.ok(Math.abs(p.quantidade - 0.51) < 1e-9);
+  assert.ok(Math.abs(p.precoMedio - (0.5 * 50000 + 0.01 * 46000) / 0.51) < 1e-6);
+
+  // Apagar a compra de 10/12 deixaria a venda de 12/12 maior que a posição: recusa, nada muda.
+  const r = await chamar(amb, "DELETE", `/api/lancamentos/${lista[0].id}`);
+  assert.equal(r.status, 409);
+  assert.match(r.json.erro, /venda de 2026-12-12/);
+  assert.equal((await chamar(amb, "GET", "/api/lancamentos?ativo=BTC")).json.lancamentos.length, 3);
+  assert.ok(Math.abs((await posicao()).quantidade - 0.51) < 1e-9);
+
+  // Corrigir a data da venda para antes da compra também não fecha.
+  assert.equal((await chamar(amb, "PATCH", `/api/lancamentos/${lista[1].id}`, { data: "2026-12-01" })).status, 409);
+
+  // Apaga a venda e depois tudo: a posição some da carteira.
+  assert.equal((await chamar(amb, "DELETE", `/api/lancamentos/${lista[1].id}`)).status, 200);
+  assert.ok(Math.abs((await posicao()).quantidade - 1.01) < 1e-9);
+  for (const l of (await chamar(amb, "GET", "/api/lancamentos?ativo=BTC")).json.lancamentos) await chamar(amb, "DELETE", `/api/lancamentos/${l.id}`);
+  assert.equal(await posicao(), undefined);
+  assert.equal((await chamar(amb, "DELETE", "/api/lancamentos/999")).status, 404);
+  assert.equal((await chamar(amb, "PATCH", `/api/lancamentos/${errado}`, { quantidade: -1 })).status, 404); // já apagado
+});
+
+test("lançamentos de uma pessoa não aparecem para outra", async () => {
+  const amb = ambiente();
+  await chamar(amb, "POST", "/api/lancamentos", { ativo: "VALE3", tipo: "compra", quantidade: 10, preco: 60, data: "2026-12-01" });
+  const id = (await chamar(amb, "GET", "/api/lancamentos")).json.lancamentos[0].id;
+  const outro = token({ sub: "beto" });
+  assert.deepEqual((await chamar(amb, "GET", "/api/lancamentos", undefined, outro)).json.lancamentos, []);
+  assert.equal((await chamar(amb, "DELETE", `/api/lancamentos/${id}`, undefined, outro)).status, 404);
+});

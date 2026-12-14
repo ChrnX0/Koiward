@@ -100,7 +100,7 @@ export class Coordenador {
     try {
       this.conferirDono(request.headers.get("x-koiward-uid"));
       const url = new URL(request.url);
-      const corpo = ["POST", "PUT", "DELETE"].includes(request.method) ? await lerJson(request) : null;
+      const corpo = ["POST", "PUT", "PATCH", "DELETE"].includes(request.method) ? await lerJson(request) : null;
       // Pedido do MCP com token OAuth: a concessão precisa existir (a pessoa pode ter revogado).
       this.concessao = request.headers.get("x-koiward-concessao");
       if (this.concessao) this.conferirConcessao(this.concessao);
@@ -124,6 +124,9 @@ export class Coordenador {
     if (metodo === "DELETE" && (m = p.match(/^\/api\/alertas\/([^/]+)$/))) { this.motor().alertas.apagar(decodeURIComponent(m[1])); return { ok: true }; }
     if (metodo === "GET" && p === "/api/posicoes") return { posicoes: this.listarPosicoes() };
     if (metodo === "POST" && p === "/api/lancamentos") return this.lancar(corpo, "app");
+    if (metodo === "GET" && p === "/api/lancamentos") return { lancamentos: this.listarLancamentos(url.searchParams.get("ativo")) };
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.apagarLancamento(Number(m[1]));
+    if (metodo === "PATCH" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.corrigirLancamento(Number(m[1]), corpo);
     if (metodo === "POST" && p === "/api/conversa") return this.conversa(corpo);
     if (metodo === "GET" && p === "/api/pedidos") return { pedidos: this.pedidos.pendentes(this.uid, this.agora()) };
     if (metodo === "POST" && (m = p.match(/^\/api\/pedidos\/([^/]+)$/))) return this.decidirPedido(decodeURIComponent(m[1]), corpo);
@@ -327,6 +330,72 @@ export class Coordenador {
     this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ativo, tipo, quantidade, preco, data, taxas, moeda, origem);
     this.sql.exec("INSERT INTO posicoes (ativo, quantidade, preco_medio, moeda) VALUES (?, ?, ?, ?) ON CONFLICT(ativo) DO UPDATE SET quantidade = excluded.quantidade, preco_medio = excluded.preco_medio, moeda = excluded.moeda", ativo, q, pm, moeda);
     return { ok: true, ativo, quantidade: q, precoMedio: pm };
+  }
+
+  listarLancamentos(ativo) {
+    if (ativo) {
+      ativo = String(ativo).toUpperCase();
+      if (!ATIVO.test(ativo)) throw erro(400, "código de ativo inválido");
+      return this.sql.exec("SELECT id, ativo, tipo, quantidade, preco, data, taxas, moeda, origem FROM lancamentos WHERE ativo = ? ORDER BY data, id", ativo).toArray();
+    }
+    return this.sql.exec("SELECT id, ativo, tipo, quantidade, preco, data, taxas, moeda, origem FROM lancamentos ORDER BY data, id").toArray();
+  }
+
+  /**
+   * Refaz a posição de um ativo a partir de todos os lançamentos, em ordem de data.
+   * Recusa (sem mudar nada) se, em algum momento, uma venda passar do que havia.
+   */
+  refazerPosicao(lancamentos) {
+    let q = 0, pm = 0, moeda = null;
+    for (const l of lancamentos) {
+      if (moeda && l.moeda !== moeda) throw erro(409, "lançamentos deste ativo em moedas diferentes");
+      moeda = l.moeda;
+      if (l.tipo === "compra") { pm = (q * pm + l.quantidade * l.preco + (l.taxas ?? 0)) / (q + l.quantidade); q += l.quantidade; }
+      else {
+        if (l.quantidade > q + 1e-12) throw erro(409, `a venda de ${l.data} passaria a ser maior que a posição`);
+        q -= l.quantidade;
+        if (q < 1e-12) { q = 0; pm = 0; } // zerou: a próxima compra começa um preço médio novo
+      }
+    }
+    return { quantidade: q, precoMedio: pm, moeda };
+  }
+
+  gravarPosicao(ativo, { quantidade, precoMedio, moeda }) {
+    if (!moeda) { this.sql.exec("DELETE FROM posicoes WHERE ativo = ?", ativo); return; }
+    this.sql.exec("INSERT INTO posicoes (ativo, quantidade, preco_medio, moeda) VALUES (?, ?, ?, ?) ON CONFLICT(ativo) DO UPDATE SET quantidade = excluded.quantidade, preco_medio = excluded.preco_medio, moeda = excluded.moeda",
+      ativo, quantidade, precoMedio, moeda);
+  }
+
+  lancamento(id) {
+    const l = this.sql.exec("SELECT * FROM lancamentos WHERE id = ?", id).toArray()[0];
+    if (!l) throw erro(404, "lançamento não existe");
+    return l;
+  }
+
+  /** Apaga um lançamento e refaz a posição. Se a conta não fecha sem ele, nada muda. */
+  apagarLancamento(id) {
+    const l = this.lancamento(id);
+    const resto = this.listarLancamentos(l.ativo).filter((x) => x.id !== id);
+    const pos = this.refazerPosicao(resto); // confere antes de apagar
+    this.sql.exec("DELETE FROM lancamentos WHERE id = ?", id);
+    this.gravarPosicao(l.ativo, pos);
+    return { ok: true, ativo: l.ativo, quantidade: pos.quantidade, precoMedio: pos.precoMedio };
+  }
+
+  /** Corrige quantidade, preço, data, taxas ou tipo de um lançamento e refaz a posição. */
+  corrigirLancamento(id, corpo = {}) {
+    const l = this.lancamento(id);
+    const novo = { ...l };
+    if (corpo.tipo !== undefined) { if (!["compra", "venda"].includes(corpo.tipo)) throw erro(400, "tipo deve ser compra ou venda"); novo.tipo = corpo.tipo; }
+    for (const k of ["quantidade", "preco"]) if (corpo[k] !== undefined) { if (!(Number(corpo[k]) > 0)) throw erro(400, `${k} inválido`); novo[k] = Number(corpo[k]); }
+    if (corpo.taxas !== undefined) { if (!(Number(corpo.taxas) >= 0)) throw erro(400, "taxas inválidas"); novo.taxas = Number(corpo.taxas); }
+    if (corpo.data !== undefined) { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(corpo.data))) throw erro(400, "data deve ser AAAA-MM-DD"); novo.data = String(corpo.data); }
+    const todos = this.listarLancamentos(l.ativo).map((x) => (x.id === id ? novo : x))
+      .sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id));
+    const pos = this.refazerPosicao(todos); // confere antes de gravar
+    this.sql.exec("UPDATE lancamentos SET tipo = ?, quantidade = ?, preco = ?, data = ?, taxas = ? WHERE id = ?", novo.tipo, novo.quantidade, novo.preco, novo.data, novo.taxas, id);
+    this.gravarPosicao(l.ativo, pos);
+    return { ok: true, ativo: l.ativo, quantidade: pos.quantidade, precoMedio: pos.precoMedio };
   }
 
   // --- conversa e MCP ------------------------------------------------------------------------
