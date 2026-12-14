@@ -112,6 +112,8 @@ function percentuais(obj, { chaves = null, max = 40 } = {}) {
 
 export class Social {
   constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
     this.sql = ctx.storage.sql;
     this.agora = env.__relogio ?? Date.now;
     this.sorte = env.__sorte ?? ((n) => crypto.getRandomValues(new Uint8Array(n)));
@@ -135,7 +137,11 @@ export class Social {
         criado_em INTEGER NOT NULL, PRIMARY KEY (circulo, ativo));
       CREATE TABLE IF NOT EXISTS contrapontos (item TEXT NOT NULL, uid TEXT NOT NULL, texto TEXT NOT NULL, criado_em INTEGER NOT NULL,
         visivel_em INTEGER NOT NULL, considerado INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (item, uid));
-      CREATE TABLE IF NOT EXISTS denuncias (item TEXT NOT NULL, uid TEXT NOT NULL, motivo TEXT NOT NULL, criado_em INTEGER NOT NULL, PRIMARY KEY (item, uid));`);
+      CREATE TABLE IF NOT EXISTS denuncias (item TEXT NOT NULL, uid TEXT NOT NULL, motivo TEXT NOT NULL, criado_em INTEGER NOT NULL, PRIMARY KEY (item, uid));
+      CREATE TABLE IF NOT EXISTS controle (chave TEXT PRIMARY KEY, valor INTEGER NOT NULL);`);
+    // Aviso das 18h no celular (liga e desliga em Você). Banco antigo não tem a coluna.
+    try { this.sql.exec("SELECT aviso FROM perfis LIMIT 0"); }
+    catch { this.sql.exec("ALTER TABLE perfis ADD COLUMN aviso INTEGER NOT NULL DEFAULT 1"); }
   }
 
   async fetch(request) {
@@ -211,6 +217,7 @@ export class Social {
     const partilha = Object.fromEntries(Object.keys(base).map((k) => [k, c.partilha && k in c.partilha ? (c.partilha[k] ? 1 : 0) : base[k]]));
     if (atual) {
       this.sql.exec("UPDATE perfis SET nome = ?, partilha = ? WHERE uid = ?", nome, JSON.stringify(partilha), uid);
+      if (typeof c.aviso === "boolean") this.sql.exec("UPDATE perfis SET aviso = ? WHERE uid = ?", c.aviso ? 1 : 0, uid);
     } else {
       const cor = [...this.sorte(1)][0] % 360;
       this.sql.exec("INSERT INTO perfis (uid, pid, nome, cor, partilha, criado_em) VALUES (?, ?, ?, ?, ?, ?)", uid, this.id(10), nome, cor, JSON.stringify(partilha), this.agora());
@@ -411,6 +418,7 @@ export class Social {
     this.sql.exec(`INSERT INTO itens (id, circulo, autor, tipo, ativo, texto, dados, criado_em, visivel_em, rever_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id, circulo, uid, tipo, ativo, texto || (tipo === "pacto" ? `Não vendo ${ativo} antes de ${dados.ate.split("-").reverse().join("/")}.` : ""), JSON.stringify(dados), agora, fimDoDia(agora), rever);
     if (tipo === "pergunta" && Number.isFinite(Number(c.p))) this.votar(uid, id, { p: c.p });
+    this.agendarAviso();
     return { id, visivel_em: fimDoDia(agora), estado: this.estado(uid) };
   }
 
@@ -455,6 +463,7 @@ export class Social {
     const como = ["app", "manual"].includes(conferido) ? conferido : "manual";
     this.sql.exec("UPDATE itens SET res = ?, res_texto = ?, res_em = ?, res_vale = ?, dados = json_set(dados, '$.conferido', ?) WHERE id = ?",
       res, nota, agora, fimDoDia(agora), como, id);
+    this.agendarAviso();
     return { ok: true, estado: this.estado(uid) };
   }
 
@@ -533,6 +542,68 @@ export class Social {
     return { ok: true, estado: this.estado(uid) };
   }
 
+  // ---------- aviso das 18h ----------
+  /** Marca o alarme para 18h05 de Brasília (21h05 UTC), quando o que é dos outros fica visível. */
+  agendarAviso() {
+    const st = this.ctx.storage;
+    if (typeof st.setAlarm !== "function") return;
+    const quando = fimDoDia(this.agora()) + 5 * 60_000;
+    // setAlarm troca o alarme; todos os pedidos do dia dão a mesma hora, então tanto faz qual chega.
+    return st.setAlarm(quando);
+  }
+
+  /**
+   * Às 18h05: para cada pessoa com o aviso ligado, conta o que ficou visível para ela
+   * desde a última rodada (teses, palpites, pactos, perguntas e resultados de outras
+   * pessoas dos círculos dela) e manda um aviso só, sem ativo nem texto (a tela de
+   * bloqueio do celular é vista por qualquer um). Quem não tem novidade não recebe nada.
+   */
+  async alarm() {
+    const agora = this.agora();
+    const desde = this.um("SELECT valor FROM controle WHERE chave = 'ultimo_aviso'")?.valor ?? agora - 24 * HORA;
+    const avisos = this.contarNovidades(desde, agora);
+    this.sql.exec("INSERT INTO controle (chave, valor) VALUES ('ultimo_aviso', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor", agora);
+    const ns = this.env.COORDENADOR;
+    for (const [uid, texto] of avisos) {
+      if (!ns) break;
+      try {
+        await ns.get(ns.idFromName(uid)).fetch(new Request("https://interno/interno/aviso-social", {
+          method: "POST", headers: { "x-koiward-uid": uid, "content-type": "application/json" }, body: JSON.stringify({ texto }) }));
+      } catch { /* uma pessoa que falhou não impede as outras */ }
+    }
+    // Ainda há coisa para ficar visível amanhã? Marca de novo.
+    if (this.um("SELECT 1 AS x FROM itens WHERE apagado = 0 AND (visivel_em > ? OR res_vale > ?) LIMIT 1", agora, agora)) await this.agendarAviso();
+    return avisos.length;
+  }
+
+  /** [uid, texto] para quem tem novidade entre `desde` e `ate`. */
+  contarNovidades(desde, ate) {
+    const novos = this.todos(`SELECT id, circulo, autor, tipo, visivel_em, res_vale FROM itens WHERE apagado = 0
+      AND ((visivel_em > ? AND visivel_em <= ?) OR (res_vale > ? AND res_vale <= ?))`, desde, ate, desde, ate);
+    if (!novos.length) return [];
+    const porPessoa = new Map();
+    for (const it of novos) {
+      for (const { uid } of this.todos("SELECT uid FROM membros WHERE circulo = ?", it.circulo)) {
+        if (uid === it.autor || this.bloqueado(uid, it.autor)) continue;
+        if (this.um("SELECT 1 AS x FROM denuncias WHERE item = ? AND uid = ?", it.id, uid)) continue;
+        if (it.tipo === "tese" && !this.partilha(it.autor).teses) continue;
+        if (it.tipo === "palpite" && !this.partilha(it.autor).palpites) continue;
+        const nome = this.um("SELECT nome FROM circulos WHERE id = ?", it.circulo)?.nome ?? "círculo";
+        const m = porPessoa.get(uid) ?? new Map();
+        m.set(nome, (m.get(nome) ?? 0) + 1);
+        porPessoa.set(uid, m);
+      }
+    }
+    const out = [];
+    for (const [uid, m] of porPessoa) {
+      if (this.perfil(uid)?.aviso === 0) continue;
+      const partes = [...m].sort((a, b) => a[0].localeCompare(b[0], "pt-BR")).map(([n, k]) => `${n} (${k})`);
+      const total = [...m.values()].reduce((s, k) => s + k, 0);
+      out.push([uid, `${total} ${total === 1 ? "novidade" : "novidades"} nos seus círculos: ${partes.join(", ")}.`]);
+    }
+    return out;
+  }
+
   // ---------- leitura ----------
   /** Tudo o que esta pessoa pode ver, já filtrado. */
   estado(uid) {
@@ -548,7 +619,7 @@ export class Social {
       uid, agora + 7 * DIA).filter((l) => l.tipo === "tese" || l.rever_em <= agora).map((l) => ({ ...l, dados: JSON.parse(l.dados),
         contrapontos: l.tipo === "tese" ? this.todos("SELECT texto FROM contrapontos WHERE item = ?", l.id).map((c) => c.texto) : undefined }));
     return {
-      perfil: { pid: eu.pid, nome: eu.nome, cor: eu.cor, partilha: JSON.parse(eu.partilha), criado_em: eu.criado_em },
+      perfil: { pid: eu.pid, nome: eu.nome, cor: eu.cor, partilha: JSON.parse(eu.partilha), criado_em: eu.criado_em, aviso: eu.aviso !== 0 },
       placar: this.placar(uid), constancia: this.constanciaDe(uid), retrato: this.retratoVisto(uid, uid),
       amigos, circulos, pendentes, agora,
       convites: this.todos("SELECT codigo, circulo, expira_em, usos FROM convites WHERE dono = ? AND expira_em > ?", uid, agora),
