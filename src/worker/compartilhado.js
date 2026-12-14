@@ -54,7 +54,10 @@ export class Compartilhado {
   }
 
   async buscarDolar() {
-    const r = await this.fetchExterno(URL_DOLAR, { headers: { accept: "application/json" }, redirect: "error" });
+    // "manual" (e não "error", que a Cloudflare recusa sem uma opção extra):
+    // um redirecionamento vira erro aqui embaixo, nunca é seguido.
+    const r = await this.fetchExterno(URL_DOLAR, { headers: { accept: "application/json" }, redirect: "manual" });
+    if (r.type === "opaqueredirect" || (r.status >= 300 && r.status < 400)) throw new Error(`Ipeadata redirecionou (HTTP ${r.status})`);
     if (!r.ok) throw new Error(`Ipeadata respondeu HTTP ${r.status}`);
     const texto = await r.text();
     if (texto.length > MAX_BYTES) throw new Error("resposta do Ipeadata grande demais");
