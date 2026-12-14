@@ -697,8 +697,18 @@ Ainda não feito:
 - o Mercado compartilhado (uma busca servindo muita gente) para as fontes
   abertas do catálogo; hoje cada Coordenador busca por si;
 - a tela do app que lista e desliga as IAs ligadas (a API já existe);
-- aviso fora do app (Telegram, notificação no celular); hoje os avisos ficam
-  em `/api/avisos`.
+- aviso por Telegram e WhatsApp: precisam de um bot ou conta do Koiward
+  (o Paulo cria; o código entra depois).
+
+Avisos no celular (14/12/2026): `src/worker/push.js` faz Web Push só com
+WebCrypto: cifra RFC 8291 (aes128gcm) e assinatura VAPID (ES256). O app oferece
+"Receber alertas no celular" na faixa do topo; a inscrição vai para
+`POST /api/push` e fica no Coordenador (até 10 aparelhos, só serviços de push
+conhecidos: Google, Mozilla, Apple, Microsoft). Quando um alerta dispara, o
+aviso vai para todos os aparelhos; aparelho que desligou (404/410) sai da lista.
+Sem `VAPID_PUBLICA` e `VAPID_PRIVADA_JWK` no Worker, nada é enviado e o aviso
+fica só em `/api/avisos`. [não verificado] No iPhone, push na web só funciona
+com o app adicionado à tela de início.
 
 Para publicar o motor de novo (no Dell, com o Wrangler logado na conta pessoal):
 1. `npx wrangler secret put SEGREDO_COFRE -c wrangler.koiward.toml` com um
