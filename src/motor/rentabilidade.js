@@ -105,3 +105,41 @@ export function twr(fotos, fluxos) {
 }
 
 const arred = (v) => Math.round(v * 100) / 100;
+
+/**
+ * Rentabilidade da carteira por período, a partir das fotos diárias:
+ * hoje (contra a última foto de antes de hoje), no mês, no ano e desde o início.
+ * Para cada período: retorno pelo tempo (TWR, em %) e ganho em reais
+ * (valor final − valor inicial − o que entrou + o que saiu).
+ * Sem foto antes do início do período, conta a partir da primeira foto
+ * (marcado "parcial"); sem duas fotos, o período fica null.
+ */
+export function periodos(fotos, fluxos, hoje) {
+  const ord = [...fotos].filter((f) => f.valor >= 0).sort((a, b) => (a.data < b.data ? -1 : 1));
+  if (ord.length < 2) return { hoje: null, mes: null, ano: null, inicio: null };
+  const indice = new Map(twr(ord, fluxos).map((x) => [x.data, x.indice]));
+  const ultima = ord.at(-1);
+  const calc = (inicioPeriodo) => {
+    let base = null;
+    for (const f of ord) if (f.data < inicioPeriodo) base = f;
+    const parcial = !base;
+    base ??= ord[0];
+    if (base.data >= ultima.data) return null;
+    let entrou = 0;
+    for (const [d, v] of fluxos) if (d > base.data && d <= ultima.data) entrou += v;
+    return {
+      retorno: Math.round((indice.get(ultima.data) / indice.get(base.data) - 1) * 1e4) / 1e2, // em %, 2 casas
+      ganho: Math.round((ultima.valor - base.valor - entrou) * 100) / 100,
+      desde: base.data,
+      ate: ultima.data,
+      parcial,
+    };
+  };
+  const inicio = calc("0000-00-00");
+  return {
+    hoje: ultima.data === hoje ? calc(hoje) : null, // sem foto de hoje, não há "hoje"
+    mes: calc(hoje.slice(0, 8) + "01"),
+    ano: calc(hoje.slice(0, 5) + "01-01"),
+    inicio: inicio && { ...inicio, parcial: false },
+  };
+}

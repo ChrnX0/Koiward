@@ -146,9 +146,9 @@
       // Sem posição e sem ter passado pelo primeiro uso: abre o primeiro uso.
       ST.state = posicoes.length || ST.obok ? "normal" : "empty";
       if (typeof $ === "function" && $("#st")) $("#st").value = ST.state;
+      historico = null; // lançamentos podem ter mudado: a comparação é refeita
       render();
       fotografar();
-      historico = null; // a comparação é refeita com a foto nova
       cotarFaltantes();
       oferecerAvisos();
       oferecerChaveCripto();
@@ -294,7 +294,12 @@
     const caixa = t.r.filter((x) => !x.ign);
     const valor = caixa.reduce((s, x) => s + x.v, 0), investido = caixa.reduce((s, x) => s + x.c, 0);
     if (!(valor > 0) || !Number.isFinite(investido)) return;
-    api("POST", "/api/historico", { valor, investido }).catch(() => { /* fica para a próxima vez que abrir */ });
+    api("POST", "/api/historico", { valor, investido }).then(() => {
+      // A comparação pode ter sido pedida antes de a foto chegar: pede de novo com ela.
+      historico = null;
+      const velho = document.getElementById("tw-hist");
+      if (velho) { velho.remove(); quadroHistorico(); }
+    }).catch(() => { /* fica para a próxima vez que abrir */ });
   }
 
   let historico = null; // resposta do motor, "carregando" ou null
@@ -337,6 +342,7 @@
       (agoraVale > 0 ? " Hoje ela vale " + brl(agoraVale) + "." : ""));
     p("Os mesmos valores, nas mesmas datas, valeriam hoje: no CDI " + brl(fim.cdi) + "; corrigidos pelo IPCA " + brl(fim.ipca) +
       (fim.dolar != null ? "; em dólar " + brl(fim.dolar) : "") + ".");
+    if (h.periodos) caixa.append(quadroPeriodos(h.periodos));
     caixa.append(grafico(pts, h.fotos));
     const ult = [h.comparacao.ultimoCdi && "CDI até " + dataBr(h.comparacao.ultimoCdi),
       h.comparacao.ultimoIpca && "IPCA até " + NOME_MES[+h.comparacao.ultimoIpca.slice(5, 7) - 1] + "/" + h.comparacao.ultimoIpca.slice(0, 4) + " (o de cada mês sai no seguinte)"].filter(Boolean).join("; ");
@@ -345,6 +351,37 @@
       : "A linha da carteira aparece a partir de hoje: o Koiward guarda um ponto por dia em que você abre o app com cotações.") +
       (h.fonte ? " Fonte dos índices: " + h.fonte + "." : ""), "sub small");
     for (const a of h.avisos || []) p(a, "sub small");
+  }
+
+  // Rentabilidade por período: % pelo tempo (TWR, o dinheiro que entra não conta como ganho) e ganho em reais.
+  function quadroPeriodos(per) {
+    const grade = document.createElement("div");
+    grade.style.cssText = "display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px";
+    const nomes = { hoje: "Hoje", mes: "No mês", ano: "No ano", inicio: "Desde o início" };
+    let algum = false;
+    for (const k of ["hoje", "mes", "ano", "inicio"]) {
+      const c = document.createElement("div");
+      const r = per[k];
+      const t = document.createElement("div"); t.className = "sub small"; t.textContent = nomes[k];
+      const v = document.createElement("div"); v.style.cssText = "font-weight:600;font-variant-numeric:tabular-nums";
+      const g = document.createElement("div"); g.className = "sub small"; g.style.fontVariantNumeric = "tabular-nums";
+      if (r) {
+        algum = true;
+        v.textContent = (r.retorno > 0 ? "+" : "") + r.retorno.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%";
+        g.textContent = (r.ganho < 0 ? "−" : "+") + brl(Math.abs(r.ganho)) + (r.parcial ? " desde " + dataBr(r.desde) : "");
+      } else { v.textContent = "—"; g.textContent = "falta histórico"; }
+      c.append(t, v, g);
+      grade.append(c);
+    }
+    const bloco = document.createElement("div");
+    bloco.append(grade);
+    const nota = document.createElement("p");
+    nota.className = "sub small"; nota.style.marginTop = "6px";
+    nota.textContent = algum
+      ? "Percentual pelo tempo (TWR): o dinheiro que você põe ou tira não conta como ganho nem perda. Em reais: valor de agora menos o do começo do período, sem o que entrou."
+      : "Os percentuais por período aparecem a partir do segundo dia em que o Koiward guardar a carteira com cotações.";
+    bloco.append(nota);
+    return bloco;
   }
 
   // Gráfico de linhas simples em SVG, nas cores do tema escolhido.

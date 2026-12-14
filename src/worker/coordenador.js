@@ -19,7 +19,7 @@ import { provedorAnthropic, provedorCompativel, provedorWorkersAI, PROVEDORES_CO
 import { criarServidorMcp, PedidosPendentes, ESCRITA } from "../mcp/servidor.js";
 import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 import { apurarIR, CLASSES } from "../motor/ir.js";
-import { fluxosDosLancamentos, ptaxDe, comparar, twr } from "../motor/rentabilidade.js";
+import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos } from "../motor/rentabilidade.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
 const SEG = 1000;
@@ -469,6 +469,7 @@ export class Coordenador {
     return {
       fotos,
       twr: twr(fotos, fluxos),
+      periodos: periodos(fotos, fluxos, hoje),
       comparacao: comparar(fluxos, ind, hoje),
       avisos: [...avisos, ...(ind.avisos ?? []).map((a) => "Índice indisponível agora (" + mascarar(a) + ")")],
       fonte: ind.fonte ?? null,
