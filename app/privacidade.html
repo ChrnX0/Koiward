@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacidade · Koiward</title>
+<link rel="icon" href="/icone.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: light dark; --ink: light-dark(#14161a, #eceef2); --mute: light-dark(#5b616b, #9aa1ad); --line: light-dark(#e3e5e9, #2a2e35); --bg: light-dark(#fbfbfa, #111317); }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 30px; letter-spacing: -.02em; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 32px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .sub { color: var(--mute); margin: 0 0 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; margin: 8px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mute); font-weight: 600; }
+  a { color: inherit; }
+  li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Privacidade no Koiward</h1>
+<p class="sub">Em vigor desde {{VIGENCIA}}. Versão 1.</p>
+
+<p>O Koiward é um app para acompanhar a sua carteira de investimentos. Esta página diz, em palavras simples, que dados o app guarda, para quê, quem vê, por quanto tempo e como apagar. Ela segue a Lei Geral de Proteção de Dados (Lei 13.709/2018, a LGPD).</p>
+
+<h2>Quem cuida dos seus dados</h2>
+<p>{{CONTROLADOR}}. Para qualquer pedido sobre os seus dados (ver, corrigir, levar para outro lugar, apagar, tirar um consentimento), escreva para {{CONTATO}}. Respondemos em até 15 dias.</p>
+
+<h2>O que o app guarda e para quê</h2>
+<table>
+  <tr><th>Dado</th><th>Para quê</th><th>Base na LGPD</th></tr>
+  <tr><td>Nome, e-mail e identificador da sua conta Google</td><td>Entrar no app e saber que a carteira é sua</td><td>Executar o serviço que você pediu (art. 7º, V)</td></tr>
+  <tr><td>Lançamentos, posições, carteiras, metas, alertas, notas, proventos e histórico</td><td>Mostrar a carteira, os alertas, o imposto estimado e os gráficos</td><td>Executar o serviço (art. 7º, V)</td></tr>
+  <tr><td>Chaves de fontes de cotação e de IA que você cadastra</td><td>Buscar cotações e usar a sua IA em seu nome. Ficam cifradas; ninguém do Koiward lê</td><td>Executar o serviço (art. 7º, V)</td></tr>
+  <tr><td>Endereço de aviso do celular</td><td>Mandar os avisos que você ligou</td><td>Executar o serviço (art. 7º, V)</td></tr>
+  <tr><td>Conexões de IA (MCP) que você aprovou</td><td>Deixar a sua IA ler a sua carteira; você pode revogar quando quiser</td><td>Executar o serviço (art. 7º, V)</td></tr>
+  <tr><td>Parte social (veja abaixo)</td><td>Círculos com amigos</td><td>Consentimento (art. 7º, I), dado ao criar o perfil social</td></tr>
+</table>
+<p>O app não vende dados, não mostra anúncios e não usa os seus dados para treinar inteligência artificial. Valores, quantidades e preço médio nunca saem da sua conta para outra pessoa.</p>
+
+<h2>Parte social (Círculos)</h2>
+<p>Só existe se você criar o perfil social, e só para maiores de 18 anos. O que fica guardado e quem vê:</p>
+<table>
+  <tr><th>Dado</th><th>Quem vê</th></tr>
+  <tr><td>Nome que você escolheu e uma cor</td><td>Seus amigos e quem está nos seus círculos</td></tr>
+  <tr><td>Peso de cada classe na carteira, em porcentagem inteira (por exemplo, Ações BR 40%)</td><td>Quem está nos seus círculos, a partir das 18h do dia. Você pode desligar</td></tr>
+  <tr><td>Peso de cada ativo, em porcentagem</td><td>Ninguém, a não ser que você ligue</td></tr>
+  <tr><td>Meses com e sem aporte (só sim ou não, nunca o valor)</td><td>Quem está nos seus círculos. Você pode desligar</td></tr>
+  <tr><td>Teses, palpites, pactos, perguntas, votos e o placar de calibração</td><td>Só o círculo onde você escreveu, a partir das 18h. Teses e palpites podem ser desligados</td></tr>
+  <tr><td>Lista de observação do círculo, denúncias e bloqueios</td><td>A lista: o círculo. Denúncias e bloqueios: ninguém além do sistema</td></tr>
+</table>
+<p>Nada da parte social é público, e ninguém acha você por busca: amizade e círculo só por convite. O Koiward não escreve, não paga e não destaca a opinião de ninguém. O que alguém escreve no círculo é opinião dessa pessoa, não recomendação de investimento.</p>
+<p>Regras da casa: é proibido combinar compra ou venda em grupo, passar informação não pública sobre empresas, pôr links, falar de apostas ou cobrar por dicas. Itens com 3 denúncias saem do ar, e quem criou o círculo pode tirar itens e pessoas.</p>
+
+<h2>Com quem os dados passam (operadores)</h2>
+<ul>
+  <li><b>Google (Firebase)</b>: login com a conta Google.</li>
+  <li><b>Cloudflare</b>: onde ficam o motor do app e os dados guardados.</li>
+  <li><b>Vercel</b>: entrega as telas do app.</li>
+  <li><b>Fontes de cotação e IA que você mesmo cadastrar</b>, com a sua chave e pelas regras delas. Algumas cotações (cripto e dólar) o seu próprio celular busca direto na fonte.</li>
+</ul>
+<p>Esses serviços podem guardar dados fora do Brasil (transferência internacional, art. 33 da LGPD), com as proteções contratuais deles.</p>
+
+<h2>Por quanto tempo</h2>
+<ul>
+  <li>Os dados da carteira ficam enquanto a conta existir.</li>
+  <li>Na parte social, o que você apaga some na hora para todos. Convites vencem em 48 horas.</li>
+  <li>Quando você apaga a parte social, somem o perfil, os círculos que você criou (com tudo o que tinha neles), o que você escreveu, seus votos e as amizades. Quem você bloqueou deixa de estar bloqueado; quem bloqueou você continua bloqueando.</li>
+</ul>
+
+<h2>Como apagar</h2>
+<ul>
+  <li><b>Parte social:</b> em Círculos &gt; Você &gt; Apagar tudo. É na hora e não dá para desfazer.</li>
+  <li><b>Lançamentos:</b> na página de cada ativo, em Apagar.</li>
+  <li><b>Conta inteira:</b> peça em {{CONTATO}}.</li>
+</ul>
+
+<h2>Seus direitos</h2>
+<p>Você pode pedir a qualquer momento: confirmar se guardamos dados seus, ver, corrigir, receber uma cópia, apagar, saber com quem compartilhamos e tirar um consentimento (LGPD, art. 18). A exportação em planilha, na página da Carteira, já entrega uma cópia dos seus dados. Também pode reclamar na Autoridade Nacional de Proteção de Dados (gov.br/anpd).</p>
+
+<h2>Segurança e incidentes</h2>
+<p>As chaves que você cadastra ficam cifradas. O acesso aos dados exige o seu login. Se houver um incidente que possa causar risco ou dano relevante a você, avisamos você e a ANPD em até 3 dias úteis.</p>
+
+<h2>Mudanças</h2>
+<p>Se esta página mudar, a data e a versão no topo mudam.</p>
+</main>
+</body>
+</html>
