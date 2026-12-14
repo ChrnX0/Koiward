@@ -884,6 +884,119 @@
     catch (e) { toast("O motor não aceitou: " + e.message); }
   }
 
+  // ---------- renda fixa ----------
+  // CDB, LCI, LCA, Tesouro e afins na curva, com imposto estimado e a cobertura do FGC.
+  // Fica fora do total e da rentabilidade da carteira, que vêm dos lançamentos de ações e cripto.
+  let rendaFixa = null;
+  const TIPOS_RF = { cdb: "CDB", rdb: "RDB", lci: "LCI", lca: "LCA", lc: "Letra de Câmbio", lcd: "LCD", lh: "Letra Hipotecária", poupanca: "Poupança",
+    debenture: "Debênture", cri: "CRI", cra: "CRA", lf: "Letra Financeira", "tesouro-selic": "Tesouro Selic", "tesouro-ipca": "Tesouro IPCA+", "tesouro-pre": "Tesouro Prefixado", outro: "Outro" };
+  function quadroRendaFixa() {
+    if (!usuario || !ST.real || ST.r !== "carteira") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-rf")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-rf";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    main.append(caixa);
+    const desenhar = () => { if (caixa.isConnected) preencherRendaFixa(caixa); };
+    if (rendaFixa === null) {
+      rendaFixa = "carregando";
+      api("GET", "/api/renda-fixa").then((j) => { rendaFixa = j; desenhar(); }).catch(() => { rendaFixa = null; });
+    }
+    desenhar();
+  }
+
+  function preencherRendaFixa(caixa) {
+    caixa.replaceChildren();
+    const p = (texto, cls, onde = caixa) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "6px"; onde.append(e); return e; };
+    const titulo = document.createElement("h2");
+    titulo.textContent = "Renda fixa";
+    caixa.append(titulo);
+    if (rendaFixa === "carregando" || rendaFixa === null) { p("Carregando…", "sub small"); return; }
+    const visiveis = rendaFixa.titulos.filter((t) => carteiraAtual === "todas" || t.carteira === carteiraAtual);
+    if (!visiveis.length) p("Nenhum título ainda. CDB, LCI, LCA e Tesouro entram aqui, com o rendimento até hoje e o FGC por banco.", "sub small");
+    if (visiveis.length) {
+      const ativos = visiveis.filter((t) => !t.venceu);
+      const s = (k) => ativos.reduce((x, t) => x + t[k], 0);
+      p("Aplicado " + brl(s("aplicado")) + " · hoje " + brl(s("bruto")) + " · líquido se resgatasse hoje " + brl(s("liquido")) + ".");
+    }
+    const taxaTexto = (t) => t.indexador === "cdi" ? pct(t.taxa) + " do CDI" : t.indexador === "ipca" ? "IPCA + " + pct(t.taxa) : t.indexador === "pre" ? pct(t.taxa) + " ao ano" : "poupança";
+    for (const t of visiveis) {
+      const bloco = document.createElement("div");
+      bloco.style.marginTop = "12px";
+      const nome = document.createElement("div");
+      nome.style.fontWeight = "600";
+      nome.textContent = t.nome + (t.emissor ? " · " + t.emissor : "") + " · " + taxaTexto(t);
+      bloco.append(nome);
+      p((t.venceu ? "Venceu em " + dataBr(t.vencimento) + ": " : "Hoje: ") + brl(t.bruto) + " (aplicou " + brl(t.aplicado) + " em " + dataBr(t.data) + ")." +
+        (t.ir || t.iof ? " Imposto se resgatasse hoje: " + brl(t.ir + t.iof) + (t.iof ? " (com IOF)" : "") + ", líquido " + brl(t.liquido) + "." : t.isento ? " Isento de IR." : ""), "sub small", bloco);
+      if (!t.venceu && t.vencimento) p("Vence em " + dataBr(t.vencimento) + ". " + (t.coberto ? "Tem garantia do FGC." : "Sem garantia do FGC."), "sub small", bloco);
+      const apagar = document.createElement("button");
+      apagar.type = "button"; apagar.className = "btn sm"; apagar.style.marginTop = "6px"; apagar.textContent = "Apagar título";
+      apagar.addEventListener("click", async () => {
+        if (!window.confirm("Apagar " + t.nome + (t.emissor ? " (" + t.emissor + ")" : "") + "?")) return;
+        try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+      });
+      bloco.append(apagar);
+      caixa.append(bloco);
+    }
+    const f = rendaFixa.fgc;
+    if (f && f.grupos.length) {
+      const h = document.createElement("h3");
+      h.textContent = "Garantia do FGC por instituição";
+      h.style.marginTop = "16px";
+      caixa.append(h);
+      for (const g of f.grupos) {
+        p(g.emissor + ": " + brl(g.total) + (g.descoberto > 0 ? ". Passa do limite de R$ 250 mil em " + brl(g.descoberto) + ", que fica sem garantia." : ", dentro do limite de R$ 250 mil."),
+          g.descoberto > 0 ? "small" : "sub small");
+      }
+      p("O FGC garante até R$ 250 mil por CPF em cada instituição ou conglomerado, e até R$ 1 milhão no total a cada 4 anos. Use o mesmo nome para bancos do mesmo grupo. Tesouro Direto, debêntures, CRI, CRA e LF não têm FGC.", "sub small");
+      if (f.passaDoTetoGlobal) p("O que está garantido passa de R$ 1 milhão, o teto global do FGC.", "small");
+    }
+    const novo = document.createElement("button");
+    novo.type = "button"; novo.className = "btn sm"; novo.style.marginTop = "12px"; novo.textContent = "Adicionar título";
+    novo.addEventListener("click", novoTitulo);
+    caixa.append(novo);
+    p("Valores na curva, pela taxa contratada, com o CDI e o IPCA publicados. Vender antes do vencimento pode render mais ou menos que isto. Não entra no total nem na rentabilidade da carteira acima.", "sub small");
+    for (const a of rendaFixa.avisos || []) p(a.charAt(0).toUpperCase() + a.slice(1) + ".", "sub small");
+  }
+
+  async function novoTitulo() {
+    const t = (window.prompt("Tipo: CDB, LCI, LCA, LC, RDB, poupança, debênture, CRI, CRA, LF, Tesouro Selic, Tesouro IPCA ou Tesouro Prefixado:", "CDB") || "").trim().toLowerCase()
+      .normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\+/g, "").replace(/\s+/g, "-");
+    const tipo = { "tesouro-ipca": "tesouro-ipca", "tesouro-prefixado": "tesouro-pre", "tesouro-pre": "tesouro-pre", "tesouro-selic": "tesouro-selic", "letra-de-cambio": "lc" }[t] ?? t;
+    if (!TIPOS_RF[tipo]) { if (t) toast("Tipo não reconhecido."); return; }
+    const tesouro = tipo.startsWith("tesouro");
+    const emissor = tesouro ? "Tesouro Nacional" : (window.prompt("Banco ou empresa que emitiu (ex.: Banco Inter):") || "").trim();
+    let indexador = tesouro ? { "tesouro-selic": "cdi", "tesouro-ipca": "ipca", "tesouro-pre": "pre" }[tipo] : tipo === "poupanca" ? "poupanca" : null;
+    if (!indexador) {
+      const i = (window.prompt("Rende quanto? Responda CDI (ex.: 110% do CDI), IPCA (IPCA + taxa) ou PRE (taxa fixa ao ano):", "CDI") || "").trim().toLowerCase();
+      indexador = { cdi: "cdi", ipca: "ipca", pre: "pre", prefixado: "pre" }[i];
+      if (!indexador) { if (i) toast("Responda CDI, IPCA ou PRE."); return; }
+    }
+    let taxa = 0;
+    if (indexador !== "poupanca") {
+      const pergunta = tipo === "tesouro-selic" ? "Percentual do CDI (o Tesouro Selic rende perto de 100%):" : indexador === "cdi" ? "Percentual do CDI (ex.: 110):" : indexador === "ipca" ? "Juro acima do IPCA, % ao ano (ex.: 6,5):" : "Taxa fixa, % ao ano (ex.: 13,2):";
+      taxa = num(window.prompt(pergunta, tipo === "tesouro-selic" ? "100" : "") || "");
+      if (!Number.isFinite(taxa) || (indexador === "cdi" && !(taxa > 0))) return;
+    }
+    const aplicado = num(window.prompt("Quanto aplicou, em reais:") || "");
+    if (!(aplicado > 0)) return;
+    const X = window.KoiwardXlsx;
+    const d = (window.prompt("Data da aplicação (dd/mm/aaaa):", dataBr(hoje())) || "").trim();
+    const data = X ? X.data(d) : null;
+    if (!data) { if (d) toast("Data no formato dd/mm/aaaa."); return; }
+    const v = tipo === "poupanca" ? "" : (window.prompt("Vencimento (dd/mm/aaaa). Deixe vazio se tiver liquidez diária sem prazo:") || "").trim();
+    const vencimento = v ? (X ? X.data(v) : null) : null;
+    if (v && !vencimento) { toast("Vencimento no formato dd/mm/aaaa."); return; }
+    const nome = TIPOS_RF[tipo] + (indexador === "cdi" && tipo !== "tesouro-selic" ? " " + String(taxa).replace(".", ",") + "% CDI" : "");
+    try {
+      await api("POST", "/api/renda-fixa", { tipo, nome, emissor, indexador, taxa, aplicado, data, vencimento, carteira: carteiraDeLancar() });
+      rendaFixa = null; render(); toast("Título adicionado.");
+    } catch (e) { toast("O motor não aceitou: " + e.message); }
+  }
+
   // ---------- espelho das decisões ----------
   // Mostra o que as próprias decisões custaram ou renderam, nos dois sentidos, sem sugerir compra.
   let espelho = null;
@@ -1095,7 +1208,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a

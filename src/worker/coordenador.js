@@ -20,6 +20,7 @@ import { criarServidorMcp, PedidosPendentes, ESCRITA } from "../mcp/servidor.js"
 import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 import { apurarIR, CLASSES } from "../motor/ir.js";
 import { simular, acumulada, mesesAte } from "../motor/metas.js";
+import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
@@ -62,6 +63,8 @@ export class Coordenador {
         valor REAL NOT NULL, quantidade REAL, moeda TEXT NOT NULL, origem TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS carteiras (id TEXT PRIMARY KEY, nome TEXT NOT NULL, instituicao TEXT, criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS metas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, alvo REAL NOT NULL, prazo TEXT NOT NULL, aporte REAL NOT NULL, inicial REAL, criada INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS renda_fixa (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, tipo TEXT NOT NULL, emissor TEXT, indexador TEXT NOT NULL,
+        taxa REAL NOT NULL, aplicado REAL NOT NULL, data TEXT NOT NULL, vencimento TEXT, isento INTEGER NOT NULL, carteira TEXT NOT NULL DEFAULT 'principal', criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS cache_externo (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, buscado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
     `);
@@ -184,6 +187,9 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/metas") return this.metas();
     if (metodo === "POST" && p === "/api/metas") return this.criarMeta(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/metas\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM metas WHERE id = ?", Number(m[1])); return { ok: true }; }
+    if (metodo === "GET" && p === "/api/renda-fixa") return this.rendaFixa();
+    if (metodo === "POST" && p === "/api/renda-fixa") return this.criarRendaFixa(corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/renda-fixa\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM renda_fixa WHERE id = ?", Number(m[1])); return { ok: true }; }
     if (metodo === "POST" && p === "/api/carteiras") return this.criarCarteira(corpo);
     if (metodo === "PATCH" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.renomearCarteira(m[1], corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.apagarCarteira(m[1]);
@@ -406,6 +412,7 @@ export class Coordenador {
       lancamentos: this.listarLancamentos(),
       posicoes: this.listarPosicoes(),
       proventos: this.sql.exec("SELECT data, ativo, tipo, valor, quantidade, moeda, carteira, origem FROM proventos ORDER BY data, id").toArray(),
+      rendaFixa: this.sql.exec("SELECT nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento, carteira FROM renda_fixa ORDER BY data, id").toArray(),
       carteiras: this.listarCarteiras(),
       historico: this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray(),
       alertas: this.listarAlertas(),
@@ -608,6 +615,49 @@ export class Coordenador {
     };
   }
 
+  // ---------- renda fixa ----------
+  criarRendaFixa(corpo = {}) {
+    const tipo = String(corpo.tipo ?? "");
+    if (!Object.hasOwn(TIPOS_RF, tipo)) throw erro(400, "tipo de renda fixa desconhecido");
+    const indexador = String(corpo.indexador ?? indexadorPadrao(tipo));
+    if (!INDEXADORES.includes(indexador)) throw erro(400, "indexador deve ser cdi, ipca, pre ou poupanca");
+    const nome = String(corpo.nome ?? "").trim().slice(0, 60) || TIPOS_RF[tipo];
+    const emissor = String(corpo.emissor ?? "").trim().slice(0, 60) || null;
+    const taxa = indexador === "poupanca" ? 0 : Number(corpo.taxa);
+    const aplicado = Number(corpo.aplicado);
+    const data = String(corpo.data ?? ""), vencimento = corpo.vencimento ? String(corpo.vencimento) : null;
+    if (!Number.isFinite(taxa) || (indexador === "cdi" ? !(taxa > 0 && taxa <= 300) : !(taxa > -10 && taxa <= 100))) throw erro(400, "taxa inválida");
+    if (!(aplicado > 0) || aplicado > 1e10) throw erro(400, "valor aplicado inválido");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data)) || data > this.hojeBr() || data < "2015-01-01") throw erro(400, "data da aplicação inválida (desde 2015, até hoje)");
+    if (vencimento && (!/^\d{4}-\d{2}-\d{2}$/.test(vencimento) || Number.isNaN(Date.parse(vencimento)) || vencimento <= data)) throw erro(400, "vencimento deve ser depois da aplicação");
+    const isento = corpo.isento == null ? isentoPadrao(tipo) : corpo.isento === true;
+    const carteira = this.carteiraValida(corpo.carteira);
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM renda_fixa").toArray()[0].n >= 300) throw erro(400, "no máximo 300 títulos");
+    this.sql.exec("INSERT INTO renda_fixa (nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento, carteira, criada) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento ? 1 : 0, carteira, this.agora());
+    return { ok: true };
+  }
+
+  /** Títulos na curva (CDI e IPCA do cofre compartilhado), o total e a cobertura do FGC por instituição. */
+  async rendaFixa() {
+    const lista = this.sql.exec("SELECT id, nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento, carteira FROM renda_fixa ORDER BY data, id").toArray()
+      .map((t) => ({ ...t, isento: !!t.isento }));
+    if (!lista.length) return { titulos: [], totais: null, fgc: null, avisos: [] };
+    const hoje = this.hojeBr();
+    const ind = await this.indices(lista[0].data, hoje);
+    const titulos = lista.map((t) => avaliarRF(t, ind, hoje));
+    const soma = (k) => Math.round(titulos.filter((t) => !t.venceu).reduce((s, t) => s + t[k], 0) * 100) / 100;
+    const avisos = [...new Set(titulos.flatMap((t) => t.avisos))];
+    for (const a of ind.avisos ?? []) avisos.push("Índice indisponível agora (" + mascarar(a) + ")");
+    return {
+      titulos,
+      totais: { aplicado: soma("aplicado"), bruto: soma("bruto"), liquido: soma("liquido"), ir: soma("ir"), vencidos: titulos.filter((t) => t.venceu).length },
+      fgc: fgc(titulos),
+      avisos,
+      fonte: ind.fonte ?? null,
+    };
+  }
+
   // ---------- carteiras ----------
   listarCarteiras() {
     const cont = (t) => Object.fromEntries(this.sql.exec(`SELECT carteira, COUNT(*) AS n FROM ${t} GROUP BY carteira`).toArray().map((l) => [l.carteira, l.n]));
@@ -656,6 +706,7 @@ export class Coordenador {
     this.carteiraValida(id);
     const c = this.listarCarteiras().find((x) => x.id === id);
     if (c.lancamentos || c.proventos) throw erro(409, "a carteira tem lançamentos ou proventos; mova-os antes de apagar");
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM renda_fixa WHERE carteira = ?", id).toArray()[0].n) throw erro(409, "a carteira tem títulos de renda fixa; apague-os antes");
     this.sql.exec("DELETE FROM carteiras WHERE id = ?", id);
     return { ok: true };
   }
