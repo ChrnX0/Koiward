@@ -116,3 +116,12 @@ test("o app carrega xlsx.js antes da ponte e importa o extrato da B3 em lote", (
   assert.match(ponte, /api\("POST", "\/api\/lancamentos\/lote", \{ lancamentos, origem: "b3" \}\)/);
   assert.match(ponte, /if \(!window\.confirm\(resumo\)\) return;/);
 });
+
+test("a ponte guarda a foto do dia só com tudo cotado e mostra a carteira contra CDI, IPCA e dólar", () => {
+  assert.match(html, /totais:\(\)=>totals\(\)/); // a porta entrega o total que o desenho calcula
+  const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
+  assert.match(ponte, /if \(Object\.keys\(POS\)\.some\(\(t\) => !A\[t\] \|\| A\[t\]\.porCusto\)\) return;/); // sem cotação, sem foto
+  assert.match(ponte, /api\("POST", "\/api\/historico", \{ valor, investido \}\)/);
+  assert.match(ponte, /api\("GET", "\/api\/historico"\)/);
+  assert.match(ponte, /Sua carteira contra CDI, IPCA e dólar/);
+});

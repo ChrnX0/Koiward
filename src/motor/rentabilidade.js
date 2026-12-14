@@ -1,0 +1,107 @@
+// Rentabilidade da carteira e comparação com CDI, IPCA e dólar.
+//
+// A ideia central: o Koiward não tem o preço passado de cada ação (a B3 não
+// deixa repassar), mas tem as datas e os valores de cada compra e venda. Com
+// isso dá para responder, desde o primeiro lançamento, "se cada real que você
+// pôs na carteira tivesse ido para o CDI (ou corrigido pelo IPCA, ou virado
+// dólar) no mesmo dia, quanto valeria hoje?". O valor da própria carteira vem
+// das fotos diárias que o app guarda (uma por dia em que é aberto).
+//
+// Datas sempre "AAAA-MM-DD"; valores em reais.
+
+const DIA = 86_400_000;
+const somarDias = (data, n) => new Date(Date.parse(data) + n * DIA).toISOString().slice(0, 10);
+const diasNoMes = (data) => new Date(Date.UTC(+data.slice(0, 4), +data.slice(5, 7), 0)).getUTCDate();
+
+/**
+ * Dinheiro que entrou (+) ou saiu (−) da carteira em cada dia, em reais.
+ * Compra = quantidade × preço + taxas; venda = −(quantidade × preço − taxas).
+ * Operação em dólar vira real pela PTAX do dia (ptax(data) → número ou null).
+ */
+export function fluxosDosLancamentos(lancamentos, ptax) {
+  const fluxos = new Map();
+  const avisos = [];
+  for (const l of lancamentos) {
+    const bruto = l.quantidade * l.preco;
+    let valor = l.tipo === "venda" ? -(bruto - (l.taxas ?? 0)) : bruto + (l.taxas ?? 0);
+    if (l.moeda !== "BRL") {
+      const d = ptax(l.data);
+      if (!(d > 0)) { avisos.push(`${l.ativo} em ${l.data}: sem dólar do dia, ficou de fora da comparação`); continue; }
+      valor *= d;
+    }
+    if (!Number.isFinite(valor)) continue;
+    fluxos.set(l.data, (fluxos.get(l.data) ?? 0) + valor);
+  }
+  return { fluxos, avisos };
+}
+
+/** Dólar do dia; em fim de semana e feriado, o do dia útil anterior (até 7 dias). */
+export function ptaxDe(valores) {
+  return (data) => {
+    for (let i = 0; i < 8; i++) { const v = valores[somarDias(data, -i)]; if (v > 0) return v; }
+    return null;
+  };
+}
+
+/**
+ * Para cada dia, do primeiro fluxo até hoje: quanto foi investido (soma dos
+ * fluxos) e quanto o mesmo dinheiro valeria no CDI, corrigido pelo IPCA e em dólar.
+ *
+ * - CDI: o dinheiro do dia rende a taxa do dia (série diária, só dias úteis).
+ * - IPCA: a variação do mês é espalhada igualmente pelos dias do mês. Mês sem
+ *   IPCA publicado ainda (o do mês corrente sai no mês seguinte) não corrige nada.
+ * - Dólar: cada real vira dólar pela PTAX do dia e é contado de volta pela PTAX de cada dia.
+ * Uma venda tira dinheiro das três comparações no mesmo dia, como saiu da carteira.
+ */
+export function comparar(fluxos, indices, hoje, { maxPontos = 400 } = {}) {
+  const datas = [...fluxos.keys()].sort();
+  if (!datas.length || datas[0] > hoje) return { pontos: [], ultimoIpca: null, ultimoCdi: null };
+  const cdi = indices.cdi ?? {}, ipca = indices.ipca ?? {};
+  const ptax = ptaxDe(indices.dolar ?? {});
+  let investido = 0, vCdi = 0, vIpca = 0, dolares = 0;
+  const todos = [];
+  for (let d = datas[0]; d <= hoje; d = somarDias(d, 1)) {
+    const f = fluxos.get(d) ?? 0;
+    investido += f;
+    vCdi += f;
+    vIpca += f;
+    const dol = ptax(d);
+    if (f && dol) dolares += f / dol;
+    const taxa = cdi[d];
+    if (typeof taxa === "number") vCdi *= 1 + taxa / 100;
+    const mes = ipca[d.slice(0, 8) + "01"];
+    if (typeof mes === "number") vIpca *= (1 + mes / 100) ** (1 / diasNoMes(d));
+    todos.push({ data: d, investido: arred(investido), cdi: arred(vCdi), ipca: arred(vIpca), dolar: dol ? arred(dolares * dol) : null });
+  }
+  // Gráfico de celular: no máximo ~400 pontos, sempre com o primeiro e o último dia.
+  const passo = Math.max(1, Math.ceil(todos.length / maxPontos));
+  const pontos = todos.filter((_, i) => i % passo === 0 || i === todos.length - 1);
+  // Último dado publicado: o que o cofre informa ou, sem isso, o último que veio.
+  const ultIpca = indices.ultimos?.ipca ?? Object.keys(ipca).sort().at(-1);
+  const ultCdi = indices.ultimos?.cdi ?? Object.keys(cdi).sort().at(-1);
+  return { pontos, ultimoIpca: ultIpca?.slice(0, 7) ?? null, ultimoCdi: ultCdi ?? null };
+}
+
+/**
+ * Rentabilidade por tempo (TWR): só o desempenho dos ativos, sem contar como
+ * lucro o dinheiro que entrou. Entre duas fotos da carteira (a e b), o que
+ * entrou ou saiu no meio conta como se tivesse entrado logo depois de a:
+ * r = valor(b) / (valor(a) + fluxos) − 1. Devolve o índice acumulado (começa em 1).
+ */
+export function twr(fotos, fluxos) {
+  const ord = [...fotos].filter((f) => f.valor >= 0).sort((a, b) => (a.data < b.data ? -1 : 1));
+  if (!ord.length) return [];
+  const saida = [{ data: ord[0].data, indice: 1 }];
+  let indice = 1;
+  for (let i = 1; i < ord.length; i++) {
+    const a = ord[i - 1], b = ord[i];
+    let f = 0;
+    for (const [d, v] of fluxos) if (d > a.data && d <= b.data) f += v;
+    const base = a.valor + f;
+    if (base > 0) indice *= b.valor / base;
+    saida.push({ data: b.data, indice: Math.round(indice * 1e8) / 1e8 });
+  }
+  return saida;
+}
+
+const arred = (v) => Math.round(v * 100) / 100;

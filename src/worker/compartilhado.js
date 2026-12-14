@@ -16,6 +16,14 @@ const RENOVAR_MS = 12 * HORA;
 const SERIE_DOLAR = "GM366_ERV366"; // PTAX venda, origem Banco Central (Bacen/SGS)
 export const URL_DOLAR = `https://www.ipeadata.gov.br/api/odata4/ValoresSerie(SERCODIGO='${SERIE_DOLAR}')`;
 const MAX_BYTES = 8 * 1024 * 1024; // a série tem ~1,8 MB; acima disso, algo mudou do lado deles
+// Índices para comparar a carteira (conferidos no Ipeadata em 14/12/2026):
+// SGS366_CDI366 = "Taxa de juros - CDI", diária, em % ao dia (mesma série 12 do SGS do Banco Central);
+// PRECOS12_IPCAG12 = "IPCA - geral - taxa de variação", mensal, em % ao mês (série 433 do SGS).
+export const SERIES_INDICES = {
+  cdi: { codigo: "SGS366_CDI366", tabela: "cdi", desde: "2015-01-01", faixa: [0, 1] },
+  ipca: { codigo: "PRECOS12_IPCAG12", tabela: "ipca", desde: "2015-01-01", faixa: [-5, 10] },
+};
+export const urlSerie = (codigo) => `https://www.ipeadata.gov.br/api/odata4/ValoresSerie(SERCODIGO='${codigo}')`;
 
 export class Compartilhado {
   constructor(ctx, env) {
@@ -25,7 +33,11 @@ export class Compartilhado {
     this.sql.exec("CREATE TABLE IF NOT EXISTS dados (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, buscado INTEGER NOT NULL)");
     // Série do dólar desde 2015 (o IR converte operações em dólar pela PTAX do dia).
     this.sql.exec("CREATE TABLE IF NOT EXISTS ptax (data TEXT PRIMARY KEY, valor REAL NOT NULL)");
+    // CDI (% ao dia, por dia útil) e IPCA (% ao mês; data = primeiro dia do mês).
+    this.sql.exec("CREATE TABLE IF NOT EXISTS cdi (data TEXT PRIMARY KEY, valor REAL NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS ipca (data TEXT PRIMARY KEY, valor REAL NOT NULL)");
     this.buscando = null; // pedidos que chegam juntos esperam a mesma busca
+    this.buscandoSerie = {};
   }
 
   async fetch(request) {
@@ -39,6 +51,25 @@ export class Compartilhado {
         await this.dolar(); // garante a série guardada (renova a cada 12 horas)
         const valores = Object.fromEntries(this.sql.exec("SELECT data, valor FROM ptax WHERE data >= ? AND data <= ? ORDER BY data", de, ate).toArray().map((l) => [l.data, l.valor]));
         return Response.json({ valores, fonte: "Ipeadata (série GM366_ERV366, dados do Banco Central)" });
+      }
+      if (request.method === "GET" && p === "/indices") {
+        const u = new URL(request.url);
+        const de = u.searchParams.get("de") ?? "", ate = u.searchParams.get("ate") ?? "";
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(de) || !/^\d{4}-\d{2}-\d{2}$/.test(ate)) return Response.json({ erro: "de e ate em AAAA-MM-DD" }, { status: 400 });
+        // Cada série falha sozinha: sem IPCA, o CDI e o dólar continuam.
+        const avisos = [];
+        await this.dolar().catch((e) => avisos.push("dólar: " + e.message));
+        for (const nome of Object.keys(SERIES_INDICES)) await this.serie(nome).catch((e) => avisos.push(nome + ": " + e.message));
+        const ler = (tabela, desde) => Object.fromEntries(this.sql.exec(`SELECT data, valor FROM ${tabela} WHERE data >= ? AND data <= ? ORDER BY data`, desde, ate).toArray().map((l) => [l.data, l.valor]));
+        return Response.json({
+          cdi: ler("cdi", de),
+          ipca: ler("ipca", de.slice(0, 8) + "01"), // o mês de início inteiro
+          dolar: ler("ptax", new Date(Date.parse(de) - 10 * 24 * HORA).toISOString().slice(0, 10)), // dias antes, para fim de semana
+          // Último dado publicado de cada série (o IPCA do mês só sai no mês seguinte).
+          ultimos: Object.fromEntries(["cdi", "ipca", "ptax"].map((t) => [t, this.sql.exec(`SELECT MAX(data) AS d FROM ${t}`).toArray()[0]?.d ?? null])),
+          avisos,
+          fonte: "Ipeadata (séries SGS366_CDI366, PRECOS12_IPCAG12 e GM366_ERV366, dados do Banco Central e do IBGE)",
+        });
       }
       return Response.json({ erro: "não encontrado" }, { status: 404 });
     } catch (e) {
@@ -63,15 +94,46 @@ export class Compartilhado {
     }
   }
 
-  async buscarDolar() {
+  /** Série de índice (CDI ou IPCA) guardada; renova a cada 12 horas, uma busca por vez. */
+  async serie(nome) {
+    const def = SERIES_INDICES[nome];
+    const linha = this.sql.exec("SELECT buscado FROM dados WHERE chave = ?", "serie:" + nome).toArray()[0];
+    if (linha && this.agora() - linha.buscado < RENOVAR_MS) return;
+    try {
+      this.buscandoSerie[nome] ??= this.baixar(urlSerie(def.codigo)).finally(() => { delete this.buscandoSerie[nome]; });
+      const corpo = await this.buscandoSerie[nome];
+      let n = 0;
+      for (const l of corpo.value) {
+        const data = String(l?.VALDATA ?? "").slice(0, 10);
+        if (data >= def.desde && typeof l.VALVALOR === "number" && l.VALVALOR >= def.faixa[0] && l.VALVALOR <= def.faixa[1]) {
+          this.sql.exec(`INSERT INTO ${def.tabela} (data, valor) VALUES (?, ?) ON CONFLICT(data) DO UPDATE SET valor = excluded.valor`, data, l.VALVALOR);
+          n++;
+        }
+      }
+      if (!n) throw new Error("série sem valores");
+      this.sql.exec("INSERT INTO dados (chave, valor, buscado) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, buscado = excluded.buscado",
+        "serie:" + nome, String(n), this.agora());
+    } catch (e) {
+      if (linha) return; // a fonte falhou: a série guardada continua valendo
+      throw e;
+    }
+  }
+
+  async baixar(url) {
     // "manual" (e não "error", que a Cloudflare recusa sem uma opção extra):
     // um redirecionamento vira erro aqui embaixo, nunca é seguido.
-    const r = await this.fetchExterno(URL_DOLAR, { headers: { accept: "application/json" }, redirect: "manual" });
+    const r = await this.fetchExterno(url, { headers: { accept: "application/json" }, redirect: "manual" });
     if (r.type === "opaqueredirect" || (r.status >= 300 && r.status < 400)) throw new Error(`Ipeadata redirecionou (HTTP ${r.status})`);
     if (!r.ok) throw new Error(`Ipeadata respondeu HTTP ${r.status}`);
     const texto = await r.text();
     if (texto.length > MAX_BYTES) throw new Error("resposta do Ipeadata grande demais");
     const corpo = JSON.parse(texto);
+    if (!Array.isArray(corpo?.value)) throw new Error("Ipeadata sem a lista de valores");
+    return corpo;
+  }
+
+  async buscarDolar() {
+    const corpo = await this.baixar(URL_DOLAR);
     const ultimo = lerDolar(corpo, this.agora());
     for (const l of corpo.value) {
       const data = String(l?.VALDATA ?? "").slice(0, 10);
