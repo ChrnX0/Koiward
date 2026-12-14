@@ -1,7 +1,7 @@
 // Renda fixa na curva: contas conferidas à mão.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fator, avaliar, fgc, aliquotaIR, aliquotaIOF, normalizar } from "../src/motor/renda-fixa.js";
+import { fator, avaliar, fgc, aliquotaIR, aliquotaIOF, normalizar, isentoPadrao } from "../src/motor/renda-fixa.js";
 
 // CDI de 0,05% ao dia em todos os dias úteis de 2026 até 14/12.
 const cdi = {};
@@ -99,6 +99,7 @@ test("motor: cadastra títulos, avalia na curva com o CDI do cofre, soma o FGC e
   assert.equal((await pedir("POST", "/api/renda-fixa", { tipo: "acao", taxa: 1, aplicado: 1, data: "2026-02-02" })).status, 400);
   assert.equal((await pedir("POST", "/api/renda-fixa", { tipo: "cdb", taxa: 100, aplicado: 1, data: "2027-02-02" })).status, 400); // no futuro
   assert.equal((await pedir("POST", "/api/renda-fixa", { tipo: "cdb", taxa: 100, aplicado: 1, data: "2026-02-02", vencimento: "2026-01-01" })).status, 400);
+  assert.equal((await pedir("POST", "/api/renda-fixa", { tipo: "cdb", taxa: 100, aplicado: 1, data: "2026-02-31" })).status, 400); // data impossível
   const r = (await pedir("GET", "/api/renda-fixa")).json;
   assert.equal(r.titulos.length, 3);
   const [cdb, tesouro, lci] = r.titulos;
@@ -113,4 +114,24 @@ test("motor: cadastra títulos, avalia na curva com o CDI do cofre, soma o FGC e
   assert.equal(exp.rendaFixa.length, 3);
   assert.equal((await pedir("DELETE", `/api/renda-fixa/${lci.id}`)).status, 200);
   assert.equal((await pedir("GET", "/api/renda-fixa")).json.titulos.length, 2);
+});
+
+test("correções da revisão: dias úteis depois do último CDI, IPCA sem divulgação, LCD isenta, poupança sem IOF, sem emissor não agrupa", () => {
+  // CDI publicado só até 04/12: o prefixado conta segunda a sexta de 05/12 a 13/12 também.
+  const curto = Object.fromEntries(Object.entries(cdi).filter(([d]) => d <= "2026-12-04"));
+  const a = fator({ indexador: "pre", taxa: 12, data: "2026-01-02", ate: "2026-12-14" }, { cdi });
+  const b = fator({ indexador: "pre", taxa: 12, data: "2026-01-02", ate: "2026-12-14" }, { cdi: curto });
+  assert.equal(a.du, b.du);
+  // Sem nenhum IPCA publicado: não finge que estimou.
+  const sem = fator({ indexador: "ipca", taxa: 6, data: "2026-12-01", ate: "2026-12-14" }, { cdi, ipca: {} });
+  assert.ok(sem.avisos.some((x) => x.includes("sem IPCA")));
+  assert.ok(!sem.avisos.some((x) => x.includes("estimado")));
+  const lcd = avaliar({ tipo: "lcd", indexador: "cdi", taxa: 100, aplicado: 1000, data: "2026-01-02", isento: undefined }, ind, "2026-12-14");
+  assert.equal(lcd.coberto, true);
+  assert.equal(isentoPadrao("lcd"), true); assert.equal(isentoPadrao("lh"), true); assert.equal(isentoPadrao("cdb"), false);
+  const pp = avaliar({ tipo: "poupanca", indexador: "poupanca", taxa: 0, aplicado: 10000, data: "2026-12-04", isento: true }, ind, "2026-12-14");
+  assert.equal(pp.iof, 0);
+  const g = fgc([{ emissor: "", bruto: 200000, coberto: true }, { emissor: "Banco", bruto: 100000, coberto: true }]);
+  assert.equal(g.grupos.length, 2);
+  assert.ok(g.grupos.every((x) => x.descoberto === 0));
 });
