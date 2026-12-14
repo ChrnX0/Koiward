@@ -327,6 +327,21 @@ Regras de segurança:
 - Só servidores remotos (HTTPS) servem, porque o Coordenador roda na nuvem. Um
   servidor que roda só no computador da pessoa não alcança o Koiward.
 
+**No código (14/12/2026):** `src/motor/cliente-mcp.js` fala o transporte
+Streamable HTTP das versões 2025-03-26 a 2025-11-25 ([li em] Context7):
+initialize, aviso de iniciado, `tools/list` e `tools/call`, com resposta em JSON
+ou SSE e o `Mcp-Session-Id` em todo pedido; reabre a sessão uma vez se o servidor
+a esquecer. Além da ficha, o cliente só chama ferramenta que o servidor lista
+e, se o servidor a descreve, ela precisa se dizer só de leitura
+(`readOnlyHint: true`, sem `destructiveHint`). Não segue redirecionamento.
+A chave da pessoa vai onde a ficha manda (bearer, cabeçalho ou query).
+
+Ainda não: servidor MCP que pede login OAuth próprio (o caso da Belvo e de
+corretoras). Para esses, o Koiward precisa ser cliente OAuth do servidor da
+pessoa (abrir a tela de login dele e guardar o token no cofre). [não verificado]
+os detalhes do login da Belvo. A versão 2026-07-28 do MCP, sem sessão, também
+ainda não é falada.
+
 ### Catálogo de MCPs e agregadores que entram como fonte
 
 | Provedor | O que traz | Grátis para a pessoa? | Exige contrato do Koiward? | Licença / observação | Plano do Koiward | Origem |
@@ -678,7 +693,7 @@ Onde fica cada parte:
   estar em Authentication > Settings > Authorized domains.
 
 Ainda não feito:
-- o cliente MCP de verdade (as fichas MCP ainda não são executadas);
+- servidor MCP de fonte que pede login OAuth próprio (Belvo, corretoras);
 - o Mercado compartilhado (uma busca servindo muita gente) para as fontes
   abertas do catálogo; hoje cada Coordenador busca por si;
 - a tela do app que lista e desliga as IAs ligadas (a API já existe);
