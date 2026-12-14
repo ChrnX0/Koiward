@@ -130,6 +130,7 @@
       ]);
       temChaveCripto = (fontes || []).some((f) => f.id === "coingecko-usd" && f.temChave);
       if (typeof ST.ativarReal === "function") ST.ativarReal(); // tira tudo que é exemplo
+      ir = null; // lançamentos podem ter mudado: o imposto é recalculado na próxima vez
       for (const k of Object.keys(POS)) delete POS[k];
       for (const p of posicoes) {
         POS[p.ativo] = [p.quantidade, p.precoMedio];
@@ -276,8 +277,67 @@
     if (a) { a.real = 0; a.pede = 0; } // a posição mudou: recota e recalcula
     carregar();
   }
+  // ---------- imposto de renda (estimativa do motor, na página da Carteira) ----------
+  let ir = null; // resposta de /api/ir, ou "carregando"
+  const brl = (v) => "R$ " + Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dataBr = (iso) => String(iso).split("-").reverse().join("/");
+  const NOME_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  function quadroIR() {
+    if (!usuario || !ST.real || ST.r !== "carteira") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-ir")) return;
+    if (ir === null) {
+      ir = "carregando";
+      api("GET", "/api/ir").then((j) => { ir = j; quadroIR(); }).catch(() => { ir = null; });
+      return;
+    }
+    if (ir === "carregando" || (!ir.meses.length && !ir.semClasse.length)) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-ir";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    const p = (texto, cls) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "8px"; caixa.append(e); return e; };
+    const h = document.createElement("h2");
+    h.textContent = "Imposto de renda (estimativa)";
+    caixa.append(h);
+    for (const m of ir.meses.slice(-12).reverse()) {
+      const [a, mm] = m.mes.split("-");
+      const partes = [];
+      if (m.acoes.vendas) partes.push("vendas de ações " + brl(m.acoes.vendas) + (m.acoes.isento ? " (isentas, até R$ 20 mil)" : ""));
+      if (m.daytrade.ganho) partes.push("day trade " + brl(m.daytrade.ganho));
+      if (m.fii.ganho) partes.push("FII " + brl(m.fii.ganho));
+      if (m.imposto) partes.push("imposto " + brl(m.imposto) + ", menos " + brl(m.irrf) + " retido na fonte");
+      if (m.darf6015.valor) partes.push("DARF 6015 de " + brl(m.darf6015.valor) + " até " + dataBr(m.darf6015.vence));
+      else if (m.darf6015.acumulaParaOProximo) partes.push(brl(m.darf6015.acumulaParaOProximo) + " ficam para o mês seguinte (DARF abaixo de R$ 10)");
+      if (m.cripto.vendas) partes.push("cripto: vendas " + brl(m.cripto.vendas) + (m.cripto.isento ? " (isentas, até R$ 35 mil)" : ", imposto " + brl(m.cripto.imposto) + (m.cripto.darf4600.valor ? ", DARF 4600 até " + dataBr(m.cripto.darf4600.vence) : "")));
+      if (!partes.length) partes.push("sem vendas");
+      p(NOME_MES[+mm - 1] + "/" + a + ": " + partes.join("; ") + ".");
+    }
+    const pr = ir.prejuizos;
+    if (pr.comum || pr.daytrade || pr.fii) {
+      p("Prejuízo a compensar: " + [pr.comum && "comum " + brl(pr.comum), pr.daytrade && "day trade " + brl(pr.daytrade), pr.fii && "FII " + brl(pr.fii)].filter(Boolean).join(", ") + ".");
+    }
+    for (const e of ir.exterior) p("Exterior em " + e.ano + ": ganho " + brl(e.ganho) + ", cerca de " + brl(e.imposto15) + " de imposto na declaração anual (15%).");
+    for (const ativo of ir.semClasse) {
+      const linha = p(ativo + " termina em 11 e pode ser FII, ETF ou unit. ");
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn sm"; b.textContent = "Dizer o que é";
+      b.addEventListener("click", async () => {
+        const r = (window.prompt(ativo + " é FII, ETF ou unit? Escreva uma das três palavras.") || "").trim().toLowerCase();
+        const classe = { fii: "fii", etf: "etf", unit: "unit" }[r];
+        if (!classe) { if (r) toast("Escreva FII, ETF ou unit."); return; }
+        try { await api("POST", "/api/ir/classe", { ativo, classe }); ir = null; render(); }
+        catch (e) { toast("O motor não aceitou: " + e.message); }
+      });
+      linha.append(b);
+    }
+    for (const a of ir.avisos) p(a, "sub small");
+    p(ir.aviso + " Regras: Lei 11.033/2004, IN RFB 1.585/2015 e Perguntas e Respostas IRPF 2026.", "sub small");
+    main.append(caixa);
+  }
+
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => quadroLancamentos()).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { quadroLancamentos(); quadroIR(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a

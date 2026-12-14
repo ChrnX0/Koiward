@@ -101,3 +101,10 @@ test("a ponte corrige e apaga lançamentos pelas rotas do motor, com confirmaç�
   assert.match(ponte, /api\("PATCH", "\/api\/lancamentos\/" \+ l\.id, \{ quantidade, preco \}\)/);
   assert.match(ponte, /if \(!window\.confirm\([^)]*Não dá para desfazer\."\)\) return;\s*try \{ await api\("DELETE", "\/api\/lancamentos\/" \+ l\.id\)/);
 });
+
+test("a Carteira mostra a estimativa de IR do motor e deixa a pessoa dizer a classe de ativo final 11", () => {
+  const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
+  assert.match(ponte, /api\("GET", "\/api\/ir"\)/);
+  assert.match(ponte, /api\("POST", "\/api\/ir\/classe", \{ ativo, classe \}\)/);
+  assert.match(ponte, /Imposto de renda \(estimativa\)/);
+});
