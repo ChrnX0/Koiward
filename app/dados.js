@@ -15,7 +15,7 @@
   let auth = null; // módulo de login do Firebase, carregado só se configurado
   let usuario = null; // pessoa logada (objeto do Firebase) ou null
 
-  // ---------- faixa no topo: só aparece quando algo não veio ----------
+  // ---------- faixa no topo: só aparece quando algo não veio, ou com os créditos que as fontes pedem ----------
   const faixa = document.createElement("div");
   faixa.id = "tw-faixa";
   faixa.setAttribute("role", "status");
@@ -39,7 +39,8 @@
   // Bolsa provável pelo código: 4 letras + número = B3; cripto conhecida; o resto, EUA.
   const CRIPTO = new Set(["BTC", "ETH", "SOL", "ADA", "XRP", "DOGE", "USDT", "USDC"]);
   function mercado(ativo, moeda) {
-    if (CRIPTO.has(ativo)) return "Cripto";
+    if (CRIPTO.has(ativo) || CRIPTO.has(ativo.replace(/-USD$/, ""))) return "Cripto";
+    if (/^(USD|EUR)BRL$/.test(ativo)) return "Câmbio";
     if (moeda === "BRL" || /^[A-Z]{4}\d{1,2}F?$/.test(ativo)) return "B3";
     return "EUA";
   }
@@ -53,6 +54,10 @@
 
   // Busca a cotação de cada ativo que aparece na tela e ainda não tem preço do motor.
   const semPreco = new Set();
+  const creditos = new Set(); // créditos que a licença de cada fonte pede para mostrar
+  function atualizarFaixa() {
+    mostrarFaixa([semPreco.size ? "Sem cotação agora: " + [...semPreco].join(", ") + "." : "", creditos.size ? [...creditos].join(" · ") + "." : ""].filter(Boolean).join(" "));
+  }
   async function cotar(ativos) {
     await Promise.all(ativos.map(async (t) => {
       const a = garantirAtivo(t);
@@ -61,9 +66,10 @@
         const c = await api("GET", "/api/cotacao/" + encodeURIComponent(t));
         if (c.mostrar && c.mostrar.preco > 0) { a.p = c.mostrar.preco; a.d = 0; a.w = 0; a.real = 1; semPreco.delete(t); }
         else semPreco.add(t);
+        if (c.atribuicao) creditos.add(c.atribuicao);
       } catch { semPreco.add(t); }
     }));
-    mostrarFaixa(semPreco.size ? "Sem cotação agora: " + [...semPreco].join(", ") + "." : "");
+    atualizarFaixa();
   }
   let cotando = false;
   async function cotarFaltantes() {
