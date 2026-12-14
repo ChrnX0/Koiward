@@ -157,3 +157,10 @@ test("a Carteira deixa levar os dados em planilha e CSV, montados no aparelho", 
   assert.match(ponte, /api\("GET", "\/api\/exportar"\)/);
   assert.match(ponte, /koiward-" \+ dia \+ "\.xlsx"/);
 });
+
+test("a Carteira mostra metas com a simulação do motor e deixa criar e apagar", () => {
+  const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
+  assert.match(ponte, /api\("GET", "\/api\/metas"\)/);
+  assert.match(ponte, /api\("POST", "\/api\/metas", corpo\)/);
+  assert.match(ponte, /É conta, não promessa\./);
+});

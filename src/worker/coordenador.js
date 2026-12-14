@@ -19,6 +19,7 @@ import { provedorAnthropic, provedorCompativel, provedorWorkersAI, PROVEDORES_CO
 import { criarServidorMcp, PedidosPendentes, ESCRITA } from "../mcp/servidor.js";
 import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 import { apurarIR, CLASSES } from "../motor/ir.js";
+import { simular, acumulada, mesesAte } from "../motor/metas.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos } from "../motor/rentabilidade.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
@@ -55,6 +56,7 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS proventos (id INTEGER PRIMARY KEY, ativo TEXT NOT NULL, tipo TEXT NOT NULL, data TEXT NOT NULL,
         valor REAL NOT NULL, quantidade REAL, moeda TEXT NOT NULL, origem TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS carteiras (id TEXT PRIMARY KEY, nome TEXT NOT NULL, instituicao TEXT, criada INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS metas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, alvo REAL NOT NULL, prazo TEXT NOT NULL, aporte REAL NOT NULL, inicial REAL, criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
     `);
     // Carteiras (e contas de corretora ou banco) marcam cada lançamento e provento.
@@ -166,6 +168,9 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/posicoes") return this.posicoesDa(url.searchParams.get("carteira"));
     if (metodo === "GET" && p === "/api/carteiras") return { carteiras: this.listarCarteiras() };
     if (metodo === "GET" && p === "/api/exportar") return this.exportar();
+    if (metodo === "GET" && p === "/api/metas") return this.metas();
+    if (metodo === "POST" && p === "/api/metas") return this.criarMeta(corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/metas\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM metas WHERE id = ?", Number(m[1])); return { ok: true }; }
     if (metodo === "POST" && p === "/api/carteiras") return this.criarCarteira(corpo);
     if (metodo === "PATCH" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.renomearCarteira(m[1], corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.apagarCarteira(m[1]);
@@ -383,6 +388,46 @@ export class Coordenador {
       carteiras: this.listarCarteiras(),
       historico: this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray(),
       alertas: this.listarAlertas(),
+    };
+  }
+
+  // ---------- metas ----------
+  criarMeta(corpo = {}) {
+    const nome = String(corpo.nome ?? "").trim().slice(0, 60);
+    const alvo = Number(corpo.alvo), aporte = Number(corpo.aporte ?? 0);
+    const inicial = corpo.inicial == null || corpo.inicial === "" ? null : Number(corpo.inicial);
+    const prazo = String(corpo.prazo ?? "");
+    if (!nome) throw erro(400, "dê um nome à meta");
+    if (!(alvo > 0) || alvo > 1e12) throw erro(400, "valor da meta inválido");
+    if (!(aporte >= 0) || aporte > 1e10) throw erro(400, "aporte inválido");
+    if (inicial != null && !(inicial >= 0)) throw erro(400, "valor inicial inválido");
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(prazo)) throw erro(400, "prazo deve ser AAAA-MM");
+    const meses = mesesAte(this.hojeBr(), prazo);
+    if (meses < 1 || meses > 1200) throw erro(400, "o prazo deve estar entre o mês que vem e 100 anos");
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM metas").toArray()[0].n >= 30) throw erro(400, "no máximo 30 metas");
+    this.sql.exec("INSERT INTO metas (nome, alvo, prazo, aporte, inicial, criada) VALUES (?, ?, ?, ?, ?, ?)", nome, alvo, prazo, aporte, inicial, this.agora());
+    return { ok: true };
+  }
+
+  /** Cada meta com a simulação: CDI e IPCA dos últimos 12 meses (do cofre compartilhado). */
+  async metas() {
+    const lista = this.sql.exec("SELECT id, nome, alvo, prazo, aporte, inicial FROM metas ORDER BY prazo, id").toArray();
+    if (!lista.length) return { metas: [], taxas: null };
+    const hoje = this.hojeBr();
+    const ind = await this.indices(new Date(Date.parse(hoje) - 365 * DIA).toISOString().slice(0, 10), hoje);
+    const mesesIpca = Object.keys(ind.ipca ?? {}).sort().slice(-12);
+    const cdi = acumulada(ind.cdi ?? {}), ipca = mesesIpca.length === 12 ? acumulada(Object.fromEntries(mesesIpca.map((m) => [m, ind.ipca[m]]))) : null;
+    const diasCdi = Object.keys(ind.cdi ?? {}).length;
+    const foto = this.sql.exec("SELECT valor FROM historico ORDER BY data DESC LIMIT 1").toArray()[0];
+    if (diasCdi < 200) return { metas: lista.map((x) => ({ ...x, simulacao: null })), taxas: null, aviso: "Sem o CDI dos últimos 12 meses agora; a simulação volta quando o índice carregar." };
+    return {
+      metas: lista.map((x) => {
+        const atual = x.inicial ?? foto?.valor ?? 0;
+        return { ...x, atual, meses: mesesAte(hoje, x.prazo),
+          simulacao: simular({ atual, aporte: x.aporte, alvo: x.alvo, meses: mesesAte(hoje, x.prazo), taxaAnual: cdi, inflacaoAnual: ipca ?? 0 }) };
+      }),
+      taxas: { cdi12m: Math.round(cdi * 1e4) / 1e2, ipca12m: ipca == null ? null : Math.round(ipca * 1e4) / 1e2, diasCdi },
+      fonte: ind.fonte ?? null,
     };
   }
 
