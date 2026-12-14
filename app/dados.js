@@ -149,6 +149,7 @@
       historico = null; // lançamentos podem ter mudado: a comparação é refeita
       proventos = null;
       carteiras = null;
+      metas = null;
       if (avisosCarteira && avisosCarteira.length) toast(avisosCarteira.join(" "));
       render();
       fotografar();
@@ -724,6 +725,101 @@
     main.append(caixa);
   }
 
+  // ---------- metas com simulação de aportes no CDI ----------
+  let metas = null;
+  const mesAno = (aaaamm) => NOME_MES[+aaaamm.slice(5, 7) - 1] + "/" + aaaamm.slice(0, 4);
+  const pct = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%";
+
+  function quadroMetas() {
+    if (!usuario || !ST.real || ST.r !== "carteira") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-metas")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-metas";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    main.append(caixa);
+    const desenhar = () => { if (caixa.isConnected) preencherMetas(caixa); };
+    if (metas === null) {
+      metas = "carregando";
+      api("GET", "/api/metas").then((j) => { metas = j; desenhar(); }).catch(() => { metas = null; });
+    }
+    desenhar();
+  }
+
+  function preencherMetas(caixa) {
+    caixa.replaceChildren();
+    const p = (texto, cls) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "8px"; caixa.append(e); return e; };
+    const titulo = document.createElement("h2");
+    titulo.textContent = "Metas";
+    caixa.append(titulo);
+    if (metas === "carregando" || metas === null) { p("Carregando…", "sub small"); return; }
+    if (!metas.metas.length) p("Nenhuma meta ainda. Uma meta tem valor, prazo e quanto você põe por mês; o Koiward simula no CDI.", "sub small");
+    for (const m of metas.metas) {
+      const bloco = document.createElement("div");
+      bloco.style.marginTop = "12px";
+      const nome = document.createElement("div");
+      nome.style.fontWeight = "600";
+      nome.textContent = m.nome + ": " + brl(m.alvo) + " até " + mesAno(m.prazo);
+      bloco.append(nome);
+      if (m.simulacao) {
+        const feito = Math.max(0, Math.min(1, m.atual / m.alvo));
+        const barra = document.createElement("div");
+        barra.setAttribute("role", "progressbar");
+        barra.setAttribute("aria-valuenow", String(Math.round(feito * 100)));
+        barra.setAttribute("aria-valuemin", "0"); barra.setAttribute("aria-valuemax", "100");
+        barra.style.cssText = "height:6px;border-radius:3px;background:var(--line,#333);margin-top:6px;overflow:hidden";
+        const cheio = document.createElement("div");
+        cheio.style.cssText = "height:100%;background:var(--sig,#e5484d);width:" + (feito * 100).toFixed(1) + "%";
+        barra.append(cheio);
+        bloco.append(barra);
+        const sim = m.simulacao;
+        const linhas = [
+          "Hoje: " + brl(m.atual) + " (" + Math.round(feito * 100) + "%)" + (m.inicial == null ? ", o valor da carteira." : "."),
+          "Pondo " + brl(m.aporte) + " por mês no CDI, em " + mesAno(m.prazo) + " seriam " + brl(sim.valorNoPrazo) + " (" + brl(sim.emDinheiroDeHoje) + " em dinheiro de hoje).",
+          sim.chega ? "Nesse ritmo, a meta é alcançada no prazo." :
+            "Para chegar no prazo, o aporte seria " + (sim.aporteNecessario == null ? "maior que o tempo permite" : brl(sim.aporteNecessario) + " por mês") + "." +
+            (sim.mesesParaChegar != null ? " No ritmo de agora, chega em " + mesAno(somarMeses(sim.mesesParaChegar)) + "." : ""),
+        ];
+        for (const t of linhas) { const e = document.createElement("p"); e.className = "sub small"; e.style.marginTop = "4px"; e.textContent = t; bloco.append(e); }
+      }
+      const apagar = document.createElement("button");
+      apagar.type = "button"; apagar.className = "btn sm"; apagar.style.marginTop = "6px"; apagar.textContent = "Apagar meta";
+      apagar.addEventListener("click", async () => {
+        if (!window.confirm("Apagar a meta " + m.nome + "?")) return;
+        try { await api("DELETE", "/api/metas/" + m.id); metas = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+      });
+      bloco.append(apagar);
+      caixa.append(bloco);
+    }
+    const nova = document.createElement("button");
+    nova.type = "button"; nova.className = "btn sm"; nova.style.marginTop = "12px"; nova.textContent = "Nova meta";
+    nova.addEventListener("click", novaMeta);
+    caixa.append(nova);
+    if (metas.taxas) p("Simulação com o CDI dos últimos 12 meses (" + pct(metas.taxas.cdi12m) + " ao ano), sem imposto nem taxas" +
+      (metas.taxas.ipca12m != null ? ", e a inflação do IPCA de 12 meses (" + pct(metas.taxas.ipca12m) + ")" : "") + ". É conta, não promessa.", "sub small");
+    if (metas.aviso) p(metas.aviso, "sub small");
+  }
+
+  function somarMeses(n) {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + n);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  }
+
+  async function novaMeta() {
+    const nome = (window.prompt("Nome da meta (ex.: Aposentadoria, Entrada do apartamento):") || "").trim();
+    if (!nome) return;
+    const alvo = num(window.prompt("Quanto quer juntar, em reais:") || "");
+    if (!(alvo > 0)) return;
+    const pr = /^(\d{1,2})\/(\d{4})$/.exec((window.prompt("Até quando (mm/aaaa):") || "").trim());
+    if (!pr) { toast("Prazo no formato mm/aaaa."); return; }
+    const aporte = num(window.prompt("Quanto vai pôr por mês, em reais:", "0") || "0") || 0;
+    const ini = (window.prompt("Quanto já tem para esta meta? Deixe vazio para usar o valor da carteira.") || "").trim();
+    const corpo = { nome, alvo, prazo: pr[2] + "-" + pr[1].padStart(2, "0"), aporte, ...(ini ? { inicial: num(ini) } : {}) };
+    try { await api("POST", "/api/metas", corpo); metas = null; render(); toast("Meta criada."); }
+    catch (e) { toast("O motor não aceitou: " + e.message); }
+  }
+
   // ---------- levar os dados embora: planilha e CSV ----------
   // Tudo é montado neste aparelho a partir do que o motor guarda; nenhum arquivo passa por servidor.
   function quadroExportar() {
@@ -766,7 +862,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroHistorico(); quadroProventos(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
