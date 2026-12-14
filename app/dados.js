@@ -124,8 +124,8 @@
 
   async function carregar() {
     try {
-      const [{ posicoes }, { alertas }, { avisos }, { fontes }] = await Promise.all([
-        api("GET", "/api/posicoes"), api("GET", "/api/alertas"), api("GET", "/api/avisos"),
+      const [{ posicoes, avisos: avisosCarteira }, { alertas }, { avisos }, { fontes }] = await Promise.all([
+        api("GET", "/api/posicoes?carteira=" + encodeURIComponent(carteiraAtual)), api("GET", "/api/alertas"), api("GET", "/api/avisos"),
         api("GET", "/api/fontes").catch(() => ({ fontes: [] })),
       ]);
       temChaveCripto = (fontes || []).some((f) => f.id === "coingecko-usd" && f.temChave);
@@ -148,6 +148,8 @@
       if (typeof $ === "function" && $("#st")) $("#st").value = ST.state;
       historico = null; // lançamentos podem ter mudado: a comparação é refeita
       proventos = null;
+      carteiras = null;
+      if (avisosCarteira && avisosCarteira.length) toast(avisosCarteira.join(" "));
       render();
       fotografar();
       cotarFaltantes();
@@ -285,10 +287,95 @@
   const brl = (v) => "R$ " + Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dataBr = (iso) => String(iso).split("-").reverse().join("/");
   const NOME_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  // ---------- várias carteiras e contas ----------
+  // "todas" mostra tudo junto; uma carteira mostra só as posições dela. O imposto
+  // e o histórico somam todas (a Receita junta todas as corretoras).
+  const CHAVE_CART = "koiward-carteira";
+  let carteiraAtual = localStorage.getItem(CHAVE_CART) || "todas";
+  let carteiras = null; // lista do motor, "carregando" ou null
+  const carteiraDeLancar = () => (carteiraAtual === "todas" ? "principal" : carteiraAtual);
+  const nomeDaCarteira = (id) => (Array.isArray(carteiras) && carteiras.find((c) => c.id === id)?.nome) || (id === "principal" ? "Principal" : id);
+
+  function seletorCarteira() {
+    if (!usuario || !ST.real || ST.r !== "carteira") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-cart")) return;
+    if (carteiras === null) {
+      carteiras = "carregando";
+      api("GET", "/api/carteiras").then((j) => {
+        carteiras = j.carteiras;
+        if (carteiraAtual !== "todas" && !carteiras.some((c) => c.id === carteiraAtual)) { mudarCarteira("todas"); return; }
+        const velho = document.getElementById("tw-cart"); if (velho) velho.remove();
+        seletorCarteira();
+      }).catch(() => { carteiras = null; });
+      return;
+    }
+    if (!Array.isArray(carteiras)) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-cart";
+    caixa.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px";
+    const rotulo = document.createElement("label");
+    rotulo.className = "sub small";
+    rotulo.textContent = "Carteira";
+    const sel = document.createElement("select");
+    sel.className = "btn sm";
+    sel.setAttribute("aria-label", "Escolher carteira");
+    const opc = (valor, texto) => { const o = document.createElement("option"); o.value = valor; o.textContent = texto; sel.append(o); };
+    opc("todas", "Todas juntas");
+    for (const c of carteiras) opc(c.id, c.nome + (c.instituicao && c.instituicao !== c.nome ? " · " + c.instituicao : ""));
+    opc("+nova", "Nova carteira ou conta…");
+    sel.value = carteiraAtual;
+    sel.addEventListener("change", async () => {
+      if (sel.value !== "+nova") { mudarCarteira(sel.value); return; }
+      sel.value = carteiraAtual;
+      const nome = (window.prompt("Nome da carteira (ex.: Aposentadoria, Filhos, Day trade):") || "").trim();
+      if (!nome) return;
+      const instituicao = (window.prompt("Corretora ou banco (opcional):") || "").trim();
+      try { const c = await api("POST", "/api/carteiras", { nome, instituicao: instituicao || undefined }); carteiras = null; mudarCarteira(c.id); }
+      catch (e) { toast("O motor não aceitou: " + e.message); }
+    });
+    rotulo.append(" ", sel);
+    caixa.append(rotulo);
+    const atual = carteiras.find((c) => c.id === carteiraAtual);
+    if (atual && atual.id !== "principal") {
+      const ren = document.createElement("button");
+      ren.type = "button"; ren.className = "btn sm"; ren.textContent = "Renomear";
+      ren.addEventListener("click", async () => {
+        const nome = (window.prompt("Novo nome:", atual.nome) || "").trim();
+        if (!nome) return;
+        try { await api("PATCH", "/api/carteiras/" + atual.id, { nome }); carteiras = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+      });
+      caixa.append(ren);
+      if (!atual.lancamentos && !atual.proventos) {
+        const ap = document.createElement("button");
+        ap.type = "button"; ap.className = "btn sm"; ap.textContent = "Apagar";
+        ap.addEventListener("click", async () => {
+          if (!window.confirm("Apagar a carteira " + atual.nome + "? Ela está vazia.")) return;
+          try { await api("DELETE", "/api/carteiras/" + atual.id); carteiras = null; mudarCarteira("todas"); } catch (e) { toast("O motor não aceitou: " + e.message); }
+        });
+        caixa.append(ap);
+      }
+    }
+    if (carteiraAtual !== "todas") {
+      const nota = document.createElement("span");
+      nota.className = "sub small";
+      nota.textContent = "O que você lançar agora vai para esta carteira. Proventos e imposto somam todas.";
+      caixa.append(nota);
+    }
+    main.prepend(caixa);
+  }
+
+  function mudarCarteira(id) {
+    carteiraAtual = id;
+    localStorage.setItem(CHAVE_CART, id);
+    carregar();
+  }
+
   // ---------- histórico: foto do dia e comparação com CDI, IPCA e dólar ----------
   // Uma foto por dia com o valor da carteira, mandada depois que tudo foi cotado.
   // Se algum ativo ficou sem cotação (contado pelo custo), a foto não sai: ela mentiria.
   function fotografar() {
+    if (carteiraAtual !== "todas") return; // a foto do dia é da carteira inteira
     if (typeof window.TW.totais !== "function" || !Object.keys(POS).length) return;
     if (Object.keys(POS).some((t) => !A[t] || A[t].porCusto)) return;
     const t = window.TW.totais();
@@ -308,7 +395,7 @@
   const NOMES = { carteira: "Sua carteira", cdi: "Mesmos aportes no CDI", ipca: "Corrigidos pelo IPCA", dolar: "Em dólar", investido: "Dinheiro posto" };
 
   function quadroHistorico() {
-    if (!usuario || !ST.real || ST.r !== "carteira") return;
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
     const main = document.getElementById("main");
     if (!main || main.querySelector("#tw-hist")) return;
     // O lugar fica reservado já, para o quadro não cair embaixo dos outros quando a resposta chegar.
@@ -509,7 +596,7 @@
       (ignoradas.length ? " " + ignoradas.length + " linhas de outros eventos (desdobro, bonificação, transferências, valores ainda sem preço) ficam de fora." : "") +
       " Os que já estiverem no Koiward não entram de novo. Importar?";
     if (!window.confirm(msg)) return;
-    const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "b3" });
+    const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "b3", carteira: carteiraDeLancar() });
     toast(r.importados + " proventos importados" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
     proventos = null; historico = null;
     render();
@@ -583,7 +670,7 @@
     if (!data) { if (d) toast("Data no formato dd/mm/aaaa."); return; }
     const valor = num(window.prompt("Valor recebido, em reais:") || "");
     if (!(valor > 0)) return;
-    try { await api("POST", "/api/proventos", { ativo, tipo, data, valor, moeda: "BRL" }); proventos = null; historico = null; render(); toast("Provento lançado."); }
+    try { await api("POST", "/api/proventos", { ativo, tipo, data, valor, moeda: "BRL", carteira: carteiraDeLancar() }); proventos = null; historico = null; render(); toast("Provento lançado."); }
     catch (e) { toast("O motor não aceitou: " + e.message); }
   }
 
@@ -624,7 +711,10 @@
           (ignoradas.length ? " " + ignoradas.length + " linhas de opções, futuros ou termo ficam de fora." : "") +
           " O extrato não traz corretagem; as que já estiverem no Koiward não entram de novo. Importar?";
         if (!window.confirm(resumo)) return;
-        const r = await api("POST", "/api/lancamentos/lote", { lancamentos, origem: "b3" });
+        const insts = [...new Set(lancamentos.map((l) => l.instituicao).filter(Boolean))];
+        const porInstituicao = insts.length > 1 && window.confirm("O extrato tem operações em " + insts.length + " corretoras (" + insts.join(", ") +
+          "). Separar uma carteira para cada corretora? (Cancelar põe tudo na carteira " + nomeDaCarteira(carteiraDeLancar()) + ".)");
+        const r = await api("POST", "/api/lancamentos/lote", { lancamentos, origem: "b3", carteira: carteiraDeLancar(), porInstituicao });
         toast(r.importados + " operações importadas" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
         lancamentosDe.clear();
         carregar();
@@ -635,7 +725,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { quadroHistorico(); quadroProventos(); quadroLancamentos(); quadroImportar(); quadroIR(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroHistorico(); quadroProventos(); quadroLancamentos(); quadroImportar(); quadroIR(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
@@ -724,7 +814,7 @@
       if (!tipo) { ev.stopImmediatePropagation(); toast("Por enquanto, só compra e venda vão para a sua carteira."); return; }
       const a = garantirAtivo(ativo);
       try {
-        await api("POST", "/api/lancamentos", { ativo, tipo, quantidade, preco, data, moeda: moedaDe(a) });
+        await api("POST", "/api/lancamentos", { ativo, tipo, quantidade, preco, data, moeda: moedaDe(a), carteira: carteiraDeLancar() });
         lancamentosDe.delete(ativo);
         carregar();
       } catch (e) { toast("O motor não aceitou: " + e.message); }
@@ -762,7 +852,7 @@
           try { const c = await api("GET", "/api/cotacao/" + encodeURIComponent(ativo)); preco = c.mostrar && c.mostrar.preco; } catch { preco = 0; }
         }
         if (!(preco > 0)) { falhas.push(ativo); continue; }
-        try { await api("POST", "/api/lancamentos", { ativo, tipo: "compra", quantidade: num(h[0]), preco, data: hoje(), moeda: moedaDe(a) }); }
+        try { await api("POST", "/api/lancamentos", { ativo, tipo: "compra", quantidade: num(h[0]), preco, data: hoje(), moeda: moedaDe(a), carteira: carteiraDeLancar() }); }
         catch { falhas.push(ativo); }
       }
       if (falhas.length) toast("Sem preço médio nem cotação para " + falhas.join(", ") + ". Lance em Carteira.");

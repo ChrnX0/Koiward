@@ -113,7 +113,7 @@ test("o app carrega xlsx.js antes da ponte e importa o extrato da B3 em lote", (
   const a = html.indexOf('<script src="/xlsx.js">'), d = html.indexOf('<script src="/dados.js">');
   assert.ok(a > 0 && d > a);
   const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
-  assert.match(ponte, /api\("POST", "\/api\/lancamentos\/lote", \{ lancamentos, origem: "b3" \}\)/);
+  assert.match(ponte, /api\("POST", "\/api\/lancamentos\/lote", \{ lancamentos, origem: "b3", carteira: carteiraDeLancar\(\), porInstituicao \}\)/);
   assert.match(ponte, /if \(!window\.confirm\(resumo\)\) return;/);
 });
 
@@ -136,7 +136,16 @@ test("a Carteira mostra a rentabilidade por período e pede o histórico de novo
 test("a Carteira mostra proventos, deixa lançar e apagar, e importa a Movimentação da B3", () => {
   const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
   assert.match(ponte, /api\("GET", "\/api\/proventos"\)/);
-  assert.match(ponte, /api\("POST", "\/api\/proventos\/lote", \{ proventos: lista, origem: "b3" \}\)/);
+  assert.match(ponte, /api\("POST", "\/api\/proventos\/lote", \{ proventos: lista, origem: "b3", carteira: carteiraDeLancar\(\) \}\)/);
   assert.match(ponte, /if \(window\.KoiwardXlsx\.tipoDeExtrato\(abas\) === "movimentacao"\) \{ await importarProventos\(abas\); return; \}/);
   assert.match(ponte, /if \(!window\.confirm\("Apagar o provento de "/);
+});
+
+test("a Carteira deixa escolher e criar carteiras; lançar vai para a escolhida; a foto do dia é só de todas juntas", () => {
+  const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
+  assert.match(ponte, /api\("GET", "\/api\/posicoes\?carteira=" \+ encodeURIComponent\(carteiraAtual\)\)/);
+  assert.match(ponte, /carteira: carteiraDeLancar\(\) \}\);/);
+  assert.match(ponte, /if \(carteiraAtual !== "todas"\) return; \/\/ a foto do dia é da carteira inteira/);
+  assert.match(ponte, /api\("POST", "\/api\/carteiras", \{ nome, instituicao: instituicao \|\| undefined \}\)/);
+  assert.match(ponte, /porInstituicao \}\);/);
 });
