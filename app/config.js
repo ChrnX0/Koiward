@@ -14,4 +14,7 @@ window.KOIWARD_CONFIG = {
   },
   // Versão do SDK do Firebase servido pelo Google (gstatic)
   firebaseVersao: "13.4.0",
+  // Chave PÚBLICA dos avisos no celular (VAPID). A privada fica só no Worker.
+  // Vazia: o app não oferece avisos no celular.
+  vapidPublica: "",
 };

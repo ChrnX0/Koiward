@@ -1,6 +1,6 @@
 // Service worker do Koiward: guarda a "casca" do app para abrir sem rede.
 // Só guarda arquivos do próprio app; os dados (motor na Cloudflare) nunca ficam aqui.
-const CASCA = "koiward-casca-v1";
+const CASCA = "koiward-casca-v2";
 const ARQUIVOS = ["/", "/config.js", "/dados.js", "/manifest.webmanifest", "/icone.svg", "/icone-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -19,4 +19,25 @@ self.addEventListener("fetch", (e) => {
       .then((r) => { const copia = r.clone(); caches.open(CASCA).then((c) => c.put(e.request, copia)); return r; })
       .catch(() => caches.match(e.request).then((r) => r || caches.match("/")))
   );
+});
+
+// Avisos no celular (Web Push): o Coordenador manda o alerta cifrado; o navegador
+// decifra e entrega aqui. Mostramos a notificação; o toque abre o app.
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { titulo: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || "Koiward", {
+    body: d.corpo || "",
+    icon: "/icone-192.png",
+    badge: "/icone-192.png",
+    data: { url: typeof d.url === "string" && d.url.startsWith("/") ? d.url : "/" }, // só endereços do próprio app
+  }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data && e.notification.data.url || "/", self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((abertas) => {
+    const ja = abertas.find((c) => c.url.startsWith(self.location.origin));
+    return ja ? ja.focus().then((c) => c && c.navigate(url)) : self.clients.openWindow(url);
+  }));
 });

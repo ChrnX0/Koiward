@@ -70,9 +70,47 @@
       mostrarFaixa("Prévia: carteira, cotações e alertas são seus. O resto das telas ainda mostra exemplos." +
         (semPreco.length ? " Sem cotação agora: " + semPreco.join(", ") + "." : "") +
         (creditos.size ? " " + [...creditos].join(" · ") + "." : ""));
+      oferecerAvisos();
     } catch (e) {
       mostrarFaixa("Não consegui falar com o motor: " + e.message);
     }
+  }
+
+  // ---------- avisos no celular (Web Push) ----------
+  // Só aparece se o navegador aceita push, a chave pública está no config e a
+  // pessoa ainda não decidiu. O pedido de permissão só sai depois do toque dela.
+  function oferecerAvisos() {
+    if (!CFG.vapidPublica || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
+    if (Notification.permission === "denied") return;
+    navigator.serviceWorker.ready.then((reg) => reg.pushManager.getSubscription()).then((ja) => {
+      if (ja) return enviarInscricao(ja).catch(() => {}); // já inscrito: garante que o motor sabe
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "Receber alertas no celular";
+      b.style.cssText = "margin-left:8px;font:inherit;padding:2px 10px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer";
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        try {
+          if ((await Notification.requestPermission()) !== "granted") { b.remove(); return; }
+          const reg = await navigator.serviceWorker.ready;
+          const insc = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(CFG.vapidPublica) });
+          await enviarInscricao(insc);
+          b.remove();
+          toast("Pronto: os alertas também chegam neste aparelho.");
+        } catch (e) {
+          b.disabled = false;
+          toast("Não consegui ligar os alertas: " + e.message);
+        }
+      });
+      faixa.append(b);
+    }).catch(() => {});
+  }
+  function enviarInscricao(insc) {
+    return api("POST", "/api/push", { inscricao: insc.toJSON() });
+  }
+  function deB64(t) {
+    const s = atob(t.replaceAll("-", "+").replaceAll("_", "/"));
+    return Uint8Array.from(s, (c) => c.charCodeAt(0));
   }
 
   // ---------- login com Google (Firebase) ----------

@@ -11,6 +11,7 @@ import { Mercado } from "../motor/mercado.js";
 import { validarFicha, executarFicha, fichaDaPessoa } from "../motor/adaptadores.js";
 import { cifrar, decifrar } from "../motor/cofre.js";
 import { ClienteMcp, autenticacaoDaFicha } from "../motor/cliente-mcp.js";
+import { inscricaoValida, enviarAviso } from "./push.js";
 import { planejar } from "../motor/agendador.js";
 import { criarFerramentas } from "../conversa/ferramentas.js";
 import { responder } from "../conversa/conversa.js";
@@ -43,6 +44,7 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS concessoes (id TEXT PRIMARY KEY, cliente TEXT NOT NULL, nome TEXT NOT NULL,
         criada INTEGER NOT NULL, versao INTEGER NOT NULL DEFAULT 1, usada INTEGER);
       CREATE TABLE IF NOT EXISTS codigos_usados (jti TEXT PRIMARY KEY, ate INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS inscricoes_push (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, criada INTEGER NOT NULL);
     `);
     this.uid = this.sql.exec("SELECT uid FROM dono").toArray()[0]?.uid ?? null;
     this.pedidos = new PedidosPendentes(this.sql);
@@ -125,6 +127,9 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/conversa") return this.conversa(corpo);
     if (metodo === "GET" && p === "/api/pedidos") return { pedidos: this.pedidos.pendentes(this.uid, this.agora()) };
     if (metodo === "POST" && (m = p.match(/^\/api\/pedidos\/([^/]+)$/))) return this.decidirPedido(decodeURIComponent(m[1]), corpo);
+    if (metodo === "POST" && p === "/api/push") return this.inscreverPush(corpo);
+    if (metodo === "GET" && p === "/api/push") return { inscricoes: this.sql.exec("SELECT COUNT(*) AS n FROM inscricoes_push").toArray()[0].n };
+    if (metodo === "DELETE" && p === "/api/push") { this.sql.exec("DELETE FROM inscricoes_push WHERE endpoint = ?", String(corpo?.endpoint ?? "")); return { ok: true }; }
     if (metodo === "GET" && p === "/api/concessoes") return { concessoes: this.listarConcessoes() };
     if (metodo === "DELETE" && (m = p.match(/^\/api\/concessoes\/([^/]+)$/))) {
       this.sql.exec("DELETE FROM concessoes WHERE id = ?", decodeURIComponent(m[1]));
@@ -186,7 +191,7 @@ export class Coordenador {
       },
     });
     this.sql.exec("INSERT INTO buscas (ativo, ultima) VALUES (?, ?) ON CONFLICT(ativo) DO UPDATE SET ultima = excluded.ultima", ativo, this.agora());
-    if (resultado?.disparados?.length) this.avisar(resultado.disparados);
+    if (resultado?.disparados?.length) await this.avisar(resultado.disparados);
     return { resultado, tentativas };
   }
 
@@ -217,10 +222,37 @@ export class Coordenador {
     return { ok: true, id };
   }
 
-  avisar(disparados) {
+  async avisar(disparados) {
     for (const d of disparados) {
       const texto = `${d.ativo} ${d.lado === "acima" ? "passou de" : "caiu abaixo de"} ${d.limite} (preço ${d.preco}, ${d.estado})`;
       this.sql.exec("INSERT INTO avisos (ts, texto) VALUES (?, ?)", this.agora(), texto);
+      await this.mandarPush({ titulo: texto, corpo: "Toque para abrir o Koiward.", url: "/" });
+    }
+  }
+
+  // --- avisos no celular (Web Push, src/worker/push.js) ------------------------------
+
+  inscreverPush({ inscricao } = {}) {
+    if (!inscricaoValida(inscricao)) throw erro(400, "inscrição de push inválida ou de serviço desconhecido");
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM inscricoes_push").toArray()[0].n >= 10) throw erro(400, "no máximo 10 aparelhos");
+    this.sql.exec("INSERT INTO inscricoes_push (endpoint, p256dh, auth, criada) VALUES (?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth",
+      inscricao.endpoint, inscricao.keys.p256dh, inscricao.keys.auth, this.agora());
+    return { ok: true };
+  }
+
+  /** Manda para todos os aparelhos inscritos. Falha de um não impede os outros; aparelho que desligou sai da lista. */
+  async mandarPush(dados) {
+    const e = this.env;
+    if (!e.VAPID_PUBLICA || !e.VAPID_PRIVADA_JWK) return; // avisos no celular ainda não configurados no Worker
+    for (const l of this.sql.exec("SELECT * FROM inscricoes_push").toArray()) {
+      const inscricao = { endpoint: l.endpoint, keys: { p256dh: l.p256dh, auth: l.auth } };
+      try {
+        const r = await enviarAviso(inscricao, dados, {
+          publica: e.VAPID_PUBLICA, privadaJwk: e.VAPID_PRIVADA_JWK, sujeito: e.VAPID_SUJEITO ?? "https://koiward.com",
+          fetch: this.fetchExterno, agora: this.agora(),
+        });
+        if (r === "sumiu") this.sql.exec("DELETE FROM inscricoes_push WHERE endpoint = ?", l.endpoint);
+      } catch { /* o aviso continua em /api/avisos */ }
     }
   }
 
