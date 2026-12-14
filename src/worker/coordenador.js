@@ -16,8 +16,9 @@ import { planejar } from "../motor/agendador.js";
 import { criarFerramentas } from "../conversa/ferramentas.js";
 import { responder } from "../conversa/conversa.js";
 import { provedorAnthropic, provedorCompativel, provedorWorkersAI, PROVEDORES_COMPATIVEIS } from "../conversa/provedores.js";
-import { criarServidorMcp, PedidosPendentes } from "../mcp/servidor.js";
+import { criarServidorMcp, PedidosPendentes, ESCRITA } from "../mcp/servidor.js";
 import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
+import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
 const SEG = 1000;
 const DIA = 24 * 60 * 60 * SEG;
@@ -45,6 +46,8 @@ export class Coordenador {
         criada INTEGER NOT NULL, versao INTEGER NOT NULL DEFAULT 1, usada INTEGER);
       CREATE TABLE IF NOT EXISTS codigos_usados (jti TEXT PRIMARY KEY, ate INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS inscricoes_push (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, criada INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS mcp_aprovadas (fonte TEXT PRIMARY KEY, ferramenta TEXT NOT NULL, assinatura TEXT NOT NULL, aprovada INTEGER NOT NULL, congelada INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS contaminacao (sessao TEXT PRIMARY KEY, ate INTEGER NOT NULL);
     `);
     this.uid = this.sql.exec("SELECT uid FROM dono").toArray()[0]?.uid ?? null;
     this.pedidos = new PedidosPendentes(this.sql);
@@ -83,9 +86,33 @@ export class Coordenador {
   clienteMcp(fonte, chave) {
     this.clientesMcp ??= new Map();
     if (!this.clientesMcp.has(fonte.id)) {
-      this.clientesMcp.set(fonte.id, new ClienteMcp({ fetch: this.fetchExterno, autenticar: autenticacaoDaFicha(fonte, chave) }));
+      this.clientesMcp.set(fonte.id, new ClienteMcp({
+        fetch: this.fetchExterno, autenticar: autenticacaoDaFicha(fonte, chave),
+        conferirDefinicao: (servidor, ferramenta, def) => this.conferirDefinicaoMcp(fonte.id, ferramenta, def),
+      }));
     }
     return this.clientesMcp.get(fonte.id);
+  }
+
+  /**
+   * A definição da ferramenta MCP que a pessoa ligou fica "assinada" na primeira
+   * chamada. Se o servidor trocar a definição depois (descrição, esquema,
+   * anotações), a fonte congela até a pessoa salvar a fonte de novo no app.
+   */
+  async conferirDefinicaoMcp(fonteId, ferramenta, def) {
+    const assinatura = await assinaturaDaFerramenta(def);
+    const l = this.sql.exec("SELECT * FROM mcp_aprovadas WHERE fonte = ?", fonteId).toArray()[0];
+    if (!l) {
+      this.sql.exec("INSERT INTO mcp_aprovadas (fonte, ferramenta, assinatura, aprovada) VALUES (?, ?, ?, ?)", fonteId, ferramenta, assinatura, this.agora());
+      return;
+    }
+    if (l.ferramenta === ferramenta && l.assinatura === assinatura && !l.congelada) return;
+    if (!l.congelada) {
+      this.sql.exec("UPDATE mcp_aprovadas SET congelada = 1 WHERE fonte = ?", fonteId);
+      this.sql.exec("INSERT INTO avisos (ts, texto) VALUES (?, ?)", this.agora(),
+        `A fonte MCP ${fonteId} mudou a definição da ferramenta ${ferramenta} depois que você a ligou. Ela ficou parada até você salvar a fonte de novo.`);
+    }
+    throw erro(409, `fonte MCP ${fonteId} congelada: a definição da ferramenta mudou desde a aprovação`);
   }
 
   async chave(id) {
@@ -107,7 +134,7 @@ export class Coordenador {
       const r = await this.rota(request.method, url.pathname, corpo, url);
       return Response.json(r);
     } catch (e) {
-      return Response.json({ erro: String(e.message) }, { status: e.status ?? 400 });
+      return Response.json({ erro: mascarar(e.message) }, { status: e.status ?? 400 });
     }
   }
 
@@ -154,11 +181,16 @@ export class Coordenador {
     const f = fichaDaPessoa(base, this.uid);
     const erros = validarFicha(f);
     if (erros.length) throw erro(400, `ficha inválida: ${erros.join("; ")}`);
+    // Lista de domínios permitidos para servidores MCP de fora (vazia = qualquer domínio público).
+    if (f.tipo === "mcp" && !CATALOGO.has(f.id) && !hostPermitido(new URL(f.mcp.servidor).hostname, listaDeDominios(this.env.MCP_DOMINIOS))) {
+      throw erro(400, "este servidor MCP não está na lista de domínios permitidos do Koiward");
+    }
     const cifrada = chave ? await cifrar(String(chave), { segredoDoWorker: this.env.SEGREDO_COFRE, uid: this.uid, contexto: `fonte:${f.id}` }) : null;
     this.sql.exec("INSERT INTO fontes_pessoa (id, ficha, chave) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET ficha = excluded.ficha, chave = COALESCE(excluded.chave, fontes_pessoa.chave)",
       f.id, JSON.stringify(f), cifrada);
     this.mercado = null; // remonta o motor com a fonte nova
     this.clientesMcp = null; // e abre de novo as conversas MCP (a chave pode ter mudado)
+    this.sql.exec("DELETE FROM mcp_aprovadas WHERE fonte = ?", f.id); // salvar de novo = aprovar a definição atual
     return { ok: true, id: f.id, quarentena: !CATALOGO.has(f.id) };
   }
 
@@ -221,6 +253,8 @@ export class Coordenador {
       const b = await this.buscar(ativo);
       r = b.resultado ?? r ?? { estado: "sem_dados", mostrar: null, tentativas: b.tentativas };
     }
+    // Motivo de falha de uma fonte pode trazer eco da chave (erro do servidor de fora).
+    if (Array.isArray(r?.tentativas)) r = { ...r, tentativas: r.tentativas.map((t) => (t.erro ? { ...t, erro: mascarar(t.erro) } : t)) };
     // Crédito que a licença da fonte exige (ex.: "Powered by Coinpaprika"), para o app mostrar.
     const atribuicao = r?.mostrar?.fonte ? m.roteador.fontes.get(r.mostrar.fonte)?.licenca?.atribuicao ?? null : null;
     return { ativo, ...r, atribuicao, faixa: m.kalman.get(ativo)?.faixa(this.agora()) ?? null };
@@ -400,10 +434,20 @@ export class Coordenador {
 
   // --- conversa e MCP ------------------------------------------------------------------------
 
+  /** Fonte de dados que é um servidor MCP de fora, ligado pela pessoa (não do catálogo). */
+  ehMcpDeFora(fonteId) {
+    const f = this.motor().roteador.fontes.get(fonteId);
+    return !!f && f.tipo === "mcp" && !CATALOGO.has(fonteId);
+  }
+
   ferramentas() {
     const m = this.motor();
     return criarFerramentas({
-      cotacao: async (ativo) => this.cotacao(ativo),
+      cotacao: async (ativo) => {
+        const r = await this.cotacao(ativo);
+        if (r?.mostrar?.fonte && this.ehMcpDeFora(r.mostrar.fonte)) this.leuMcpDeFora = true;
+        return r;
+      },
       posicoes: async () => this.listarPosicoes(),
       alertas: async () => this.listarAlertas(),
       origem: async (ref) => m.origem.localizar(ref),
@@ -492,8 +536,21 @@ export class Coordenador {
     const nomeCliente = this.concessao
       ? this.sql.exec("SELECT nome FROM concessoes WHERE id = ?", this.concessao).toArray()[0]?.nome ?? "mcp"
       : "mcp";
+    // Sessão contaminada: depois de ler dado vindo de um MCP de fora, esta sessão
+    // (a concessão da IA) não cria pedido de escrita por 1 hora. Um texto
+    // plantado num MCP de fora não consegue, assim, mandar a IA pedir uma escrita.
+    const sessao = this.concessao ?? "login-do-app";
+    const contaminada = (this.sql.exec("SELECT ate FROM contaminacao WHERE sessao = ?", sessao).toArray()[0]?.ate ?? 0) > this.agora();
+    if (contaminada && msg?.method === "tools/call" && ESCRITA.some((d) => d.name === msg.params?.name)) {
+      return { jsonrpc: "2.0", id: msg.id, result: { isError: true, content: [{ type: "text",
+        text: "Pedido de escrita bloqueado: esta sessão leu dados de um MCP de fora na última hora. A pessoa pode fazer isso direto no app do Koiward." }] } };
+    }
+    this.leuMcpDeFora = false;
     const atender = criarServidorMcp({ uid: this.uid, ferramentas: this.ferramentas(), pedidos: this.pedidos, relogio: this.agora, nomeCliente });
     const resposta = await atender(msg);
+    if (this.leuMcpDeFora) {
+      this.sql.exec("INSERT INTO contaminacao (sessao, ate) VALUES (?, ?) ON CONFLICT(sessao) DO UPDATE SET ate = excluded.ate", sessao, this.agora() + 60 * 60 * SEG);
+    }
     return resposta ?? {};
   }
 

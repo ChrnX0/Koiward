@@ -23,9 +23,11 @@ export class ClienteMcp {
    * @param fetch       o fetch (nos testes, um servidor falso)
    * @param autenticar  (url, cabecalhos) => põe a chave da pessoa no lugar certo
    */
-  constructor({ fetch = globalThis.fetch, autenticar = () => {} } = {}) {
+  constructor({ fetch = globalThis.fetch, autenticar = () => {}, conferirDefinicao = null } = {}) {
     this.fetch = fetch;
     this.autenticar = autenticar;
+    // (servidor, ferramenta, definição) => lança erro se a definição não é a aprovada (seguranca-mcp.js)
+    this.conferirDefinicao = conferirDefinicao;
     this.estados = new Map(); // servidor -> { sessao, versao, ferramentas }
     this.proximoId = 1;
   }
@@ -85,6 +87,7 @@ export class ClienteMcp {
     if (!f) throw new Error(`o servidor MCP não tem a ferramenta ${ferramenta}`);
     const a = f.annotations;
     if (a && (a.readOnlyHint !== true || a.destructiveHint === true)) throw new Error("a ferramenta MCP não se declara só de leitura");
+    if (this.conferirDefinicao) await this.conferirDefinicao(servidor, ferramenta, f);
     try {
       return await this.pedir(servidor, "tools/call", { name: ferramenta, arguments: argumentos }, estado);
     } catch (e) {
@@ -92,6 +95,7 @@ export class ClienteMcp {
       if (/HTTP 404/.test(e.message) && estado.sessao) {
         this.estados.delete(servidor);
         const novo = await this.abrir(servidor);
+        if (this.conferirDefinicao) await this.conferirDefinicao(servidor, ferramenta, novo.ferramentas.get(ferramenta));
         return this.pedir(servidor, "tools/call", { name: ferramenta, arguments: argumentos }, novo);
       }
       throw e;

@@ -700,6 +700,7 @@ Tudo roda com `npm test`, só com o Node, sem pacote novo. 103 testes.
 | `src/worker/koiward.js` | Worker de entrada: confere o login e chama o Coordenador da pessoa |
 | `src/worker/auth.js` | Confere o token do Firebase (RS256, chaves públicas do Google) |
 | `src/worker/coordenador.js` | Durable Object por pessoa: fontes, chaves, alertas, carteira, notas, conversa, MCP, pedidos, avisos e alarme adaptativo |
+| `src/motor/seguranca-mcp.js` | Segurança dos MCPs de terceiros: assinatura SHA-256 da definição da ferramenta (a fonte congela e avisa se o servidor trocar a definição; salvar a fonte de novo aprova), endereços proibidos em ficha (IP, localhost, rede interna), lista opcional de domínios MCP (`MCP_DOMINIOS`), máscara de tokens e chaves nos erros que saem. No Coordenador: sessão contaminada (a concessão que leu dado de MCP de fora não cria pedido de escrita por 1 hora). Toda escrita pelo MCP continua sendo pedido que a pessoa confirma no app. |
 | `src/worker/compartilhado.js` | Durable Object único, cofre de dados abertos para o app inteiro (dólar do Ipeadata, uma busca a cada 12 horas) |
 | Lançamentos | `GET /api/lancamentos[?ativo=]`, `PATCH /api/lancamentos/:id` (corrige quantidade, preço, data, taxas ou tipo) e `DELETE /api/lancamentos/:id`. A posição é refeita de todos os lançamentos em ordem de data; se uma venda passaria da posição, a mudança é recusada (409) e nada muda. Só o app da pessoa; o MCP não apaga nem corrige. |
 | `wrangler.koiward.toml` | Configuração do Worker "koiward" (separado do vigia pessoal) |
