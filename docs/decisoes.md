@@ -21,3 +21,7 @@ Cada decisão com a data, quem decidiu e o motivo. As de 14/12/2026 em diante fo
 - **Bases legais:** execução do serviço (art. 7º, V) para a carteira; consentimento (art. 7º, I) para a parte social. Motivo: a parte social é opcional e mostra dados a terceiros.
 - **Em vigor desde 14/12/2026.** Nenhum advogado revisou.
 - **Em aberto para advogado:** guarda de registros de acesso por 6 meses (Marco Civil, art. 15) se o Koiward virar pessoa jurídica com fim econômico; as 10 perguntas de docs/social-cvm.md, seção 6.
+
+## 14/12/2026: "o outro lado" das teses
+- Em vez de comentários e curtidas, cada pessoa do círculo pode escrever, numa tese de outra, o melhor argumento contra ela (até 300 letras, um por pessoa, dá para trocar). Quem escreveu a tese vê na hora e pode marcar "considerei"; o resto do círculo vê às 18h; os contrapontos voltam na revisão dos 90 dias.
+- Motivo: o estudo dos concorrentes mostrou que o feed do getquin é criticado como "danoso" num app de carteira, e comentário com curtida premia quem fala alto. Ouvir o lado contrário antes de decidir ataca o viés de confirmação, que é o que mais custa a quem investe sozinho. Sem curtida nem placar, ninguém ganha alcance por opinar (ponto da CVM sobre vantagem a autores).
