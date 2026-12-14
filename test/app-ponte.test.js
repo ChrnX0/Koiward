@@ -59,7 +59,7 @@ test("cripto: limite estourado, resposta de outra moeda ou preço estranho viram
 
 test("dólar direto do Banco Central (série 1), com faixa de bom senso", async () => {
   const ap = carregarAparelho();
-  const r = await ap.dolar(resposta([{ data: "14/12/2026", valor: "5.7686" }]));
+  const r = await ap.dolar(resposta([{ data: "11/12/2026", valor: "5.7407" }, { data: "14/12/2026", valor: "5.7686" }]));
   assert.equal(r.preco, 5.7686);
   assert.equal(r.atribuicao, "Fonte: Banco Central do Brasil (ODbL)");
   assert.equal(await ap.dolar(resposta([{ data: "14/12/2026", valor: "576.86" }])), null);
@@ -82,4 +82,16 @@ test("a ponte manda alerta de cripto em dólar e só confere alerta no app quand
   assert.match(ponte, /ativo: ehCripto && !ativo\.endsWith\("-USD"\) \? ativo \+ "-USD" : ativo/);
   assert.match(ponte, /if \(temChaveCripto \|\| !Array\.isArray\(ST\.rAl\)\) return;/);
   assert.match(ponte, /catalogo: "coingecko-usd", chave/);
+});
+
+test("dólar: Banco Central com 304 sem corpo no endereço de 3 dias, tenta o de 1", async () => {
+  const ap = carregarAparelho();
+  const pedidos = [];
+  const fetch = async (url) => {
+    pedidos.push(url);
+    if (url.includes("/ultimos/3")) return { ok: false, status: 304, json: async () => null };
+    return { ok: true, json: async () => [{ data: "14/12/2026", valor: "5.7686" }] };
+  };
+  assert.equal((await ap.dolar(fetch)).preco, 5.7686);
+  assert.deepEqual(pedidos.map((u) => u.match(/ultimos\/(\d)/)[1]), ["3", "1"]);
 });
