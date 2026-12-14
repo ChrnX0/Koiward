@@ -21,6 +21,9 @@
 // Ficha MCP: troca "http" por { "mcp": { "servidor": "https://...", "ferramenta": "...",
 //   "argumentos": { "ticker": "{ativo}" } } }.
 
+
+import { hostPermitido } from "./seguranca-mcp.js";
+
 // Ferramentas MCP numa ficha: só nomes de leitura (lista de permitidos) e,
 // por garantia, nenhuma palavra de ordem ou dinheiro (lista de proibidos).
 const FERRAMENTA_LEITURA = /^(get|list|search|quote|read|fetch|lookup|consultar|buscar|listar|obter|ler)[_-]/i;
@@ -63,6 +66,7 @@ export function validarFicha(f) {
       if (typeof v === "string" && /\{[^}]*\}/.test(v) && v !== "{ativo}") erros.push("argumentos só aceitam a marca {ativo}");
     }
   }
+  if (endereco && !hostPermitido(endereco.hostname)) erros.push(`endereço não permitido numa ficha (IP, localhost ou rede interna): ${endereco.hostname}`);
   if (docs && endereco && !mesmoDominio(docs.hostname, endereco.hostname)) {
     erros.push(`o endereço (${endereco.hostname}) não é do mesmo domínio da documentação (${docs.hostname})`);
   }
