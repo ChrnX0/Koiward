@@ -20,7 +20,7 @@ import { criarServidorMcp, PedidosPendentes, ESCRITA } from "../mcp/servidor.js"
 import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 import { apurarIR, CLASSES } from "../motor/ir.js";
 import { simular, acumulada, mesesAte } from "../motor/metas.js";
-import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual } from "../motor/rentabilidade.js";
+import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
 const SEG = 1000;
@@ -57,6 +57,7 @@ export class Coordenador {
         valor REAL NOT NULL, quantidade REAL, moeda TEXT NOT NULL, origem TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS carteiras (id TEXT PRIMARY KEY, nome TEXT NOT NULL, instituicao TEXT, criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS metas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, alvo REAL NOT NULL, prazo TEXT NOT NULL, aporte REAL NOT NULL, inicial REAL, criada INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS cache_externo (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, buscado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
     `);
     // Carteiras (e contas de corretora ou banco) marcam cada lançamento e provento.
@@ -169,6 +170,7 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/carteiras") return { carteiras: this.listarCarteiras() };
     if (metodo === "GET" && p === "/api/exportar") return this.exportar();
     if (metodo === "GET" && p === "/api/espelho") return this.espelho();
+    if (metodo === "GET" && p === "/api/disciplina") return this.disciplina(url.searchParams.get("alvos"));
     if (metodo === "GET" && p === "/api/busca") return this.buscarAtivos(url.searchParams.get("q"));
     if (metodo === "GET" && p === "/api/metas") return this.metas();
     if (metodo === "POST" && p === "/api/metas") return this.criarMeta(corpo);
@@ -421,6 +423,82 @@ export class Coordenador {
       if (t != null && m != null) ritmo = { twr: Math.round(t * 1e4) / 1e2, tir: Math.round(m * 1e4) / 1e2, desde: fotos[0].data };
     }
     return { vendas: [...vendas.values()].map((v) => ({ ...v, recebido: Math.round(v.recebido * 100) / 100 })), ritmo };
+  }
+
+  /**
+   * "Eu disciplinado": os mesmos aportes, nas mesmas datas, divididos pelos alvos por classe.
+   * Ações BR seguem o Ibovespa, buscado com a chave da brapi da própria pessoa (a brapi
+   * confirmou por e-mail em 12/12/2026 que o uso com a chave de cada um é permitido).
+   * Caixa segue o CDI; EUA e cripto seguem o dólar (o Koiward ainda não tem índice
+   * americano nem de cripto). Sem chave da brapi, a parte de ações fica de fora e a
+   * resposta diz isso. O Ibovespa do Ipeadata não é usado (origem B3).
+   */
+  async disciplina(texto) {
+    const alvos = {};
+    for (const parte of String(texto ?? "").split(",")) {
+      const [c, v] = parte.split(":");
+      if (!["acoes", "eua", "cripto", "caixa"].includes(c)) continue;
+      const n = Number(v);
+      if (n >= 0 && n <= 100) alvos[c] = n;
+    }
+    if (!Object.values(alvos).some((v) => v > 0)) throw erro(400, "alvos por classe: acoes, eua, cripto e caixa, de 0 a 100");
+    const lancs = this.listarLancamentos();
+    const hoje = this.hojeBr();
+    if (!lancs.length) return { pontos: [], valor: null, usadas: [], faltam: [], avisos: [] };
+    const ind = await this.indices(lancs[0].data, hoje);
+    const recebidos = this.sql.exec("SELECT ativo, data, valor, moeda FROM proventos WHERE data <= ?", hoje).toArray()
+      .map((x) => ({ ativo: x.ativo, tipo: "venda", quantidade: 1, preco: x.valor, taxas: 0, data: x.data, moeda: x.moeda }));
+    const { fluxos, avisos } = fluxosDosLancamentos([...lancs, ...recebidos], ptaxDe(ind.dolar ?? {}));
+    const dolar = Object.keys(ind.dolar ?? {}).length ? precoEmDegraus(ind.dolar) : null;
+    const precos = { caixa: Object.keys(ind.cdi ?? {}).length ? indiceDoCdi(ind.cdi) : null, eua: dolar, cripto: dolar, acoes: null };
+    let ibov = null;
+    try { ibov = await this.ibovespa(lancs[0].data); }
+    catch (e) { avisos.push("Ibovespa pela brapi: " + mascarar(e.message)); }
+    if (ibov && ibov.desde > lancs[0].data) {
+      avisos.push(`O Ibovespa que a sua brapi libera começa em ${ibov.desde.split("-").reverse().join("/")}, depois do seu primeiro lançamento; a parte de ações ficou de fora.`);
+      ibov = null;
+    }
+    if (ibov) precos.acoes = precoEmDegraus(ibov.serie);
+    else if (alvos.acoes > 0 && !avisos.some((a) => a.startsWith("Ibovespa"))) avisos.push("Falta o índice de ações: com a sua chave da brapi, a parte de ações segue o Ibovespa.");
+    const r = disciplinado(fluxos, alvos, precos, hoje);
+    return { ...r, ibovespa: ibov && { desde: ibov.desde, intervalo: ibov.intervalo }, avisos: [...avisos, ...(ind.avisos ?? [])] };
+  }
+
+  /** Histórico do Ibovespa pela chave da brapi da pessoa, guardado por 24 horas (poupa a cota dela). */
+  async ibovespa(desde) {
+    const chave = await this.chave("brapi-cotacao").catch(() => undefined);
+    if (!chave) return null;
+    const guardado = this.sql.exec("SELECT valor, buscado FROM cache_externo WHERE chave = 'ibovespa'").toArray()[0];
+    if (guardado && this.agora() - guardado.buscado < DIA) {
+      const g = JSON.parse(guardado.valor);
+      if (g.desde <= desde || g.completo) return g;
+    }
+    const anos = (Date.parse(this.hojeBr()) - Date.parse(desde)) / (365 * DIA);
+    const janelas = ["1y", "2y", "5y", "10y", "max"].filter((_, i) => [1, 2, 5, 10, Infinity][i] >= anos);
+    // Tenta da janela que cobre tudo para as menores: o plano de cada pessoa limita a janela.
+    let ultimoErro = null;
+    for (const range of janelas.slice(0, 1).concat(["5y", "1y"].filter((x) => x !== janelas[0]))) {
+      const intervalo = range === "1y" ? "1d" : "1mo";
+      const r = await this.fetchExterno(`https://brapi.dev/api/quote/%5EBVSP?range=${range}&interval=${intervalo}&token=${encodeURIComponent(chave)}`,
+        { headers: { accept: "application/json" }, redirect: "manual" });
+      if (r.status === 400 || r.status === 403) { ultimoErro = `o plano não aceita a janela ${range}`; continue; }
+      if (!r.ok) throw new Error(`respondeu HTTP ${r.status}`);
+      const j = await r.json();
+      const h = j?.results?.[0]?.historicalDataPrice;
+      if (!Array.isArray(h) || !h.length) throw new Error("sem histórico na resposta");
+      const serie = {};
+      for (const p of h) {
+        const v = Number(p?.adjustedClose ?? p?.close);
+        if (Number.isFinite(p?.date) && v > 0) serie[new Date(p.date * 1000).toISOString().slice(0, 10)] = v;
+      }
+      const datas = Object.keys(serie).sort();
+      if (!datas.length) throw new Error("histórico vazio");
+      const g = { serie, desde: datas[0], intervalo, completo: range === "max" };
+      this.sql.exec("INSERT INTO cache_externo (chave, valor, buscado) VALUES ('ibovespa', ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, buscado = excluded.buscado",
+        JSON.stringify(g), this.agora());
+      return g;
+    }
+    throw new Error(ultimoErro ?? "sem histórico");
   }
 
   // ---------- busca de ativos ----------

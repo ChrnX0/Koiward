@@ -177,3 +177,10 @@ test("a Carteira mostra o espelho das decisões nos dois sentidos, sem sugerir c
   assert.match(ponte, /\(dif >= 0 \? " a mais" : " a menos"\)/);
   assert.match(ponte, /É o retrovisor, não um conselho/);
 });
+
+test("a Carteira compara com a pessoa seguindo os próprios alvos, com os alvos do desenho", () => {
+  assert.match(html, /nf:\(v,d\)=>nf\(v,d\),CLS,/); // a porta entrega os alvos por classe do desenho
+  const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
+  assert.match(ponte, /api\("GET", "\/api\/disciplina\?alvos=" \+ encodeURIComponent\(alvos\.join\(","\)\)\)/);
+  assert.match(ponte, /Não é recomendação/);
+});

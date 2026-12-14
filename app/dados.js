@@ -154,6 +154,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
+      disciplina = null;
       if (avisosCarteira && avisosCarteira.length) toast(avisosCarteira.join(" "));
       render();
       fotografar();
@@ -942,6 +943,56 @@
   }
   const fmtQtd = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 8 });
 
+  // ---------- você seguindo os seus alvos ("eu disciplinado") ----------
+  let disciplina = null;
+  const CLASSE = { "Ações BR": "acoes", EUA: "eua", Cripto: "cripto", Caixa: "caixa" };
+  const NOME_CLASSE = { acoes: "ações BR", eua: "EUA", cripto: "cripto", caixa: "caixa" };
+  // Os alvos por classe que a pessoa escolheu no desenho (a porta entrega CLS).
+  const alvosDoDesenho = () => Object.fromEntries(Object.entries(window.TW.CLS || {}).map(([k, v]) => [k, Number(v && v.alvo) || 0]));
+  function quadroDisciplina() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas" || !window.TW.CLS) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-disc")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-disc";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    caixa.hidden = true;
+    main.append(caixa);
+    const alvos = Object.entries(alvosDoDesenho()).filter(([k]) => CLASSE[k]).map(([k, v]) => CLASSE[k] + ":" + v);
+    const desenhar = () => { if (caixa.isConnected) preencherDisciplina(caixa); };
+    if (disciplina === null) {
+      disciplina = "carregando";
+      api("GET", "/api/disciplina?alvos=" + encodeURIComponent(alvos.join(","))).then((j) => { disciplina = j; desenhar(); }).catch(() => { disciplina = null; });
+      return;
+    }
+    if (disciplina !== "carregando") desenhar();
+  }
+
+  function preencherDisciplina(caixa) {
+    const d = disciplina;
+    if (d.valor == null) return;
+    caixa.replaceChildren();
+    caixa.hidden = false;
+    const p = (texto, cls) => { const x = document.createElement("p"); x.textContent = texto; if (cls) x.className = cls; x.style.marginTop = "8px"; caixa.append(x); return x; };
+    const h = document.createElement("h2");
+    h.textContent = "Você seguindo os seus alvos";
+    caixa.append(h);
+    const alvos = alvosDoDesenho();
+    const t = window.TW.totais();
+    const vale = t.r.filter((x) => !x.ign).reduce((s, x) => s + x.v, 0);
+    p("Com os seus alvos (" + Object.entries(alvos).filter(([k, v]) => CLASSE[k] && v > 0).map(([k, v]) => k + " " + v + "%").join(", ") +
+      "), o mesmo dinheiro, nas mesmas datas, valeria hoje " + brl(d.valor) + "." + (vale > 0 ? " Sua carteira vale " + brl(vale) + "." : ""));
+    const como = [];
+    if (d.usadas.includes("acoes")) como.push("ações BR pelo Ibovespa (com a sua chave da brapi)");
+    if (d.usadas.includes("caixa")) como.push("caixa pelo CDI");
+    if (d.usadas.includes("eua") || d.usadas.includes("cripto")) como.push("EUA e cripto pelo dólar, porque o Koiward ainda não tem índice americano nem de cripto");
+    p("Como conta: " + como.join("; ") + ". Cada aporte é dividido pelos alvos, sem rebalancear." +
+      (d.faltam.length ? " Ficou de fora: " + d.faltam.map((c) => NOME_CLASSE[c]).join(", ") + "; os outros alvos foram refeitos na proporção." : ""), "sub small");
+    for (const a of d.avisos || []) p(a, "sub small");
+    p("Não é recomendação: mostra o efeito de escolher ativos e datas contra seguir os próprios alvos.", "sub small");
+  }
+
   // ---------- levar os dados embora: planilha e CSV ----------
   // Tudo é montado neste aparelho a partir do que o motor guarda; nenhum arquivo passa por servidor.
   function quadroExportar() {
@@ -984,7 +1035,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroEspelho(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
