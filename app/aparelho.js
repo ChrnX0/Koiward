@@ -42,11 +42,19 @@
   }
 
   // Dólar comercial de venda (PTAX, série 1 do SGS), o mesmo da ficha bcb-cambio do motor.
+  // Em 14/12/2026 o Banco Central passou a responder "304 Not Modified", sem corpo,
+  // a todo pedido de ".../ultimos/1" (mesmo sem cache do nosso lado), enquanto
+  // ".../ultimos/3" respondia normal. Por isso: pede os 3 últimos e usa o mais
+  // recente; se esse endereço falhar, tenta o de 1.
   async function dolar(fetch) {
-    const j = await pedir(fetch, "https://api.bcb.gov.br/dados/serie/bcdata.sgs.1/dados/ultimos/1?formato=json");
-    const preco = Array.isArray(j) && j[0] ? parseFloat(j[0].valor) : null;
-    // Faixa de bom senso: um número fora dela é erro da resposta, não o dólar.
-    return valido(preco) && preco > 1 && preco < 20 ? { preco, data: String(j[0].data || ""), atribuicao: CREDITO_BCB } : null;
+    for (const n of [3, 1]) {
+      const j = await pedir(fetch, `https://api.bcb.gov.br/dados/serie/bcdata.sgs.1/dados/ultimos/${n}?formato=json`);
+      const ultimo = Array.isArray(j) && j.length ? j[j.length - 1] : null;
+      const preco = ultimo ? parseFloat(ultimo.valor) : null;
+      // Faixa de bom senso: um número fora dela é erro da resposta, não o dólar.
+      if (valido(preco) && preco > 1 && preco < 20) return { preco, data: String(ultimo.data || ""), atribuicao: CREDITO_BCB };
+    }
+    return null;
   }
 
   // Sem cotação, a posição vale o que custou: nunca um preço de exemplo do desenho.
