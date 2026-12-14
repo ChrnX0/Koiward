@@ -1,0 +1,50 @@
+{
+  "id": "coingecko-brl",
+  "nome": "CoinGecko Demo (BRL, chave da pessoa)",
+  "conferida": true,
+  "observacao": "Ids e campos conferidos numa chamada real em 14/12/2026 (sem chave, mesmo formato). Plano Demo: grátis, com chave própria, 10 mil chamadas/mês e 100 por minuto; sem direito comercial (support.coingecko.com, FAQ 1) e com 'Powered by CoinGecko' (api_terms 4.4). Serve só aos alertas da pessoa dona da chave. Com plano pago no Koiward, a CoinGecko exige plano pago do próprio Koiward mesmo com chave da pessoa (FAQ 8): por isso comercial=false.",
+  "tipo": "http",
+  "docs": "https://docs.coingecko.com/",
+  "http": {
+    "url": "https://api.coingecko.com/api/v3/coins/markets?vs_currency=brl&ids={ativo}"
+  },
+  "chave": {
+    "onde": "header",
+    "nome": "x-cg-demo-api-key"
+  },
+  "resposta": {
+    "preco": "0.current_price",
+    "hora": "0.last_updated",
+    "formatoHora": "iso",
+    "moedaFixa": "BRL"
+  },
+  "ativos": {
+    "BTC": "bitcoin",
+    "ETH": "ethereum",
+    "SOL": "solana",
+    "ADA": "cardano",
+    "XRP": "ripple",
+    "DOGE": "dogecoin",
+    "USDT": "tether",
+    "USDC": "usd-coin"
+  },
+  "tipos": [
+    "cotacao"
+  ],
+  "mercados": [
+    "Cripto"
+  ],
+  "atrasoDeclaradoMs": 120000,
+  "licenca": {
+    "redistribuir": false,
+    "escopo": "usuario",
+    "comercial": false,
+    "atribuicao": "Powered by CoinGecko"
+  },
+  "cota": {
+    "porDia": 300
+  },
+  "canario": [
+    "BTC"
+  ]
+}
