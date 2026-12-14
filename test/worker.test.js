@@ -1,4 +1,4 @@
-// Testes de ponta a ponta do Worker do Tickwell, no Node, com um Coordenador
+// Testes de ponta a ponta do Worker do Koiward, no Node, com um Coordenador
 // de verdade (banco SQLite do teste), login com token assinado por uma chave de
 // teste e uma fonte de cotações falsa.
 import { test } from "node:test";
@@ -6,13 +6,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createSign } from "node:crypto";
 import { criarSqlDeTeste } from "./apoio/sqlite-do.js";
-import { criarWorker, Coordenador } from "../src/worker/tickwell.js";
+import { criarWorker, Coordenador } from "../src/worker/koiward.js";
 import { conferirToken, chaveDoCertificado } from "../src/worker/auth.js";
 
 const dir = new URL("./apoio/chave-de-teste/", import.meta.url);
 const PRIVADA = readFileSync(new URL("chave-privada-de-teste.pem", dir), "utf8");
 const CERT = readFileSync(new URL("certificado-de-teste.pem", dir), "utf8");
-const PROJETO = "tickwell-teste";
+const PROJETO = "koiward-teste";
 let agora = Date.UTC(2026, 11, 14, 15, 0);
 
 function token(dados = {}, { kid = "k1" } = {}) {
@@ -55,7 +55,7 @@ function ambiente() {
 }
 
 async function chamar(amb, metodo, caminho, corpo, tok = token()) {
-  const r = await amb.worker.fetch(new Request(`https://tickwell.exemplo${caminho}`, {
+  const r = await amb.worker.fetch(new Request(`https://koiward.exemplo${caminho}`, {
     method: metodo, headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" },
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
   }), amb.env);
@@ -77,8 +77,8 @@ test("login: token bom passa; vencido, de outro projeto, adulterado ou sem token
 
 test("o cabeçalho interno de uid enviado pelo cliente é ignorado", async () => {
   const amb = ambiente();
-  const r = await amb.worker.fetch(new Request("https://tickwell.exemplo/api/alertas", {
-    headers: { authorization: `Bearer ${token()}`, "x-tickwell-uid": "beto" } }), amb.env);
+  const r = await amb.worker.fetch(new Request("https://koiward.exemplo/api/alertas", {
+    headers: { authorization: `Bearer ${token()}`, "x-koiward-uid": "beto" } }), amb.env);
   assert.equal(r.status, 200);
   assert.ok(amb.objetos.has("ana") && !amb.objetos.has("beto"));
 });
@@ -163,4 +163,50 @@ test("conversa com a chave de IA da pessoa: a chave só vai para o provedor dela
   assert.equal(r.via, "anthropic");
   assert.ok(visto.every((v) => !JSON.stringify(v).includes("sk-da-ana") || v.url === "https://api.anthropic.com/v1/messages"));
   assert.equal((await chamar(amb, "POST", "/api/ia", { provedor: "meu-servidor", modelo: "m", chave: "k" })).status, 400);
+});
+
+test("CORS: só a origem do app na lista recebe permissão; /mcp e origem estranha não", async () => {
+  const amb = ambiente();
+  amb.env.ORIGENS_APP = "https://koiward.vercel.app, https://outro.exemplo";
+  const pedir = (caminho, { metodo = "GET", origem, tok = token() } = {}) =>
+    amb.worker.fetch(new Request(`https://koiward.exemplo${caminho}`, {
+      method: metodo,
+      headers: { ...(origem ? { origin: origem } : {}), ...(tok ? { authorization: `Bearer ${tok}` } : {}) },
+    }), amb.env);
+
+  // pergunta prévia do navegador: origem da lista ganha 204 com a origem exata
+  const pre = await pedir("/api/posicoes", { metodo: "OPTIONS", origem: "https://koiward.vercel.app", tok: null });
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get("access-control-allow-origin"), "https://koiward.vercel.app");
+  assert.match(pre.headers.get("access-control-allow-headers"), /authorization/);
+
+  // origem fora da lista: 403 e nenhuma permissão
+  const ruim = await pedir("/api/posicoes", { metodo: "OPTIONS", origem: "https://malicioso.exemplo", tok: null });
+  assert.equal(ruim.status, 403);
+  assert.equal(ruim.headers.get("access-control-allow-origin"), null);
+
+  // pedido normal: resposta leva a permissão; erro de login também (o app precisa ler o 401)
+  const ok = await pedir("/api/posicoes", { origem: "https://koiward.vercel.app" });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("access-control-allow-origin"), "https://koiward.vercel.app");
+  assert.equal(ok.headers.get("vary"), "Origin");
+  const semLogin = await pedir("/api/posicoes", { origem: "https://koiward.vercel.app", tok: null });
+  assert.equal(semLogin.status, 401);
+  assert.equal(semLogin.headers.get("access-control-allow-origin"), "https://koiward.vercel.app");
+
+  // origem estranha num pedido normal: a resposta sai, mas sem permissão (o navegador bloqueia a leitura)
+  const estranha = await pedir("/api/posicoes", { origem: "https://malicioso.exemplo" });
+  assert.equal(estranha.headers.get("access-control-allow-origin"), null);
+
+  // /mcp nunca recebe CORS, nem da origem da lista
+  const mcp = await amb.worker.fetch(new Request("https://koiward.exemplo/mcp", {
+    method: "POST", headers: { origin: "https://koiward.vercel.app", authorization: `Bearer ${token()}`, "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  }), amb.env);
+  assert.equal(mcp.headers.get("access-control-allow-origin"), null);
+
+  // sem ORIGENS_APP, ninguém recebe
+  delete amb.env.ORIGENS_APP;
+  const nada = await pedir("/api/posicoes", { metodo: "OPTIONS", origem: "https://koiward.vercel.app", tok: null });
+  assert.equal(nada.status, 403);
 });

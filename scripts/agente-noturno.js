@@ -3,8 +3,8 @@
 // depender de nenhuma máquina ligada.
 //
 // Uso:  node scripts/agente-noturno.js
-// Chaves (segredos do repositório): TICKWELL_CHAVE_<ID>, ex.: TICKWELL_CHAVE_BRAPI_COTACAO
-// IA opcional para propor a correção: TICKWELL_IA_CHAVE e TICKWELL_IA_MODELO (Anthropic).
+// Chaves (segredos do repositório): KOIWARD_CHAVE_<ID>, ex.: KOIWARD_CHAVE_BRAPI_COTACAO
+// IA opcional para propor a correção: KOIWARD_IA_CHAVE e KOIWARD_IA_MODELO (Anthropic).
 // Sai com código 1 se alguma ficha quebrou (o workflow usa isso para abrir o PR).
 
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -18,7 +18,7 @@ export async function conferirFichas({ pasta = "fontes", env = process.env, fetc
     const erros = validarFicha(ficha);
     if (erros.length) { resultados.push({ id: ficha.id, arquivo: nome, estado: "ficha inválida", detalhe: erros.join("; ") }); continue; }
     if (ficha.tipo === "mcp") { resultados.push({ id: ficha.id, arquivo: nome, estado: "pulada", detalhe: "conferência de fontes MCP ainda não existe" }); continue; }
-    const chave = env[`TICKWELL_CHAVE_${ficha.id.toUpperCase().replaceAll("-", "_")}`];
+    const chave = env[`KOIWARD_CHAVE_${ficha.id.toUpperCase().replaceAll("-", "_")}`];
     if ((ficha.chave?.onde ?? "nenhuma") !== "nenhuma" && !chave) { resultados.push({ id: ficha.id, arquivo: nome, estado: "pulada", detalhe: "sem chave nos segredos" }); continue; }
     for (const ativo of ficha.canario ?? []) {
       try {
@@ -60,7 +60,7 @@ async function principal() {
   const quebradas = [...new Set(resultados.filter((r) => r.estado === "quebrou").map((r) => r.arquivo))];
   if (!quebradas.length) return;
 
-  const { TICKWELL_IA_CHAVE: chave, TICKWELL_IA_MODELO: modelo } = process.env;
+  const { KOIWARD_IA_CHAVE: chave, KOIWARD_IA_MODELO: modelo } = process.env;
   if (chave && modelo) {
     for (const arquivo of quebradas) {
       const atual = JSON.parse(await readFile(`fontes/${arquivo}`, "utf8"));

@@ -27,9 +27,9 @@ jobs:
         id: conferir
         continue-on-error: true
         env:
-          TICKWELL_CHAVE_BRAPI_COTACAO: ${{ secrets.TICKWELL_CHAVE_BRAPI_COTACAO }}
-          TICKWELL_IA_CHAVE: ${{ secrets.TICKWELL_IA_CHAVE }}
-          TICKWELL_IA_MODELO: ${{ vars.TICKWELL_IA_MODELO }}
+          KOIWARD_CHAVE_BRAPI_COTACAO: ${{ secrets.KOIWARD_CHAVE_BRAPI_COTACAO }}
+          KOIWARD_IA_CHAVE: ${{ secrets.KOIWARD_IA_CHAVE }}
+          KOIWARD_IA_MODELO: ${{ vars.KOIWARD_IA_MODELO }}
         run: node scripts/agente-noturno.js
       - name: Abrir PR com o diagnóstico (e a correção, se a IA propôs)
         if: steps.conferir.outcome == 'failure'

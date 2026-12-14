@@ -134,7 +134,7 @@ export function criarFerramentas(base, caderno = new Caderno()) {
     origem_do_numero: async ({ id }) => {
       const n = caderno.numeros.get(id);
       if (!n) throw new Error(`número ${id} não existe nesta conversa`);
-      if (!n.ref) return { id, descricao: n.descricao, fonte: n.fonte, observacao: "número calculado pelo Tickwell a partir de outros números" };
+      if (!n.ref) return { id, descricao: n.descricao, fonte: n.fonte, observacao: "número calculado pelo Koiward a partir de outros números" };
       const e = await base.origem(n.ref);
       return { id, fonte: e.fonte, ts_bolsa: e.tsBolsa, ts_chegada: e.tsChegada, atraso_declarado_ms: e.atrasoDeclaradoMs, correcoes: e.correcoes ?? [], invalido: !!e.invalido };
     },

@@ -14,7 +14,7 @@ async function chaveDaPessoa(segredoDoWorker, uid) {
   if (!uid) throw new Error("uid obrigatório");
   const base = await crypto.subtle.importKey("raw", enc.encode(segredoDoWorker), "HKDF", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: enc.encode("tickwell-cofre-v1"), info: enc.encode(uid) },
+    { name: "HKDF", hash: "SHA-256", salt: enc.encode("koiward-cofre-v1"), info: enc.encode(uid) },
     base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 

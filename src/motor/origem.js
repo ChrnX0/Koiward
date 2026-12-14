@@ -1,4 +1,4 @@
-// Registro de origem: cada cotação que o Tickwell recebe vira um evento que
+// Registro de origem: cada cotação que o Koiward recebe vira um evento que
 // não pode ser apagado nem alterado. Assim todo número na tela sabe de onde veio.
 //
 // Por que em blocos: o plano grátis da Cloudflare permite 100 mil linhas

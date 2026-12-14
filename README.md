@@ -1,4 +1,6 @@
-# Tickwell
+# Koiward
+
+Nome escolhido em 12/12/2026 no lugar de Tickwell. Endereços: o app em https://koiward.vercel.app (e koiward.com e koiward.app quando o DNS apontar para a Vercel) e o motor em https://api.koiward.com, na conta pessoal do Cloudflare. A chave `tickwell-completo`, onde o protótipo guarda as preferências no aparelho, ficou com o nome antigo para não apagar o que já está salvo.
 
 ## Motor de dados (em construção)
 
@@ -10,13 +12,25 @@ npm test
 
 Só precisa do Node 22 ou mais novo; nenhum pacote extra.
 
-O Worker do app é o `wrangler.tickwell.toml` (separado do `wrangler.toml`, que é o vigia pessoal). Para testar no computador, sem publicar:
+O Worker do app é o `wrangler.koiward.toml` (separado do `wrangler.toml`, que é o vigia pessoal). Para testar no computador, sem publicar:
 
 ```
-npx wrangler dev -c wrangler.tickwell.toml
+npx wrangler dev -c wrangler.koiward.toml
 ```
 
 ---
+
+### App (PWA) em app/
+
+A tela do app é o protótipo da thread de design (prototipo/completo.html), sem mudar o desenho,
+mais uma ponte com o motor (app/dados.js). Para gerar de novo depois que o protótipo mudar:
+
+    node scripts/montar-app.js
+
+- app/config.js: endereço do motor e a configuração web do Firebase (vazia até o projeto existir).
+- app/dados.js: login com Google, carrega posições, cotações e alertas do motor e manda lançamentos e alertas.
+- app/sw.js e app/manifest.webmanifest: app instalável, abre sem rede.
+- No Worker, ORIGENS_APP diz qual endereço do app pode ler a /api pelo navegador.
 
 # Vigia de ações (versão pessoal, protótipo)
 

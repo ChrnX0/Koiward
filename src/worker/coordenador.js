@@ -4,8 +4,8 @@
 //
 // É uma classe simples com fetch() e alarm(): a Cloudflare aceita esse formato
 // de Durable Object, e assim os testes rodam no Node sem nada da Cloudflare.
-// O Worker (tickwell.js) só fala com o Coordenador depois de conferir o login,
-// e manda o uid no cabeçalho interno x-tickwell-uid.
+// O Worker (koiward.js) só fala com o Coordenador depois de conferir o login,
+// e manda o uid no cabeçalho interno x-koiward-uid.
 
 import { Mercado } from "../motor/mercado.js";
 import { validarFicha, executarFicha, fichaDaPessoa } from "../motor/adaptadores.js";
@@ -76,7 +76,7 @@ export class Coordenador {
 
   async fetch(request) {
     try {
-      this.conferirDono(request.headers.get("x-tickwell-uid"));
+      this.conferirDono(request.headers.get("x-koiward-uid"));
       const url = new URL(request.url);
       const corpo = ["POST", "PUT", "DELETE"].includes(request.method) ? await lerJson(request) : null;
       const r = await this.rota(request.method, url.pathname, corpo, url);
