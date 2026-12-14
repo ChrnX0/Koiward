@@ -45,7 +45,7 @@ test("cofre compartilhado: uma busca a cada 12 horas; se a fonte cair, fica o ú
   let t = agora, pedidos = 0, falhar = false;
   const c = cofre({
     relogio: () => t,
-    fetch: async (url) => { pedidos++; assert.equal(url, URL_DOLAR); return falhar ? { ok: false, status: 503 } : { ok: true, text: async () => JSON.stringify(IPEA) }; },
+    fetch: async (url, opcoes) => { pedidos++; assert.equal(url, URL_DOLAR); assert.equal(opcoes.redirect, "manual"); return falhar ? { ok: false, status: 503 } : { ok: true, text: async () => JSON.stringify(IPEA) }; },
   });
   const ler = async () => (await (await c.fetch(new Request("https://compartilhado/dolar"))).json());
   assert.equal((await ler()).preco, 5.7407);
@@ -139,4 +139,11 @@ test("cripto sem chave: CoinPaprika recusa e não há preço; com a chave CoinGe
   assert.equal(g.cabecalhos["x-cg-demo-api-key"], "CG-chave-da-bia");
   const fontes = await chamar("GET", "/api/fontes");
   assert.deepEqual(fontes.fontes.map((f) => [f.id, f.temChave]), [["coingecko-usd", true]]); // a chave nunca volta
+});
+
+test("cofre compartilhado: redirecionamento do Ipeadata é erro, não é seguido", async () => {
+  const c = cofre({ relogio: () => agora, fetch: async () => ({ ok: false, status: 301, type: "basic" }) });
+  const r = await c.fetch(new Request("https://compartilhado/dolar"));
+  assert.equal(r.status, 502);
+  assert.match((await r.json()).erro, /redirecionou/);
 });
