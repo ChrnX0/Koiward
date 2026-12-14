@@ -23,6 +23,8 @@ export class Compartilhado {
     this.agora = env.__relogio ?? Date.now;
     this.fetchExterno = env.__fetch ?? ((...a) => fetch(...a));
     this.sql.exec("CREATE TABLE IF NOT EXISTS dados (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, buscado INTEGER NOT NULL)");
+    // Série do dólar desde 2015 (o IR converte operações em dólar pela PTAX do dia).
+    this.sql.exec("CREATE TABLE IF NOT EXISTS ptax (data TEXT PRIMARY KEY, valor REAL NOT NULL)");
     this.buscando = null; // pedidos que chegam juntos esperam a mesma busca
   }
 
@@ -30,6 +32,14 @@ export class Compartilhado {
     const p = new URL(request.url).pathname;
     try {
       if (request.method === "GET" && p === "/dolar") return Response.json(await this.dolar());
+      if (request.method === "GET" && p === "/ptax") {
+        const u = new URL(request.url);
+        const de = u.searchParams.get("de") ?? "", ate = u.searchParams.get("ate") ?? "";
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(de) || !/^\d{4}-\d{2}-\d{2}$/.test(ate)) return Response.json({ erro: "de e ate em AAAA-MM-DD" }, { status: 400 });
+        await this.dolar(); // garante a série guardada (renova a cada 12 horas)
+        const valores = Object.fromEntries(this.sql.exec("SELECT data, valor FROM ptax WHERE data >= ? AND data <= ? ORDER BY data", de, ate).toArray().map((l) => [l.data, l.valor]));
+        return Response.json({ valores, fonte: "Ipeadata (série GM366_ERV366, dados do Banco Central)" });
+      }
       return Response.json({ erro: "não encontrado" }, { status: 404 });
     } catch (e) {
       return Response.json({ erro: e.message }, { status: 502 });
@@ -61,7 +71,15 @@ export class Compartilhado {
     if (!r.ok) throw new Error(`Ipeadata respondeu HTTP ${r.status}`);
     const texto = await r.text();
     if (texto.length > MAX_BYTES) throw new Error("resposta do Ipeadata grande demais");
-    return lerDolar(JSON.parse(texto), this.agora());
+    const corpo = JSON.parse(texto);
+    const ultimo = lerDolar(corpo, this.agora());
+    for (const l of corpo.value) {
+      const data = String(l?.VALDATA ?? "").slice(0, 10);
+      if (data >= "2015-01-01" && typeof l.VALVALOR === "number" && l.VALVALOR > 1 && l.VALVALOR < 20) {
+        this.sql.exec("INSERT INTO ptax (data, valor) VALUES (?, ?) ON CONFLICT(data) DO UPDATE SET valor = excluded.valor", data, l.VALVALOR);
+      }
+    }
+    return ultimo;
   }
 }
 

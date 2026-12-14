@@ -18,6 +18,7 @@ import { responder } from "../conversa/conversa.js";
 import { provedorAnthropic, provedorCompativel, provedorWorkersAI, PROVEDORES_COMPATIVEIS } from "../conversa/provedores.js";
 import { criarServidorMcp, PedidosPendentes, ESCRITA } from "../mcp/servidor.js";
 import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
+import { apurarIR, CLASSES } from "../motor/ir.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
 const SEG = 1000;
@@ -48,6 +49,7 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS inscricoes_push (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS mcp_aprovadas (fonte TEXT PRIMARY KEY, ferramenta TEXT NOT NULL, assinatura TEXT NOT NULL, aprovada INTEGER NOT NULL, congelada INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS contaminacao (sessao TEXT PRIMARY KEY, ate INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS classes_ativo (ativo TEXT PRIMARY KEY, classe TEXT NOT NULL);
     `);
     this.uid = this.sql.exec("SELECT uid FROM dono").toArray()[0]?.uid ?? null;
     this.pedidos = new PedidosPendentes(this.sql);
@@ -151,6 +153,8 @@ export class Coordenador {
     if (metodo === "DELETE" && (m = p.match(/^\/api\/alertas\/([^/]+)$/))) { this.motor().alertas.apagar(decodeURIComponent(m[1])); return { ok: true }; }
     if (metodo === "GET" && p === "/api/posicoes") return { posicoes: this.listarPosicoes() };
     if (metodo === "POST" && p === "/api/lancamentos") return this.lancar(corpo, "app");
+    if (metodo === "GET" && p === "/api/ir") return this.imposto();
+    if (metodo === "POST" && p === "/api/ir/classe") return this.salvarClasse(corpo);
     if (metodo === "GET" && p === "/api/lancamentos") return { lancamentos: this.listarLancamentos(url.searchParams.get("ativo")) };
     if (metodo === "DELETE" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.apagarLancamento(Number(m[1]));
     if (metodo === "PATCH" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.corrigirLancamento(Number(m[1]), corpo);
@@ -404,6 +408,39 @@ export class Coordenador {
     const l = this.sql.exec("SELECT * FROM lancamentos WHERE id = ?", id).toArray()[0];
     if (!l) throw erro(404, "lançamento não existe");
     return l;
+  }
+
+  // --- imposto de renda (estimativa, src/motor/ir.js) --------------------------------------
+
+  salvarClasse({ ativo, classe } = {}) {
+    ativo = String(ativo ?? "").toUpperCase();
+    if (!ATIVO.test(ativo)) throw erro(400, "código de ativo inválido");
+    if (!CLASSES.includes(classe)) throw erro(400, `classe deve ser ${CLASSES.join(", ")}`);
+    this.sql.exec("INSERT INTO classes_ativo (ativo, classe) VALUES (?, ?) ON CONFLICT(ativo) DO UPDATE SET classe = excluded.classe", ativo, classe);
+    return { ok: true };
+  }
+
+  async imposto() {
+    const lancamentos = this.listarLancamentos();
+    const classes = Object.fromEntries(this.sql.exec("SELECT ativo, classe FROM classes_ativo").toArray().map((l) => [l.ativo, l.classe]));
+    let valores = {};
+    const emDolar = lancamentos.filter((l) => l.moeda !== "BRL");
+    if (emDolar.length && this.env.COMPARTILHADO) {
+      const datas = emDolar.map((l) => l.data).sort();
+      const de = new Date(Date.parse(datas[0]) - 10 * DIA).toISOString().slice(0, 10);
+      try {
+        const ns = this.env.COMPARTILHADO;
+        const r = await ns.get(ns.idFromName("compartilhado")).fetch(new Request(`https://compartilhado/ptax?de=${de}&ate=${datas.at(-1)}`));
+        if (r.ok) valores = (await r.json()).valores ?? {};
+      } catch { /* sem dólar: as operações em dólar ficam de fora, com aviso */ }
+    }
+    // Dólar do dia; em fim de semana e feriado, o do dia útil anterior (até 7 dias).
+    const ptax = (data) => {
+      let t = Date.parse(data);
+      for (let i = 0; i < 8; i++, t -= DIA) { const v = valores[new Date(t).toISOString().slice(0, 10)]; if (v > 0) return v; }
+      return null;
+    };
+    return { ...apurarIR(lancamentos, { classes, ptax }), aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
   }
 
   /** Apaga um lançamento e refaz a posição. Se a conta não fecha sem ele, nada muda. */
