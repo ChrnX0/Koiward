@@ -211,3 +211,9 @@ Por quê: conferir de verdade a aparência do protótipo, antes e depois do rede
 - O que é dos outros chega às 18h. Textos sem links e sem frases de combinar compra ou venda. Pesquisa da CVM em docs/social-cvm.md.
 - MCP: ferramenta resumo_circulos; ler bloqueia pedidos de escrita por 1 hora na sessão (texto de amigo é dado de terceiro).
 - App: app/social.js troca o "exemplo" da aba Círculos pela parte real. Testes: 13 do motor social e 14 da tela em jsdom (scripts/testar-social-tela.mjs).
+
+## 14/12 ~20h45 (Brasília): apagar a conta inteira
+- Pedido vindo da conversa principal: botão de apagar a conta inteira, para a política de privacidade não depender de pedido por e-mail.
+- Motor: DELETE /api/conta com confirmar "APAGAR". Apaga primeiro a parte social; se ela falhar, nada é apagado. Depois apaga todo o Coordenador da pessoa (storage.deleteAll) e recria as tabelas vazias. Pelo MCP, recusado.
+- App: em Ajustes, quadro "Apagar a conta" com campo que pede escrever APAGAR. Depois do motor, cancela os avisos do celular, apaga o login no Firebase (pede o Google de novo se o Firebase exigir login recente) e limpa o aparelho.
+- Testes: 2 do motor (test/conta.test.js) e 10 checagens da tela em jsdom (scripts/testar-apagar-conta.mjs).

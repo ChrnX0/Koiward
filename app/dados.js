@@ -154,6 +154,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
+      disciplina = null;
       if (avisosCarteira && avisosCarteira.length) toast(avisosCarteira.join(" "));
       render();
       fotografar();
@@ -942,6 +943,111 @@
   }
   const fmtQtd = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 8 });
 
+  // ---------- você seguindo os seus alvos ("eu disciplinado") ----------
+  let disciplina = null;
+  const CLASSE = { "Ações BR": "acoes", EUA: "eua", Cripto: "cripto", Caixa: "caixa" };
+  const NOME_CLASSE = { acoes: "ações BR", eua: "EUA", cripto: "cripto", caixa: "caixa" };
+  // Os alvos por classe que a pessoa escolheu no desenho (a porta entrega CLS).
+  const alvosDoDesenho = () => Object.fromEntries(Object.entries(window.TW.CLS || {}).map(([k, v]) => [k, Number(v && v.alvo) || 0]));
+  function quadroDisciplina() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas" || !window.TW.CLS) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-disc")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-disc";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    caixa.hidden = true;
+    main.append(caixa);
+    const alvos = Object.entries(alvosDoDesenho()).filter(([k]) => CLASSE[k]).map(([k, v]) => CLASSE[k] + ":" + v);
+    const desenhar = () => { if (caixa.isConnected) preencherDisciplina(caixa); };
+    if (disciplina === null) {
+      disciplina = "carregando";
+      api("GET", "/api/disciplina?alvos=" + encodeURIComponent(alvos.join(","))).then((j) => { disciplina = j; desenhar(); }).catch(() => { disciplina = null; });
+      return;
+    }
+    if (disciplina !== "carregando") desenhar();
+  }
+
+  function preencherDisciplina(caixa) {
+    const d = disciplina;
+    if (d.valor == null) return;
+    caixa.replaceChildren();
+    caixa.hidden = false;
+    const p = (texto, cls) => { const x = document.createElement("p"); x.textContent = texto; if (cls) x.className = cls; x.style.marginTop = "8px"; caixa.append(x); return x; };
+    const h = document.createElement("h2");
+    h.textContent = "Você seguindo os seus alvos";
+    caixa.append(h);
+    const alvos = alvosDoDesenho();
+    const t = window.TW.totais();
+    const vale = t.r.filter((x) => !x.ign).reduce((s, x) => s + x.v, 0);
+    p("Com os seus alvos (" + Object.entries(alvos).filter(([k, v]) => CLASSE[k] && v > 0).map(([k, v]) => k + " " + v + "%").join(", ") +
+      "), o mesmo dinheiro, nas mesmas datas, valeria hoje " + brl(d.valor) + "." + (vale > 0 ? " Sua carteira vale " + brl(vale) + "." : ""));
+    const como = [];
+    if (d.usadas.includes("acoes")) como.push("ações BR pelo Ibovespa (com a sua chave da brapi)");
+    if (d.usadas.includes("caixa")) como.push("caixa pelo CDI");
+    if (d.usadas.includes("eua") || d.usadas.includes("cripto")) como.push("EUA e cripto pelo dólar, porque o Koiward ainda não tem índice americano nem de cripto");
+    p("Como conta: " + como.join("; ") + ". Cada aporte é dividido pelos alvos, sem rebalancear." +
+      (d.faltam.length ? " Ficou de fora: " + d.faltam.map((c) => NOME_CLASSE[c]).join(", ") + "; os outros alvos foram refeitos na proporção." : ""), "sub small");
+    for (const a of d.avisos || []) p(a, "sub small");
+    p("Não é recomendação: mostra o efeito de escolher ativos e datas contra seguir os próprios alvos.", "sub small");
+  }
+
+  // ---------- apagar a conta inteira (em Ajustes) ----------
+  // Apaga no motor tudo o que é da pessoa (carteira, chaves, alertas, avisos, conexões de IA,
+  // parte social) e depois o login dela no Firebase. Confirmação forte: digitar APAGAR.
+  function quadroApagarConta() {
+    if (!usuario || !ST.real || ST.r !== "dados") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-apagar-conta")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-apagar-conta";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    const h = document.createElement("h2");
+    h.textContent = "Apagar a conta";
+    const p1 = document.createElement("p");
+    p1.className = "sub small"; p1.style.marginTop = "6px";
+    p1.textContent = "Apaga para sempre tudo o que o Koiward guarda de você: lançamentos, carteiras, metas, alertas, chaves de fontes e de IA, conexões de IA, avisos, a parte social (perfil, círculos que você criou, o que escreveu e as amizades) e o seu login. Não dá para desfazer. Se quiser guardar uma cópia, baixe a planilha na página da Carteira antes.";
+    const rot = document.createElement("label");
+    rot.className = "field"; rot.style.marginTop = "12px";
+    const rs = document.createElement("span");
+    rs.textContent = "Para confirmar, escreva APAGAR";
+    const campo = document.createElement("input");
+    campo.autocomplete = "off"; campo.setAttribute("autocapitalize", "characters"); campo.setAttribute("aria-label", "Escreva APAGAR para confirmar");
+    rot.append(rs, campo);
+    const botao = document.createElement("button");
+    botao.type = "button"; botao.className = "btn"; botao.disabled = true;
+    botao.style.cssText = "color:var(--dn);border-color:var(--dn)";
+    botao.textContent = "Apagar a conta para sempre";
+    campo.addEventListener("input", () => { botao.disabled = campo.value.trim() !== "APAGAR"; });
+    botao.addEventListener("click", async () => {
+      if (campo.value.trim() !== "APAGAR") return;
+      botao.disabled = true; campo.disabled = true;
+      botao.textContent = "Apagando…";
+      try { await api("DELETE", "/api/conta", { confirmar: "APAGAR" }); }
+      catch (e) { toast("Nada foi apagado: " + e.message); botao.textContent = "Apagar a conta para sempre"; botao.disabled = false; campo.disabled = false; return; }
+      // Avisos do celular: cancela a inscrição neste aparelho.
+      try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager?.getSubscription(); await sub?.unsubscribe(); } catch { /* segue */ }
+      // Login: o Firebase pede um login recente para apagar; se pedir, abre o Google de novo uma vez.
+      let semLogin = false;
+      try { await auth.mod.deleteUser(usuario); semLogin = true; }
+      catch (e) {
+        if (e.code === "auth/requires-recent-login") {
+          try { await auth.mod.reauthenticateWithPopup(usuario, new auth.mod.GoogleAuthProvider()); await auth.mod.deleteUser(usuario); semLogin = true; } catch { /* abaixo */ }
+        }
+      }
+      try { localStorage.clear(); } catch { /* segue */ }
+      if (!semLogin) { try { await auth.mod.signOut(auth.instancia); } catch { /* segue */ } }
+      window.alert(semLogin
+        ? "Conta apagada. Os seus dados e o seu login no Koiward não existem mais."
+        : "Os seus dados foram apagados, mas o login do Google no Koiward continuou. Se entrar de novo, começa uma conta vazia. Para tirar o acesso do Koiward à sua conta Google, vá nas configurações da sua conta Google, na parte de apps de terceiros conectados.");
+      location.replace("/");
+    });
+    caixa.append(h, p1, rot, botao);
+    main.append(caixa);
+  }
+
   // ---------- levar os dados embora: planilha e CSV ----------
   // Tudo é montado neste aparelho a partir do que o motor guarda; nenhum arquivo passa por servidor.
   function quadroExportar() {
@@ -984,7 +1090,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroEspelho(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
