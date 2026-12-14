@@ -262,3 +262,24 @@ test("o outro lado: amigo escreve contra a tese, a autora vê na hora e o resto 
   assert.deepEqual(pend.contrapontos, ["Se a revisão tarifária vier pior, o dividendo cai junto."]);
   assert.equal((await pedir("u-ana", "POST", `/itens/${r.id}/contraponto`, { texto: "Link nada: veja www.golpe.bet agora" })).status, 400);
 });
+
+test("mês do círculo e ativos em comum: só contagens, com mínimo de 3 pessoas para os ativos", async () => {
+  const { pedir, avancar } = montar();
+  const id = await tresAmigos(pedir);
+  await pedir("u-ana", "POST", "/constancia", { meses: { "2026-12": 1 } });
+  await pedir("u-bia", "POST", "/constancia", { meses: { "2026-12": 0 } });
+  await pedir("u-caio", "POST", "/perfil", { nome: "Caio", partilha: { constancia: 0 } });
+  let c = (await pedir("u-ana", "GET", "/")).circulos[0];
+  assert.deepEqual(c.mes, { mes: "2026-12", aportaram: 1, de: 2 }); // Caio não compartilha aportes
+  for (const u of ["u-ana", "u-bia"]) await pedir(u, "POST", "/perfil", { nome: u === "u-ana" ? "Ana" : "Bia", partilha: { ativos: 1 } });
+  await pedir("u-ana", "POST", "/retrato", { classes: { "Ações BR": 100 }, ativos: { VALE3: 50, PETR4: 50 } });
+  await pedir("u-bia", "POST", "/retrato", { classes: { "Ações BR": 100 }, ativos: { VALE3: 30, ITUB4: 70 } });
+  await pedir("u-caio", "POST", "/retrato", { classes: { "Ações BR": 100 }, ativos: { VALE3: 100 } });
+  avancar(7 * HORA);
+  c = (await pedir("u-ana", "GET", "/")).circulos[0];
+  assert.equal(c.em_comum, null); // Caio não mostra peso por ativo: só 2 pessoas
+  await pedir("u-caio", "POST", "/perfil", { nome: "Caio", partilha: { ativos: 1 } });
+  c = (await pedir("u-ana", "GET", "/")).circulos[0];
+  assert.deepEqual(c.em_comum, [{ ativo: "VALE3", pessoas: 3 }]);
+  assert.equal(id.length, 10);
+});

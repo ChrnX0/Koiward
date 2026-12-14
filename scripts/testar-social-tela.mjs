@@ -100,4 +100,5 @@ ok(main().includes("Taxa de juros alta") && !!d.querySelector('[data-kws="consid
 await clicar('[data-kws="considerei"]');
 ok(main().includes("considerado"), "marcado como considerado");
 ok(erros.length === 0, "sem erros no fim: " + erros.slice(0, 3).join(" | "));
+ok(/\d de \d já aportaram em dezembro/.test(main()), "mês do círculo aparece");
 w.close(); process.exit(process.exitCode ?? 0);
