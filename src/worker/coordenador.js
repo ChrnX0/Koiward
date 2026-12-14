@@ -10,6 +10,7 @@
 import { Mercado } from "../motor/mercado.js";
 import { validarFicha, executarFicha, fichaDaPessoa } from "../motor/adaptadores.js";
 import { cifrar, decifrar } from "../motor/cofre.js";
+import { ClienteMcp, autenticacaoDaFicha } from "../motor/cliente-mcp.js";
 import { planejar } from "../motor/agendador.js";
 import { criarFerramentas } from "../conversa/ferramentas.js";
 import { responder } from "../conversa/conversa.js";
@@ -76,6 +77,15 @@ export class Coordenador {
     return this.mercado;
   }
 
+  /** Um cliente MCP por fonte, guardado enquanto o motor vive (a sessão com o servidor é reaproveitada). */
+  clienteMcp(fonte, chave) {
+    this.clientesMcp ??= new Map();
+    if (!this.clientesMcp.has(fonte.id)) {
+      this.clientesMcp.set(fonte.id, new ClienteMcp({ fetch: this.fetchExterno, autenticar: autenticacaoDaFicha(fonte, chave) }));
+    }
+    return this.clientesMcp.get(fonte.id);
+  }
+
   async chave(id) {
     const l = this.sql.exec("SELECT chave FROM fontes_pessoa WHERE id = ?", id).toArray()[0];
     if (!l?.chave) return undefined;
@@ -140,6 +150,7 @@ export class Coordenador {
     this.sql.exec("INSERT INTO fontes_pessoa (id, ficha, chave) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET ficha = excluded.ficha, chave = COALESCE(excluded.chave, fontes_pessoa.chave)",
       f.id, JSON.stringify(f), cifrada);
     this.mercado = null; // remonta o motor com a fonte nova
+    this.clientesMcp = null; // e abre de novo as conversas MCP (a chave pode ter mudado)
     return { ok: true, id: f.id, quarentena: !CATALOGO.has(f.id) };
   }
 
@@ -166,7 +177,13 @@ export class Coordenador {
     const m = this.motor();
     const { resultado, tentativas } = await m.buscar(ativo, {
       mercado: mercadoDoAtivo(ativo), uid: this.uid, relogio: this.agora,
-      executar: async (fonte) => executarFicha(fonte, ativo, { chave: await this.chave(fonte.id), fetch: this.fetchExterno, agora: this.agora() }),
+      executar: async (fonte) => {
+        const chave = await this.chave(fonte.id);
+        return executarFicha(fonte, ativo, {
+          chave, fetch: this.fetchExterno, agora: this.agora(),
+          chamarMcp: fonte.tipo === "mcp" ? (srv, ferr, args) => this.clienteMcp(fonte, chave).chamar(srv, ferr, args) : undefined,
+        });
+      },
     });
     this.sql.exec("INSERT INTO buscas (ativo, ultima) VALUES (?, ?) ON CONFLICT(ativo) DO UPDATE SET ultima = excluded.ultima", ativo, this.agora());
     if (resultado?.disparados?.length) this.avisar(resultado.disparados);
