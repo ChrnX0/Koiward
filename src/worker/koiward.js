@@ -15,9 +15,10 @@
 import { conferirToken, chavesDoGoogle } from "./auth.js";
 import { Coordenador } from "./coordenador.js";
 import { Compartilhado } from "./compartilhado.js";
+import { Social } from "./social.js";
 import * as oauth from "./oauth.js";
 
-export { Coordenador, Compartilhado };
+export { Coordenador, Compartilhado, Social };
 
 /** Lê ORIGENS_APP ("https://a.app, https://b.app") e devolve a lista limpa. */
 export function origensPermitidas(env) {
@@ -142,6 +143,15 @@ export function criarWorker({ obterChaves } = {}) {
       } catch (e) {
         const www = ehMcp ? oauth.cabecalho401(url.origin) : "Bearer";
         return Response.json({ erro: `login: ${e.message}` }, { status: 401, headers: { "www-authenticate": www } });
+      }
+
+      // Parte social (perfis, amigos, círculos): um objeto só para todo mundo (social.js).
+      if (!ehMcp && (url.pathname === "/api/social" || url.pathname.startsWith("/api/social/"))) {
+        if (!env.SOCIAL) return Response.json({ erro: "parte social desligada" }, { status: 503 });
+        const cab = new Headers(request.headers);
+        cab.delete("authorization");
+        cab.set("x-koiward-uid", uid);
+        return env.SOCIAL.get(env.SOCIAL.idFromName("social")).fetch(new Request(request, { headers: cab }));
       }
 
       // Um Coordenador por pessoa, achado pelo uid. Os cabeçalhos internos são

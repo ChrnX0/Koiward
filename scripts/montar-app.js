@@ -47,12 +47,15 @@ trocar("setInterval(()=>{if(ST.state!=='normal'||document.hidden)return;const ts
 const fimDoBloco = html.lastIndexOf("}\n</script>");
 if (fimDoBloco < 0) throw new Error("não achei o fim do bloco do script do protótipo");
 html = html.slice(0, fimDoBloco) +
-  "window.TW={ST,POS,A,render:()=>render(),toast:(t)=>toast(t),num:(s)=>num(s),$:(s)=>$(s),fx:(v)=>{if(v>0)FX=v},totais:()=>totals()};\n" +
+  "window.TW={ST,POS,A,render:()=>render(),toast:(t)=>toast(t),num:(s)=>num(s),$:(s)=>$(s),fx:(v)=>{if(v>0)FX=v}," +
+  // Para a parte social (app/social.js): o mesmo desenho (ícones, barras de classe, folha de baixo).
+  "totais:()=>totals(),totals:()=>totals(),ic:(n,c)=>ic(n,c),esc:(s)=>esc(s),nf:(v,d)=>nf(v,d),CLS,clsBar:(c)=>clsBar(c),brTxt:(b)=>brTxt(b)," +
+  "abrir:(h)=>{sheet('__kw');const P=$('#shp');P.innerHTML=h;const f=P.querySelector('input,textarea');f&&f.focus({preventScroll:true})},fechar:()=>closeSheet()};\n" +
   html.slice(fimDoBloco);
 // A ponte roda depois do script do protótipo (precisa das funções dele já criadas).
 const fim = html.lastIndexOf("</body>");
 if (fim < 0) throw new Error("não achei </body> no protótipo");
-html = html.slice(0, fim) + '<script src="/aparelho.js"></script>\n<script src="/xlsx.js"></script>\n<script src="/exportar.js"></script>\n<script src="/dados.js"></script>\n' + html.slice(fim);
+html = html.slice(0, fim) + '<script src="/aparelho.js"></script>\n<script src="/xlsx.js"></script>\n<script src="/exportar.js"></script>\n<script src="/dados.js"></script>\n<script src="/social.js"></script>\n' + html.slice(fim);
 
 writeFileSync(new URL("app/index.html", raiz), html);
 console.log(`app/index.html gerado (${html.length} caracteres)`);
