@@ -164,3 +164,9 @@ test("a Carteira mostra metas com a simulação do motor e deixa criar e apagar"
   assert.match(ponte, /api\("POST", "\/api\/metas", corpo\)/);
   assert.match(ponte, /É conta, não promessa\./);
 });
+
+test("a Carteira tem busca de ativos que abre a página do ativo escolhido", () => {
+  const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
+  assert.match(ponte, /api\("GET", "\/api\/busca\?q=" \+ encodeURIComponent\(q\)\)/);
+  assert.match(ponte, /location\.hash = "ativo-" \+ x\.ativo\.toLowerCase\(\);/);
+});

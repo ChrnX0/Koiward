@@ -168,6 +168,7 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/posicoes") return this.posicoesDa(url.searchParams.get("carteira"));
     if (metodo === "GET" && p === "/api/carteiras") return { carteiras: this.listarCarteiras() };
     if (metodo === "GET" && p === "/api/exportar") return this.exportar();
+    if (metodo === "GET" && p === "/api/busca") return this.buscarAtivos(url.searchParams.get("q"));
     if (metodo === "GET" && p === "/api/metas") return this.metas();
     if (metodo === "POST" && p === "/api/metas") return this.criarMeta(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/metas\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM metas WHERE id = ?", Number(m[1])); return { ok: true }; }
@@ -389,6 +390,56 @@ export class Coordenador {
       historico: this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray(),
       alertas: this.listarAlertas(),
     };
+  }
+
+  // ---------- busca de ativos ----------
+  /**
+   * Procura ativos pelo nome ou código. Sem chave: só o que o Koiward conhece
+   * (catálogo e carteira). Com a chave da brapi da pessoa: ações, FIIs e ETFs da
+   * B3 (nome, setor, último fechamento). Com a chave CoinGecko: criptomoedas.
+   * Os dados vêm pela chave da própria pessoa e voltam só para ela.
+   */
+  async buscarAtivos(q) {
+    q = String(q ?? "").trim();
+    if (q.length < 2 || q.length > 40 || !/^[\p{L}\p{N} .&-]+$/u.test(q)) throw erro(400, "busca de 2 a 40 letras ou números");
+    const Q = q.toUpperCase();
+    const resultados = [], avisos = [], vistos = new Set();
+    const por = (r) => { if (!vistos.has(r.ativo)) { vistos.add(r.ativo); resultados.push(r); } };
+    for (const p of this.listarPosicoes()) if (p.ativo.includes(Q)) por({ ativo: p.ativo, nome: "Na sua carteira", mercado: mercadoDoAtivo(p.ativo), fonte: "koiward" });
+    for (const f of CATALOGO.values()) for (const a of Object.keys(f.ativos ?? {})) {
+      const curto = a.replace(/-USD$/, "");
+      if (curto.includes(Q)) por({ ativo: curto, nome: null, mercado: f.mercados[0], fonte: "koiward" });
+    }
+    const ler = async (url, headers) => {
+      const r = await this.fetchExterno(url, { headers: { accept: "application/json", ...headers }, redirect: "manual" });
+      if (!r.ok) throw new Error(`respondeu HTTP ${r.status}`);
+      return r.json();
+    };
+    const brapi = await this.chave("brapi-cotacao").catch(() => undefined);
+    if (brapi) {
+      try {
+        const j = await ler(`https://brapi.dev/api/quote/list?search=${encodeURIComponent(q)}&limit=10&token=${encodeURIComponent(brapi)}`);
+        for (const x of (j.stocks ?? []).slice(0, 10)) {
+          if (!/^[A-Z0-9]{4,12}$/.test(String(x?.stock))) continue;
+          por({ ativo: x.stock, nome: String(x.name ?? "").slice(0, 80) || null, mercado: "B3", setor: x.sector ?? null,
+            tipo: x.type ?? null, fechamento: Number.isFinite(x.close) ? x.close : null, fonte: "brapi" });
+        }
+      } catch (e) { avisos.push("brapi: " + mascarar(e.message)); }
+    } else avisos.push("Com a sua chave da brapi, a busca acha ações, FIIs e ETFs da B3.");
+    const gecko = await this.chave("coingecko-usd").catch(() => undefined);
+    if (gecko) {
+      try {
+        const j = await ler(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(q)}`, { "x-cg-demo-api-key": gecko });
+        const conhecidas = CATALOGO.get("coingecko-usd")?.ativos ?? {};
+        for (const c of (j.coins ?? []).slice(0, 8)) {
+          const sym = String(c?.symbol ?? "").toUpperCase();
+          if (!/^[A-Z0-9]{1,12}$/.test(sym)) continue;
+          por({ ativo: sym, nome: String(c.name ?? "").slice(0, 80) || null, mercado: "Cripto", ranking: c.market_cap_rank ?? null,
+            cotavel: Object.hasOwn(conhecidas, sym + "-USD"), fonte: "coingecko" });
+        }
+      } catch (e) { avisos.push("CoinGecko: " + mascarar(e.message)); }
+    } else avisos.push("Com a sua chave do CoinGecko, a busca acha criptomoedas.");
+    return { resultados: resultados.slice(0, 25), avisos, atribuicao: gecko ? "Powered by CoinGecko" : null };
   }
 
   // ---------- metas ----------

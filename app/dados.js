@@ -372,6 +372,65 @@
     carregar();
   }
 
+  // ---------- busca de ativos (com as chaves da pessoa, quando houver) ----------
+  function quadroBusca() {
+    if (!usuario || !ST.real || ST.r !== "carteira") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-busca")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-busca";
+    caixa.style.marginBottom = "12px";
+    const campo = document.createElement("input");
+    campo.type = "search";
+    campo.placeholder = "Buscar ativo por nome ou código";
+    campo.setAttribute("aria-label", "Buscar ativo por nome ou código");
+    campo.style.cssText = "width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line,#333);background:var(--s1,transparent);color:var(--ink,inherit);font:inherit";
+    const lista = document.createElement("div");
+    lista.setAttribute("role", "list");
+    let espera = null, pedido = 0;
+    campo.addEventListener("input", () => {
+      clearTimeout(espera);
+      const q = campo.value.trim();
+      if (q.length < 2) { lista.replaceChildren(); return; }
+      espera = setTimeout(async () => {
+        const meu = ++pedido;
+        try {
+          const r = await api("GET", "/api/busca?q=" + encodeURIComponent(q));
+          if (meu === pedido) mostrarBusca(lista, r);
+        } catch (e) { if (meu === pedido) { lista.replaceChildren(); const x = document.createElement("p"); x.className = "sub small"; x.textContent = e.message; lista.append(x); } }
+      }, 350);
+    });
+    caixa.append(campo, lista);
+    const cart = main.querySelector("#tw-cart");
+    if (cart) cart.after(caixa); else main.prepend(caixa);
+  }
+
+  function mostrarBusca(lista, r) {
+    lista.replaceChildren();
+    for (const x of r.resultados) {
+      const linha = document.createElement("button");
+      linha.type = "button";
+      linha.setAttribute("role", "listitem");
+      linha.style.cssText = "display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:8px 4px;background:none;border:0;border-bottom:1px solid var(--line,#333);color:inherit;font:inherit;cursor:pointer";
+      const esq = document.createElement("span");
+      const cod = document.createElement("strong"); cod.textContent = x.ativo;
+      esq.append(cod, " " + [x.nome, x.mercado, x.setor].filter(Boolean).join(" · "));
+      const dir = document.createElement("span");
+      dir.className = "sub small";
+      dir.textContent = x.fechamento != null ? "fechou " + brl(x.fechamento) : x.ranking ? "#" + x.ranking + " em valor de mercado" + (x.cotavel ? "" : " · sem cotação ainda") : "";
+      linha.append(esq, dir);
+      linha.addEventListener("click", () => {
+        const a = garantirAtivo(x.ativo, x.mercado === "B3" ? "BRL" : "USD");
+        if (x.nome) a.n = x.nome;
+        cotar([x.ativo]).then(() => render());
+        location.hash = "ativo-" + x.ativo.toLowerCase();
+      });
+      lista.append(linha);
+    }
+    const nota = [r.resultados.length ? "" : "Nada encontrado.", ...(r.avisos || []), r.atribuicao || ""].filter(Boolean).join(" ");
+    if (nota) { const e = document.createElement("p"); e.className = "sub small"; e.style.marginTop = "6px"; e.textContent = nota; lista.append(e); }
+  }
+
   // ---------- histórico: foto do dia e comparação com CDI, IPCA e dólar ----------
   // Uma foto por dia com o valor da carteira, mandada depois que tudo foi cotado.
   // Se algum ativo ficou sem cotação (contado pelo custo), a foto não sai: ela mentiria.
@@ -862,7 +921,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
