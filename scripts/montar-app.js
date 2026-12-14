@@ -31,6 +31,12 @@ trocar("</head>", `<link rel="manifest" href="/manifest.webmanifest">
 const fx = /const FX=([0-9.]+),FX0=/.exec(html);
 if (!fx) throw new Error("não achei o dólar fixo (const FX=...,FX0=) no protótipo");
 html = html.replace(fx[0], `let FX=${fx[1]};const FX0=`);
+// Números digitados: o protótipo lê sempre no jeito brasileiro (ponto = milhar), então
+// "0.01" virava 1 e "1.00" virava 100. No celular o teclado numérico costuma ter só o
+// ponto, e cripto se compra em frações. Aqui: com vírgula, jeito brasileiro; sem vírgula,
+// o ponto é milhar só no formato 1.234 ou 1.234.567 (e nunca depois de um zero sozinho).
+const numAntigo = "function num(s){return parseFloat(String(s).replace(/\\./g,'').replace(',','.'))}";
+trocar(numAntigo, "function num(s){s=String(s).trim().replace(/\\s/g,'');if(s.includes(','))return parseFloat(s.replace(/\\./g,'').replace(',','.'));if(/^[1-9]\\d{0,2}(\\.\\d{3})+$/.test(s))return parseFloat(s.replace(/\\./g,''));return parseFloat(s)}");
 // O script do protótipo fica dentro de um bloco { ... }, então as variáveis dele
 // não são vistas de fora. Esta "porta" entrega à ponte só o que ela usa.
 const fimDoBloco = html.lastIndexOf("}\n</script>");
@@ -41,7 +47,7 @@ html = html.slice(0, fimDoBloco) +
 // A ponte roda depois do script do protótipo (precisa das funções dele já criadas).
 const fim = html.lastIndexOf("</body>");
 if (fim < 0) throw new Error("não achei </body> no protótipo");
-html = html.slice(0, fim) + '<script src="/dados.js"></script>\n' + html.slice(fim);
+html = html.slice(0, fim) + '<script src="/aparelho.js"></script>\n<script src="/dados.js"></script>\n' + html.slice(fim);
 
 writeFileSync(new URL("app/index.html", raiz), html);
 console.log(`app/index.html gerado (${html.length} caracteres)`);

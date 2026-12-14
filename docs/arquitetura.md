@@ -121,6 +121,26 @@ fica pronto para o pago:
 - `ativos` na ficha é a lista do que a fonte cobre (código do app → código da
   fonte). O roteador só chama a fonte para esses ativos.
 
+**Descoberto em 14/12/2026, com a primeira operação real:** as duas fontes
+abertas não respondem ao motor quando o pedido sai da Cloudflare (verifiquei com
+uma prévia `wrangler dev --remote`, nada publicado):
+
+- CoinPaprika sem chave: HTTP 402, "60 requests per hour" por endereço. Os
+  endereços de saída da Cloudflare são divididos com muita gente, e o limite já
+  chega estourado.
+- Banco Central (api.bcb.gov.br e olinda.bcb.gov.br): HTTP 403 para a Cloudflare.
+
+Do Dell (internet de casa) as duas respondem, e as duas liberam CORS (`*`).
+Correção: `app/aparelho.js`. Quando o motor não traz o preço, o celular da pessoa
+pede direto à fonte. O limite passa a ser o da internet dela, e o dado vai da
+fonte para ela, sem o Koiward repassar nada. Sem cotação nenhuma, a posição vale
+o preço de compra (nunca o preço de exemplo do desenho) e a faixa avisa.
+
+Ainda falta: os alertas de cripto e dólar rodam no motor, que continua sem
+essas fontes. Caminhos: chave própria da CoinPaprika para o motor (conta do
+Paulo), ou o app mandar ao motor o preço que viu (precisa de cuidado: o motor
+não pode confiar cegamente num número vindo do aparelho).
+
 [não verificado] Se a chave de cada pessoa na brapi continua valendo quando o
 Koiward tiver plano pago: a brapi respondeu em 12/12 que a chave da pessoa é
 permitida, mas é preciso conferir se a resposta cobre app com receita antes de
