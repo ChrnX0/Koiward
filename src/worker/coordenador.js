@@ -155,6 +155,7 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/lancamentos") return this.lancar(corpo, "app");
     if (metodo === "GET" && p === "/api/ir") return this.imposto();
     if (metodo === "POST" && p === "/api/ir/classe") return this.salvarClasse(corpo);
+    if (metodo === "POST" && p === "/api/lancamentos/lote") return this.importarLancamentos(corpo);
     if (metodo === "GET" && p === "/api/lancamentos") return { lancamentos: this.listarLancamentos(url.searchParams.get("ativo")) };
     if (metodo === "DELETE" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.apagarLancamento(Number(m[1]));
     if (metodo === "PATCH" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.corrigirLancamento(Number(m[1]), corpo);
@@ -441,6 +442,52 @@ export class Coordenador {
       return null;
     };
     return { ...apurarIR(lancamentos, { classes, ptax }), aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
+  }
+
+  /**
+   * Importa vários lançamentos de uma vez (ex.: extrato de Negociação da B3).
+   * Pula os que já existem iguais (ativo, tipo, data, quantidade e preço) e
+   * refaz cada posição em ordem de data. Se a conta de algum ativo não fecha,
+   * nada é gravado.
+   */
+  importarLancamentos({ lancamentos, origem = "importacao" } = {}) {
+    if (!Array.isArray(lancamentos) || !lancamentos.length) throw erro(400, "nenhum lançamento para importar");
+    if (lancamentos.length > 5000) throw erro(400, "no máximo 5.000 lançamentos por vez");
+    if (!/^[a-z0-9:-]{1,40}$/.test(String(origem))) throw erro(400, "origem inválida");
+    const novos = lancamentos.map((l, i) => {
+      const ativo = String(l?.ativo ?? "").toUpperCase();
+      const quantidade = Number(l?.quantidade), preco = Number(l?.preco), taxas = Number(l?.taxas ?? 0);
+      if (!ATIVO.test(ativo)) throw erro(400, `linha ${i + 1}: código de ativo inválido`);
+      if (!["compra", "venda"].includes(l?.tipo)) throw erro(400, `linha ${i + 1}: tipo deve ser compra ou venda`);
+      if (!(quantidade > 0) || !(preco > 0) || !(taxas >= 0)) throw erro(400, `linha ${i + 1}: quantidade, preço e taxas inválidos`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(l?.data))) throw erro(400, `linha ${i + 1}: data deve ser AAAA-MM-DD`);
+      const moeda = String(l?.moeda ?? "BRL");
+      if (!/^[A-Z]{3}$/.test(moeda)) throw erro(400, `linha ${i + 1}: moeda inválida`);
+      return { id: Number.MAX_SAFE_INTEGER - lancamentos.length + i, ativo, tipo: l.tipo, quantidade, preco, data: String(l.data), taxas, moeda };
+    });
+    const chave = (l) => [l.ativo, l.tipo, l.data, l.quantidade, l.preco].join("|");
+    const existentes = new Map();
+    for (const l of this.listarLancamentos()) existentes.set(chave(l), (existentes.get(chave(l)) ?? 0) + 1);
+    const entram = [];
+    let repetidos = 0;
+    for (const l of novos) {
+      const k = chave(l), n = existentes.get(k) ?? 0;
+      if (n > 0) { existentes.set(k, n - 1); repetidos++; } else entram.push(l);
+    }
+    // Confere todas as posições antes de gravar qualquer coisa.
+    const ordem = (a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id);
+    const posicoes = new Map();
+    for (const ativo of new Set(entram.map((l) => l.ativo))) {
+      const todos = [...this.listarLancamentos(ativo), ...entram.filter((l) => l.ativo === ativo)].sort(ordem);
+      try { posicoes.set(ativo, this.refazerPosicao(todos)); }
+      catch (e) { throw erro(409, `${ativo}: ${e.message}`); }
+    }
+    for (const l of entram) {
+      this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        l.ativo, l.tipo, l.quantidade, l.preco, l.data, l.taxas, l.moeda, origem);
+    }
+    for (const [ativo, pos] of posicoes) this.gravarPosicao(ativo, pos);
+    return { ok: true, importados: entram.length, repetidos, ativos: [...posicoes.keys()].sort() };
   }
 
   /** Apaga um lançamento e refaz a posição. Se a conta não fecha sem ele, nada muda. */
