@@ -20,7 +20,7 @@ import { criarServidorMcp, PedidosPendentes, ESCRITA } from "../mcp/servidor.js"
 import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 import { apurarIR, CLASSES } from "../motor/ir.js";
 import { simular, acumulada, mesesAte } from "../motor/metas.js";
-import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos } from "../motor/rentabilidade.js";
+import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual } from "../motor/rentabilidade.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
 const SEG = 1000;
@@ -168,6 +168,7 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/posicoes") return this.posicoesDa(url.searchParams.get("carteira"));
     if (metodo === "GET" && p === "/api/carteiras") return { carteiras: this.listarCarteiras() };
     if (metodo === "GET" && p === "/api/exportar") return this.exportar();
+    if (metodo === "GET" && p === "/api/espelho") return this.espelho();
     if (metodo === "GET" && p === "/api/busca") return this.buscarAtivos(url.searchParams.get("q"));
     if (metodo === "GET" && p === "/api/metas") return this.metas();
     if (metodo === "POST" && p === "/api/metas") return this.criarMeta(corpo);
@@ -390,6 +391,36 @@ export class Coordenador {
       historico: this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray(),
       alertas: this.listarAlertas(),
     };
+  }
+
+  // ---------- espelho das decisões ----------
+  /**
+   * O que as próprias decisões custaram ou renderam, sem sugerir compra:
+   * - cada ativo vendido: quanto e por quanto (o app compara com a cotação de hoje);
+   * - TIR (pesa as datas em que o dinheiro entrou e saiu) contra o TWR (só os ativos),
+   *   a partir de 30 dias de fotos da carteira.
+   */
+  async espelho() {
+    const lancs = this.listarLancamentos();
+    const vendas = new Map();
+    for (const l of lancs) {
+      if (l.tipo !== "venda") continue;
+      const v = vendas.get(l.ativo) ?? { ativo: l.ativo, moeda: l.moeda, quantidade: 0, recebido: 0, primeira: l.data, ultima: l.data, vezes: 0 };
+      v.quantidade += l.quantidade; v.recebido += l.quantidade * l.preco - (l.taxas ?? 0); v.ultima = l.data; v.vezes++;
+      vendas.set(l.ativo, v);
+    }
+    const fotos = this.sql.exec("SELECT data, valor FROM historico ORDER BY data").toArray();
+    let ritmo = null;
+    if (fotos.length >= 2) {
+      const ind = await this.indices(lancs[0]?.data ?? fotos[0].data, this.hojeBr());
+      const { fluxos } = fluxosDosLancamentos(lancs, ptaxDe(ind.dolar ?? {}));
+      // TIR só no trecho com fotos: o valor da primeira foto conta como dinheiro posto naquele dia.
+      const trecho = new Map([[fotos[0].data, fotos[0].valor]]);
+      for (const [d, v] of fluxos) if (d > fotos[0].data) trecho.set(d, (trecho.get(d) ?? 0) + v);
+      const t = twrAnual(twr(fotos, fluxos)), m = tir(trecho, fotos.at(-1));
+      if (t != null && m != null) ritmo = { twr: Math.round(t * 1e4) / 1e2, tir: Math.round(m * 1e4) / 1e2, desde: fotos[0].data };
+    }
+    return { vendas: [...vendas.values()].map((v) => ({ ...v, recebido: Math.round(v.recebido * 100) / 100 })), ritmo };
   }
 
   // ---------- busca de ativos ----------
