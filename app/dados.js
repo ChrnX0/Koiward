@@ -147,6 +147,7 @@
       ST.state = posicoes.length || ST.obok ? "normal" : "empty";
       if (typeof $ === "function" && $("#st")) $("#st").value = ST.state;
       historico = null; // lançamentos podem ter mudado: a comparação é refeita
+      proventos = null;
       render();
       fotografar();
       cotarFaltantes();
@@ -338,7 +339,7 @@
     const fim = pts.at(-1);
     const t = typeof window.TW.totais === "function" ? window.TW.totais() : null;
     const agoraVale = t ? t.r.filter((x) => !x.ign).reduce((s, x) => s + x.v, 0) : null;
-    p("Desde " + dataBr(pts[0].data) + ", você pôs " + brl(fim.investido) + " na carteira (compras menos vendas)." +
+    p("Desde " + dataBr(pts[0].data) + ", você pôs " + brl(fim.investido) + " na carteira (compras menos vendas e proventos recebidos)." +
       (agoraVale > 0 ? " Hoje ela vale " + brl(agoraVale) + "." : ""));
     p("Os mesmos valores, nas mesmas datas, valeriam hoje: no CDI " + brl(fim.cdi) + "; corrigidos pelo IPCA " + brl(fim.ipca) +
       (fim.dolar != null ? "; em dólar " + brl(fim.dolar) : "") + ".");
@@ -495,6 +496,97 @@
     main.append(caixa);
   }
 
+  // ---------- proventos: dividendos, JCP, rendimentos de FII ----------
+  let proventos = null; // resposta do motor, "carregando" ou null
+  const NOME_PROV = { dividendo: "dividendo", jcp: "JCP", rendimento: "rendimento", juros: "juros", outro: "outro" };
+
+  async function importarProventos(abas) {
+    const { proventos: lista, ignoradas } = window.KoiwardXlsx.lerMovimentacao(abas);
+    if (!lista.length) { toast("Não achei dividendos, JCP ou rendimentos já pagos neste arquivo."); return; }
+    const total = lista.reduce((s, x) => s + x.valor, 0);
+    const datas = lista.map((x) => x.data).sort();
+    const msg = "Achei " + lista.length + " proventos de " + dataBr(datas[0]) + " a " + dataBr(datas.at(-1)) + ", somando " + brl(total) + "." +
+      (ignoradas.length ? " " + ignoradas.length + " linhas de outros eventos (desdobro, bonificação, transferências, valores ainda sem preço) ficam de fora." : "") +
+      " Os que já estiverem no Koiward não entram de novo. Importar?";
+    if (!window.confirm(msg)) return;
+    const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "b3" });
+    toast(r.importados + " proventos importados" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
+    proventos = null; historico = null;
+    render();
+  }
+
+  function quadroProventos() {
+    if (!usuario || !ST.real || ST.r !== "carteira") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-prov")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-prov";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    main.append(caixa);
+    const desenhar = () => { if (caixa.isConnected) preencherProventos(caixa); };
+    if (proventos === null) {
+      proventos = "carregando";
+      api("GET", "/api/proventos").then((j) => { proventos = j; desenhar(); }).catch(() => { proventos = null; });
+    }
+    desenhar();
+  }
+
+  function preencherProventos(caixa) {
+    caixa.replaceChildren();
+    const p = (texto, cls) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "8px"; caixa.append(e); return e; };
+    const titulo = document.createElement("h2");
+    titulo.textContent = "Proventos";
+    caixa.append(titulo);
+    if (proventos === "carregando" || proventos === null) { p("Carregando…", "sub small"); return; }
+    const { resumo, proximos } = proventos;
+    const recebidos = proventos.proventos.filter((x) => !proximos.some((y) => y.id === x.id));
+    const em = (m) => Object.entries(m || {}).map(([moeda, v]) => (moeda === "BRL" ? brl(v.total ?? v) : moeda + " " + Number(v.total ?? v).toFixed(2))).join(" + ");
+    if (!proventos.proventos.length) {
+      p("Nenhum provento ainda. Lance um à mão ou importe o extrato de Movimentação da B3 (no quadro Importar da B3).", "sub small");
+    } else {
+      p("Nos últimos 12 meses: " + (em(resumo.ultimos12) || brl(0)) + ".");
+      const meses = Object.keys(resumo.porMes.BRL || {}).sort().slice(-6);
+      if (meses.length) p("Por mês: " + meses.map((m) => NOME_MES[+m.slice(5, 7) - 1] + "/" + m.slice(2, 4) + " " + brl(resumo.porMes.BRL[m])).join(" · ") + ".");
+      const porAtivo = Object.entries(resumo.porAtivo.BRL || {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      if (porAtivo.length) p("Quem mais pagou: " + porAtivo.map(([a, v]) => a + " " + brl(v)).join(" · ") + ".");
+    }
+    if (proximos.length) {
+      p("A receber: " + proximos.map((x) => dataBr(x.data) + " " + x.ativo + " " + NOME_PROV[x.tipo] + " " + (x.moeda === "BRL" ? brl(x.valor) : x.moeda + " " + x.valor)).join(" · ") + ".");
+    }
+    for (const x of recebidos.slice(-5).reverse()) {
+      const linha = p(dataBr(x.data) + " · " + x.ativo + " · " + NOME_PROV[x.tipo] + " · " + (x.moeda === "BRL" ? brl(x.valor) : x.moeda + " " + x.valor) + " ", "sub small");
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn sm"; b.textContent = "Apagar";
+      b.addEventListener("click", async () => {
+        if (!window.confirm("Apagar o provento de " + x.ativo + " de " + dataBr(x.data) + "?")) return;
+        try { await api("DELETE", "/api/proventos/" + x.id); proventos = null; historico = null; render(); }
+        catch (e) { toast("O motor não aceitou: " + e.message); }
+      });
+      linha.append(b);
+    }
+    const novo = document.createElement("button");
+    novo.type = "button"; novo.className = "btn sm"; novo.style.marginTop = "10px"; novo.textContent = "Lançar provento";
+    novo.addEventListener("click", lancarProvento);
+    caixa.append(novo);
+    p("Valor como caiu na conta (o JCP já vem com 15% de imposto retido). Data futura entra em \"A receber\".", "sub small");
+  }
+
+  async function lancarProvento() {
+    const ativo = (window.prompt("Código do ativo (ex.: PETR4, HGLG11):") || "").trim().toUpperCase();
+    if (!ativo) return;
+    const t = (window.prompt("Tipo: dividendo, JCP, rendimento ou juros?", "dividendo") || "").trim().toLowerCase();
+    const tipo = { dividendo: "dividendo", jcp: "jcp", rendimento: "rendimento", juros: "juros" }[t];
+    if (!tipo) { if (t) toast("Escreva dividendo, JCP, rendimento ou juros."); return; }
+    const d = (window.prompt("Data do pagamento (dd/mm/aaaa):", dataBr(hoje())) || "").trim();
+    const data = window.KoiwardXlsx ? window.KoiwardXlsx.data(d) : null;
+    if (!data) { if (d) toast("Data no formato dd/mm/aaaa."); return; }
+    const valor = num(window.prompt("Valor recebido, em reais:") || "");
+    if (!(valor > 0)) return;
+    try { await api("POST", "/api/proventos", { ativo, tipo, data, valor, moeda: "BRL" }); proventos = null; historico = null; render(); toast("Provento lançado."); }
+    catch (e) { toast("O motor não aceitou: " + e.message); }
+  }
+
   // ---------- importar o extrato de Negociação da B3 (arquivo .xlsx da Área do Investidor) ----------
   // O arquivo é lido no próprio celular (app/xlsx.js); só as operações vão ao motor.
   function quadroImportar() {
@@ -510,8 +602,8 @@
     const p = document.createElement("p");
     p.className = "sub small";
     p.style.marginTop = "6px";
-    p.textContent = "Na Área do Investidor (investidor.b3.com.br), abra Extratos, Negociação, escolha o período e baixe em Excel. " +
-      "Depois escolha o arquivo aqui. Ele é lido neste aparelho; só as compras e vendas vão para a sua carteira.";
+    p.textContent = "Na Área do Investidor (investidor.b3.com.br), abra Extratos, escolha Negociação (compras e vendas) ou Movimentação (proventos), " +
+      "o período, e baixe em Excel. Depois escolha o arquivo aqui. Ele é lido neste aparelho; só as operações e os proventos vão para a sua carteira.";
     const entrada = document.createElement("input");
     entrada.type = "file";
     entrada.accept = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -521,7 +613,9 @@
       entrada.value = "";
       if (!arq) return;
       try {
-        const { lancamentos, ignoradas } = window.KoiwardXlsx.lerNegociacao(await window.KoiwardXlsx.lerXlsx(await arq.arrayBuffer()));
+        const abas = await window.KoiwardXlsx.lerXlsx(await arq.arrayBuffer());
+        if (window.KoiwardXlsx.tipoDeExtrato(abas) === "movimentacao") { await importarProventos(abas); return; }
+        const { lancamentos, ignoradas } = window.KoiwardXlsx.lerNegociacao(abas);
         if (!lancamentos.length) { toast("Não achei compras ou vendas no mercado à vista neste arquivo."); return; }
         const datas = lancamentos.map((l) => l.data).sort();
         const compras = lancamentos.filter((l) => l.tipo === "compra").length;
@@ -541,7 +635,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { quadroHistorico(); quadroLancamentos(); quadroImportar(); quadroIR(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { quadroHistorico(); quadroProventos(); quadroLancamentos(); quadroImportar(); quadroIR(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a

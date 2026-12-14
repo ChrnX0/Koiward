@@ -132,3 +132,11 @@ test("a Carteira mostra a rentabilidade por período e pede o histórico de novo
   assert.match(ponte, /Desde o início/);
   assert.match(ponte, /if \(velho\) \{ velho\.remove\(\); quadroHistorico\(\); \}/);
 });
+
+test("a Carteira mostra proventos, deixa lançar e apagar, e importa a Movimentação da B3", () => {
+  const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
+  assert.match(ponte, /api\("GET", "\/api\/proventos"\)/);
+  assert.match(ponte, /api\("POST", "\/api\/proventos\/lote", \{ proventos: lista, origem: "b3" \}\)/);
+  assert.match(ponte, /if \(window\.KoiwardXlsx\.tipoDeExtrato\(abas\) === "movimentacao"\) \{ await importarProventos\(abas\); return; \}/);
+  assert.match(ponte, /if \(!window\.confirm\("Apagar o provento de "/);
+});
