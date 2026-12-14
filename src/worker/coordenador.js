@@ -20,6 +20,7 @@ import { criarServidorMcp, PedidosPendentes, ESCRITA } from "../mcp/servidor.js"
 import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 import { apurarIR, CLASSES } from "../motor/ir.js";
 import { simular, acumulada, mesesAte } from "../motor/metas.js";
+import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao } from "../motor/declaracao.js";
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
@@ -197,6 +198,7 @@ export class Coordenador {
     if (metodo === "DELETE" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.apagarCarteira(m[1]);
     if (metodo === "POST" && p === "/api/lancamentos") return this.lancar(corpo, "app");
     if (metodo === "GET" && p === "/api/ir") return this.imposto();
+    if (metodo === "GET" && p === "/api/declaracao") return this.declaracao(url.searchParams.get("ano"));
     if (metodo === "GET" && p === "/api/proventos") return this.listarProventos();
     if (metodo === "POST" && p === "/api/proventos") return this.lancarProventos([corpo], "app", corpo?.carteira);
     if (metodo === "POST" && p === "/api/proventos/lote") return this.lancarProventos(corpo?.proventos, corpo?.origem ?? "importacao", corpo?.carteira);
@@ -919,7 +921,17 @@ export class Coordenador {
 
   async imposto() {
     const lancamentos = this.listarLancamentos();
-    const classes = Object.fromEntries(this.sql.exec("SELECT ativo, classe FROM classes_ativo").toArray().map((l) => [l.ativo, l.classe]));
+    const classes = this.classesSalvas();
+    const ptax = await this.ptaxDas(lancamentos);
+    return { ...apurarIR(lancamentos, { classes, ptax }), aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
+  }
+
+  classesSalvas() {
+    return Object.fromEntries(this.sql.exec("SELECT ativo, classe FROM classes_ativo").toArray().map((l) => [l.ativo, l.classe]));
+  }
+
+  /** Dólar (PTAX) das datas das operações em dólar; em fim de semana e feriado, o do dia útil anterior (até 7 dias). */
+  async ptaxDas(lancamentos) {
     let valores = {};
     const emDolar = lancamentos.filter((l) => l.moeda !== "BRL");
     if (emDolar.length && this.env.COMPARTILHADO) {
@@ -931,13 +943,42 @@ export class Coordenador {
         if (r.ok) valores = (await r.json()).valores ?? {};
       } catch { /* sem dólar: as operações em dólar ficam de fora, com aviso */ }
     }
-    // Dólar do dia; em fim de semana e feriado, o do dia útil anterior (até 7 dias).
-    const ptax = (data) => {
+    return (data) => {
       let t = Date.parse(data);
       for (let i = 0; i < 8; i++, t -= DIA) { const v = valores[new Date(t).toISOString().slice(0, 10)]; if (v > 0) return v; }
       return null;
     };
-    return { ...apurarIR(lancamentos, { classes, ptax }), aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
+  }
+
+  /** Rascunho da declaração anual: Bens e Direitos, rendimentos de proventos e renda fixa em 31/12. */
+  async declaracao(anoTexto) {
+    const hoje = this.hojeBr(), anoAtual = Number(hoje.slice(0, 4));
+    const ano = anoTexto ? Number(anoTexto) : anoAtual - (hoje.slice(5) >= "12-01" ? 0 : 1);
+    if (!Number.isInteger(ano) || ano < 2015 || ano > anoAtual) throw erro(400, "ano inválido");
+    const lancamentos = this.listarLancamentos(), classes = this.classesSalvas();
+    const ptax = await this.ptaxDas(lancamentos.filter((l) => l.data <= `${ano}-12-31`));
+    // Instituição de cada ativo, pelas carteiras com corretora ou banco.
+    const inst = Object.fromEntries(this.sql.exec("SELECT id, instituicao FROM carteiras WHERE instituicao IS NOT NULL").toArray().map((c) => [c.id, c.instituicao]));
+    const instituicoes = {};
+    for (const l of lancamentos) if (inst[l.carteira]) (instituicoes[l.ativo] ??= new Set()).add(inst[l.carteira]);
+    const bd = bensEDireitos(lancamentos, { ano, classes, ptax, instituicoes: Object.fromEntries(Object.entries(instituicoes).map(([a, c]) => [a, [...c].join(", ")])) });
+    const rd = rendimentos(this.sql.exec("SELECT ativo, tipo, data, valor, moeda FROM proventos").toArray(), { ano, classes });
+    const titulos = this.sql.exec("SELECT id, nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento FROM renda_fixa WHERE data <= ?", `${ano}-12-31`).toArray().map((t) => ({ ...t, isento: !!t.isento }));
+    let rf = [];
+    if (titulos.length) {
+      const ate = `${ano}-12-31` < hoje ? `${ano + 1}-01-01` : hoje;
+      const ind = await this.indices(new Date(Date.parse(titulos.map((t) => t.data).sort()[0]) - 120 * DIA).toISOString().slice(0, 10), ate);
+      rf = rendaFixaNaDeclaracao(titulos, ind, ano, hoje);
+    }
+    const anos = [...new Set(lancamentos.map((l) => Number(l.data.slice(0, 4))))].sort();
+    return {
+      ano, declaracaoDe: ano + 1, anosComLancamentos: anos,
+      previa: `${ano}-12-31` >= hoje,
+      bens: bd.bens, rendimentos: rd.rendimentos, rendaFixa: rf,
+      avisos: [...bd.avisos, ...rd.avisos,
+        ...(rf.length ? ["Renda fixa: saldo estimado na curva. Na declaração, use o saldo do informe de rendimentos do banco ou da corretora, que é o que eles mandam à Receita."] : [])],
+      aviso: "Rascunho do Koiward a partir dos seus lançamentos. Confira com os informes da corretora e do banco antes de declarar. Os CNPJs estão nos informes.",
+    };
   }
 
   /**

@@ -155,6 +155,7 @@
       metas = null;
       espelho = null;
       rendaFixa = null;
+      declaracao = null;
       disciplina = null;
       if (avisosCarteira && avisosCarteira.length) toast(avisosCarteira.join(" "));
       render();
@@ -722,7 +723,7 @@
     novo.type = "button"; novo.className = "btn sm"; novo.style.marginTop = "10px"; novo.textContent = "Lançar provento";
     novo.addEventListener("click", lancarProvento);
     caixa.append(novo);
-    p("Valor como caiu na conta (o JCP já vem com 15% de imposto retido). Data futura entra em \"A receber\".", "sub small");
+    p("Valor como caiu na conta (o JCP já vem com imposto retido: 15% até 2025, 17,5% desde 2026). Data futura entra em \"A receber\".", "sub small");
   }
 
   async function lancarProvento() {
@@ -883,6 +884,73 @@
     const corpo = { nome, alvo, prazo: pr[2] + "-" + pr[1].padStart(2, "0"), aporte, ...(ini ? { inicial: num(ini) } : {}) };
     try { await api("POST", "/api/metas", corpo); metas = null; render(); toast("Meta criada."); }
     catch (e) { toast("O motor não aceitou: " + e.message); }
+  }
+
+  // ---------- declaração anual ----------
+  // Rascunho de Bens e Direitos e dos rendimentos para o IRPF. Só carrega quando a pessoa abre.
+  let declaracao = null;
+  function quadroDeclaracao() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-decl")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-decl";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    main.append(caixa);
+    preencherDeclaracao(caixa);
+  }
+
+  function preencherDeclaracao(caixa) {
+    caixa.replaceChildren();
+    const p = (texto, cls, onde = caixa) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "6px"; onde.append(e); return e; };
+    const botao = (texto, fn, onde = caixa) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn sm"; b.style.marginTop = "8px"; b.style.marginRight = "6px"; b.textContent = texto; b.addEventListener("click", fn); onde.append(b); return b; };
+    const h = document.createElement("h2");
+    h.textContent = "Declaração anual (rascunho)";
+    caixa.append(h);
+    const abrir = (ano) => {
+      declaracao = "carregando"; preencherDeclaracao(caixa);
+      api("GET", "/api/declaracao" + (ano ? "?ano=" + ano : "")).then((j) => { declaracao = j; if (caixa.isConnected) preencherDeclaracao(caixa); })
+        .catch((e) => { declaracao = null; toast("O motor não aceitou: " + e.message); if (caixa.isConnected) preencherDeclaracao(caixa); });
+    };
+    if (declaracao === null) {
+      p("Bens e Direitos com o custo em 31/12, proventos separados pela ficha e saldos da renda fixa, prontos para copiar no programa da Receita.", "sub small");
+      botao("Montar o rascunho", () => abrir(null));
+      return;
+    }
+    if (declaracao === "carregando") { p("Montando…", "sub small"); return; }
+    const d = declaracao;
+    p("Ano-base " + d.ano + ", declaração de " + d.declaracaoDe + (d.previa ? ". Prévia: o ano ainda não acabou." : "."), "sub small");
+    for (const a of d.anosComLancamentos.filter((x) => x !== d.ano)) botao("Ver " + a, () => abrir(a));
+    const copiar = (texto) => { navigator.clipboard?.writeText(texto).then(() => toast("Copiado."), () => toast("Não deu para copiar.")); };
+    const secao = (titulo) => { const e = document.createElement("h3"); e.textContent = titulo; e.style.marginTop = "14px"; caixa.append(e); };
+    const item = (cabeca, linhas, discriminacao) => {
+      const bloco = document.createElement("div");
+      bloco.style.marginTop = "10px";
+      const n = document.createElement("div"); n.style.fontWeight = "600"; n.textContent = cabeca; bloco.append(n);
+      for (const l of linhas) p(l, "sub small", bloco);
+      if (discriminacao) { p("Discriminação: " + discriminacao, "small", bloco); botao("Copiar discriminação", () => copiar(discriminacao), bloco); }
+      caixa.append(bloco);
+    };
+    const situacao = (x) => "Situação em 31/12/" + (d.ano - 1) + ": " + brl(x.situacaoAnterior) + " · em 31/12/" + d.ano + ": " + brl(x.situacaoAtual);
+    if (d.bens.length) {
+      secao("Bens e Direitos: ações, fundos e cripto");
+      for (const b of d.bens) item(b.ativo + " · " + (b.grupo ? "grupo " + b.grupo + ", código " + b.codigo + " (" + b.nomeCodigo + ")" : "grupo e código: escolha no programa"),
+        [situacao(b) + (b.incompleto ? " (faltou o dólar de alguma data)" : "")], b.discriminacao);
+    }
+    if (d.rendaFixa.length) {
+      secao("Bens e Direitos: renda fixa");
+      for (const t of d.rendaFixa) item(t.nome + (t.emissor ? " · " + t.emissor : "") + " · grupo " + t.grupo + ", código " + t.codigo, [situacao(t) + " (estimado na curva)"], t.discriminacao);
+    }
+    if (d.rendimentos.length) {
+      secao("Rendimentos de proventos em " + d.ano);
+      for (const r of d.rendimentos) item(r.ficha + (r.codigo ? ", código " + r.codigo : "") + ": " + brl(r.total),
+        [r.descricao + ". " + Object.entries(r.porAtivo).map(([a, v]) => a + " " + brl(v)).join(" · ")]);
+    }
+    if (!d.bens.length && !d.rendaFixa.length && !d.rendimentos.length) p("Nada para declarar neste ano pelos seus lançamentos.", "sub small");
+    for (const a of d.avisos) p(a, "sub small");
+    p(d.aviso, "sub small");
+    botao("Fechar", () => { declaracao = null; preencherDeclaracao(caixa); });
   }
 
   // ---------- renda fixa ----------
@@ -1209,7 +1277,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
