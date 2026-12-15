@@ -180,7 +180,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
-      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; resetNotas(); window.KoiwardRF = null;
+      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; resetNotas(); guardioes = null; acompanho = null; codigoNovo = null; window.KoiwardRF = null;
       declaracao = null;
       agendaProv = null;
       disciplina = null;
@@ -2895,9 +2895,146 @@
     carregar();
   }
 
-  // ---------- apagar a conta inteira (em Ajustes) ----------
   // Apaga no motor tudo o que é da pessoa (carteira, chaves, alertas, avisos, conexões de IA,
   // parte social) e depois o login dela no Firebase. Confirmação forte: digitar APAGAR.
+  // ---------- modo guardião ----------
+  // Dona: convida, vê quem aceitou, libera ou encerra. Quem acompanha: aceita um código e lê um
+  // retrato só de leitura. O que o retrato leva e o que nunca leva está em src/worker/guardiao.js.
+  let guardioes = null, acompanho = null, codigoNovo = null, guardiaoFoco = null;
+  const dataHora = (ms) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const MOSTRA = "o que você tem (ativo e quantidade), o total da última foto da carteira, os DARFs em aberto (valor e vencimento) e quando vence cada título de renda fixa (só o tipo e a data)";
+  function buscarGuardiao() {
+    guardioes = "carregando"; acompanho = "carregando";
+    const desenhar = () => { const c = document.getElementById("tw-guardiao"); if (c) preencherGuardiao(c); };
+    api("GET", "/api/guardiao").then((j) => { guardioes = j.guardioes || []; }).catch((e) => { guardioes = { erro: e.message }; }).then(desenhar);
+    api("GET", "/api/guardiao/acompanho").then((j) => { acompanho = j.carteiras || []; }).catch((e) => { acompanho = { erro: e.message }; }).then(desenhar);
+  }
+  function quadroGuardiao() {
+    if (!usuario || !ST.real || ST.r !== "dados") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-guardiao")) return;
+    const caixa = elem("section", { id: "tw-guardiao", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-guardiao-t" });
+    const antes = main.querySelector("#tw-apagar-conta");
+    if (antes) antes.before(caixa); else main.append(caixa);
+    if (guardioes === null || acompanho === null) buscarGuardiao();
+    preencherGuardiao(caixa);
+  }
+  /** Faz o pedido com o botão travado; depois relê tudo e devolve o foco. */
+  async function acaoGuardiao(botaoUsado, fazer, foco) {
+    if (botaoUsado) botaoUsado.disabled = true;
+    try { const r = await fazer(); guardiaoFoco = foco; buscarGuardiao(); return r; }
+    catch (e) { toast("O motor não aceitou: " + e.message); if (botaoUsado && botaoUsado.isConnected) botaoUsado.disabled = false; return null; }
+  }
+  const linhaG = (...filhos) => elem("div", { estilo: "padding:12px 0;border-bottom:1px solid var(--line)" }, ...filhos);
+  const botoesG = (...b) => elem("div", { classe: "row wrap", estilo: "gap:6px;margin-top:8px" }, ...b);
+  function preencherGuardiao(caixa) {
+    const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-guardiao-t", texto: "Modo guardião", tabindex: "-1" }));
+    if (guardioes === "carregando" || acompanho === "carregando" || guardioes === null) { carregando(caixa, "Modo guardião"); caixa.querySelector("h2").id = "tw-guardiao-t"; return; }
+    const filhos = [titulo, elem("p", { classe: "sub small", estilo: "margin-top:2px", texto: "Uma pessoa de confiança acompanha a sua carteira, só lendo: " + MOSTRA + ". Essa pessoa nunca vê suas chaves, seus lançamentos, o preço médio nem as razões que você anotou, e não muda nada." })];
+
+    // Lado da dona.
+    filhos.push(elem("h3", { estilo: "margin-top:16px", texto: "Quem acompanha você" }));
+    if (guardioes.erro) filhos.push(elem("div", { classe: "banner off", role: "alert", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap" },
+      elem("span", { texto: "Não consegui ler: " + guardioes.erro }), botao("Tentar de novo", () => { buscarGuardiao(); })));
+    else {
+      const visiveis = guardioes.filter((g) => g.estado !== "expirou" || g.expira > Date.now() - 7 * 86400000);
+      if (!visiveis.length) filhos.push(elem("p", { classe: "sub small", texto: "Ninguém por enquanto." }));
+      for (const g of visiveis) {
+        const quem = g.nome || "Convite";
+        if (g.estado === "convidado") {
+          const cancelar = botao("Cancelar convite", () => acaoGuardiao(cancelar, () => api("DELETE", "/api/guardiao/" + g.id), "h2"), "btn sm q");
+          filhos.push(linhaG(elem("b", { texto: "Convite em aberto" }), elem("p", { classe: "sub small", texto: "Vale até " + dataHora(g.expira) + ". Ainda ninguém aceitou." }), botoesG(cancelar)));
+        } else if (g.estado === "aceito") {
+          const liberar = botao("Liberar acesso", async () => {
+            const ok = !(window.KW && window.KW.confirmar) || await window.KW.confirmar({ titulo: "Liberar o acesso para " + quem + "?", texto: quem + (g.email ? " (" + g.email + ")" : "") + " vai ver " + MOSTRA + ". Dá para encerrar a qualquer hora.", botao: "Liberar" });
+            if (ok) acaoGuardiao(liberar, () => api("POST", "/api/guardiao/" + g.id + "/liberar"), "h2");
+          }, "btn sm pri");
+          const recusar = botao("Recusar", () => acaoGuardiao(recusar, () => api("DELETE", "/api/guardiao/" + g.id), "h2"), "btn sm q");
+          filhos.push(linhaG(elem("div", { classe: "banner sig", estilo: "display:block;margin:0" },
+            elem("b", { texto: quem + " aceitou o seu convite" }),
+            elem("p", { classe: "small", estilo: "margin-top:4px", texto: g.email ? "Login com o e-mail " + g.email + ", confirmado pelo Google. Libere só se reconhecer a pessoa e o e-mail." : "O login dessa pessoa não tem um e-mail confirmado. Libere só se tiver certeza de quem é." }),
+            elem("p", { classe: "small", estilo: "margin-top:4px", texto: "Ao liberar, essa pessoa passa a ver " + MOSTRA + "." }),
+            botoesG(liberar, recusar))));
+        } else if (g.estado === "liberado") {
+          const encerrar = botao("Encerrar acesso", async () => {
+            const ok = !(window.KW && window.KW.confirmar) || await window.KW.confirmar({ titulo: "Encerrar o acesso de " + quem + "?", texto: "A pessoa deixa de ver a sua carteira na hora. Para voltar, é preciso um convite novo.", botao: "Encerrar", perigo: true });
+            if (ok) acaoGuardiao(encerrar, () => api("DELETE", "/api/guardiao/" + g.id), "h2");
+          }, "btn sm q", "Encerrar o acesso de " + quem);
+          filhos.push(linhaG(elem("b", { texto: quem }), elem("p", { classe: "sub small", texto: (g.email ? g.email + ". " : "") + "Acompanha desde " + dataHora(g.liberado) + ". " + (g.ultimoAcesso ? "Última leitura: " + dataHora(g.ultimoAcesso) + "." : "Ainda não leu.") }), botoesG(encerrar)));
+        } else {
+          const porque = g.estado === "expirou" || g.encerradoPor === "prazo" ? "Convite venceu sem ninguém aceitar." : (quem + ": acesso encerrado" + (g.encerradoPor === "guardiao" ? " pela própria pessoa" : "") + (g.encerrado ? " em " + dataHora(g.encerrado) : "") + ".");
+          filhos.push(linhaG(elem("p", { classe: "sub small", texto: porque })));
+        }
+      }
+      if (codigoNovo) {
+        const copiar = botao("Copiar", async () => { try { await navigator.clipboard.writeText(codigoNovo.codigo); toast("Código copiado."); } catch { toast("Não consegui copiar; selecione o código."); } }, "btn sm");
+        const msg = "Criei um convite para você acompanhar a minha carteira no Koiward, só lendo. No app, em Dados > Modo guardião, use o código " + codigoNovo.codigo + " até " + dataHora(Date.parse(codigoNovo.expira)) + ".";
+        const compartilhar = navigator.share ? botao("Compartilhar", async () => { try { await navigator.share({ text: msg }); } catch { /* fechou */ } }, "btn sm") : null;
+        filhos.push(elem("div", { classe: "preview", estilo: "margin-top:12px" },
+          elem("p", { classe: "sub small", texto: "Código do convite" }),
+          elem("p", { estilo: "font-size:24px;font-weight:600;letter-spacing:.06em;font-variant-numeric:tabular-nums;margin:2px 0 6px", texto: codigoNovo.codigo }),
+          elem("p", { classe: "sub small", texto: "Vale 48 horas e serve uma vez. Mande só para quem você quer que acompanhe. Depois que a pessoa aceitar, você confere o nome e o e-mail dela aqui e libera." }),
+          botoesG(copiar, compartilhar)));
+      }
+      const ativos = guardioes.filter((g) => ["convidado", "aceito", "liberado"].includes(g.estado)).length;
+      if (ativos < 3 && !codigoNovo) {
+        const nome = elem("input", { id: "tw-guardiao-nome", autocomplete: "off", maxlength: "40", value: (usuario.displayName || "").split(" ").slice(0, 2).join(" ") });
+        const criar = botao("Criar convite", async () => {
+          if (!nome.value.trim()) { toast("Diga como você quer aparecer."); nome.focus(); return; }
+          const r = await acaoGuardiao(criar, () => api("POST", "/api/guardiao/convite", { nome: nome.value }), "h2");
+          if (r && r.codigo) { codigoNovo = { codigo: r.codigo, expira: r.expira }; const c = document.getElementById("tw-guardiao"); if (c) preencherGuardiao(c); }
+        }, "btn sm");
+        filhos.push(elem("div", { estilo: "display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:12px" },
+          elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: "Como você quer aparecer para quem vai acompanhar" }), nome), criar));
+      } else if (!codigoNovo) filhos.push(nota("Até 3 pessoas por carteira, contando convites em aberto."));
+    }
+
+    // Lado de quem acompanha.
+    filhos.push(elem("h3", { estilo: "margin-top:20px", texto: "Carteiras que você acompanha" }));
+    if (acompanho && acompanho.erro) filhos.push(elem("div", { classe: "banner off", role: "alert", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap" },
+      elem("span", { texto: "Não consegui ler: " + acompanho.erro }), botao("Tentar de novo", () => { buscarGuardiao(); })));
+    else for (const c of acompanho || []) {
+      const sair = botao(c.estado === "encerrado" ? "Tirar da lista" : "Deixar de acompanhar", async () => {
+        const ok = c.estado === "encerrado" || !(window.KW && window.KW.confirmar) || await window.KW.confirmar({ titulo: "Deixar de acompanhar a carteira de " + c.nomeDono + "?", texto: "Para voltar, " + c.nomeDono + " precisa criar um convite novo.", botao: "Deixar de acompanhar", perigo: true });
+        if (ok) acaoGuardiao(sair, () => api("DELETE", "/api/guardiao/acompanho/" + c.id), "h2");
+      }, "btn sm q", (c.estado === "encerrado" ? "Tirar da lista a carteira de " : "Deixar de acompanhar a carteira de ") + c.nomeDono);
+      if (c.estado !== "liberado") {
+        const txt = c.estado === "aguardando" ? "Você aceitou. Falta " + c.nomeDono + " liberar o acesso." : c.estado === "encerrado" ? c.nomeDono + " encerrou o acesso, ou a conta não existe mais." : "Não consegui ler agora: " + (c.erro || "tente de novo mais tarde.");
+        filhos.push(linhaG(elem("b", { texto: c.nomeDono }), elem("p", { classe: "sub small", texto: txt }), botoesG(sair)));
+        continue;
+      }
+      const partes = [elem("b", { texto: c.nomeDono }), elem("p", { classe: "sub small", texto: "Só leitura. Lido agora, " + dataHora(c.lidoEm) + "." })];
+      if (c.foto) partes.push(elem("p", { classe: "money", estilo: "margin-top:8px", texto: "Total na última foto da carteira, em " + dataBr(c.foto.data) + ": " + brl(c.foto.valor) }));
+      if (c.posicoes.length) partes.push(elem("ul", { estilo: "list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px" },
+        c.posicoes.map((p) => elem("li", { classe: "small", estilo: "font-variant-numeric:tabular-nums" }, elem("b", { texto: p.ativo }), " " + fmtQtd(p.quantidade)))));
+      else partes.push(elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: "Nenhuma posição na carteira." }));
+      if (c.darfs && c.darfs.length) for (const d of c.darfs) partes.push(elem("p", { classe: "small money" + (d.vencido ? " dn" : ""), estilo: "margin-top:6px", texto: "DARF de " + d.oQue + ": " + brl(d.valor) + (d.vencido ? ", venceu em " : ", vence em ") + dataBr(d.vence) + "." }));
+      else if (c.darfs) partes.push(elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: "Nenhum DARF em aberto." }));
+      for (const r of c.rendaFixa || []) partes.push(elem("p", { classe: "small", estilo: "margin-top:4px", texto: r.tipo + " vence em " + dataBr(r.vencimento) + "." }));
+      for (const a of c.avisos || []) partes.push(nota(a));
+      partes.push(botoesG(sair));
+      filhos.push(linhaG(...partes));
+    }
+    if (!acompanho?.erro && !(acompanho || []).length) filhos.push(elem("p", { classe: "sub small", texto: "Nenhuma por enquanto." }));
+    // Aceitar um código.
+    const cod = elem("input", { id: "tw-guardiao-cod", autocomplete: "off", autocapitalize: "characters", placeholder: "KG-XXXX-XXXX-XXXX", maxlength: "20" });
+    const meuNome = elem("input", { id: "tw-guardiao-meu", autocomplete: "off", maxlength: "40", value: (usuario.displayName || "").split(" ").slice(0, 2).join(" ") });
+    const aceitar = botao("Aceitar", async () => {
+      if (!/^\s*kg[\s-]*[a-z0-9]{4}[\s-]*[a-z0-9]{4}[\s-]*[a-z0-9]{4}\s*$/i.test(cod.value)) { toast("O código tem o formato KG-XXXX-XXXX-XXXX."); cod.focus(); return; }
+      const r = await acaoGuardiao(aceitar, () => api("POST", "/api/guardiao/aceitar", { codigo: cod.value, nome: meuNome.value }), "h2");
+      if (r) toast("Pronto. Falta " + r.nomeDono + " liberar o acesso.");
+    }, "btn sm");
+    filhos.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "Recebeu um código? Quem convidou vê o nome abaixo e o e-mail do seu login antes de liberar." }),
+      elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;align-items:end;margin-top:8px" },
+        elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: "Código" }), cod),
+        elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: "Seu nome para quem convidou" }), meuNome),
+        elem("div", {}, aceitar)));
+    filhos.push(nota("O Koiward não sugere comprar nem vender, nem para quem acompanha."));
+    caixa.replaceChildren(...filhos);
+    if (guardiaoFoco) { const f = guardiaoFoco; guardiaoFoco = null; focar(caixa, f); }
+  }
+
+  // ---------- apagar a conta inteira (em Ajustes) ----------
   function quadroApagarConta() {
     if (!usuario || !ST.real || ST.r !== "dados") return;
     const main = document.getElementById("main");
@@ -2910,7 +3047,7 @@
     h.textContent = "Apagar a conta";
     const p1 = document.createElement("p");
     p1.className = "sub small"; p1.style.marginTop = "6px";
-    p1.textContent = "Apaga para sempre tudo o que o Koiward guarda de você: lançamentos, carteiras, metas, alertas, chaves de fontes e de IA, conexões de IA, avisos, a parte social (perfil, círculos que você criou, o que escreveu e as amizades) e o seu login. Não dá para desfazer. Se quiser guardar uma cópia, baixe a planilha na página da Carteira antes.";
+    p1.textContent = "Apaga para sempre tudo o que o Koiward guarda de você: lançamentos, carteiras, metas, alertas, chaves de fontes e de IA, conexões de IA, avisos, a parte social (perfil, círculos que você criou, o que escreveu e as amizades), o modo guardião (quem acompanha você deixa de ver, e você deixa de acompanhar) e o seu login. Não dá para desfazer. Se quiser guardar uma cópia, baixe a planilha na página da Carteira antes.";
     const rot = document.createElement("label");
     rot.className = "field"; rot.style.marginTop = "12px";
     const rs = document.createElement("span");
@@ -2998,7 +3135,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroConversa(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a

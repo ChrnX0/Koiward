@@ -32,7 +32,7 @@ export function limparCacheDeChaves() {
 }
 
 /**
- * Confere o token e devolve { uid, email }. Lança erro se qualquer regra falhar.
+ * Confere o token e devolve { uid, email, emailVerificado }. Lança erro se qualquer regra falhar.
  * @param obterChaves  async () => Map(kid -> CryptoKey)
  */
 export async function conferirToken(token, { projeto, obterChaves, agora = Date.now() }) {
@@ -54,7 +54,7 @@ export async function conferirToken(token, { projeto, obterChaves, agora = Date.
   if (dados.aud !== projeto) throw new Error("token de outro projeto");
   if (dados.iss !== `https://securetoken.google.com/${projeto}`) throw new Error("emissor do token errado");
   if (typeof dados.sub !== "string" || !dados.sub || dados.sub.length > 128) throw new Error("token sem uid");
-  return { uid: dados.sub, email: dados.email ?? null };
+  return { uid: dados.sub, email: dados.email ?? null, emailVerificado: dados.email_verified === true };
 }
 
 /**

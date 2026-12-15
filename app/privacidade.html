@@ -22,7 +22,7 @@
 <body>
 <main>
 <h1>Privacidade no Koiward</h1>
-<p class="sub">Em vigor desde 14 de dezembro de 2026. Versão 1.</p>
+<p class="sub">Em vigor desde 15 de dezembro de 2026. Versão 2 (entrou o modo guardião).</p>
 
 <p>O Koiward é um app para acompanhar a sua carteira de investimentos. Esta página diz, em palavras simples, que dados o app guarda, para quê, quem vê, por quanto tempo e como apagar. Ela segue a Lei Geral de Proteção de Dados (Lei 13.709/2018, a LGPD).</p>
 
@@ -37,9 +37,21 @@
   <tr><td>Chaves de fontes de cotação e de IA que você cadastra</td><td>Buscar cotações e usar a sua IA em seu nome. Ficam cifradas; ninguém do Koiward lê</td><td>Executar o serviço (art. 7º, V)</td></tr>
   <tr><td>Endereço de aviso do celular</td><td>Mandar os avisos que você ligou</td><td>Executar o serviço (art. 7º, V)</td></tr>
   <tr><td>Conexões de IA (MCP) que você aprovou</td><td>Deixar a sua IA ler a sua carteira; você pode revogar quando quiser</td><td>Executar o serviço (art. 7º, V)</td></tr>
+  <tr><td>Modo guardião: nome e e-mail confirmado de quem aceitou o seu convite; nome de quem convidou você</td><td>Você decidir se libera o acesso; ver de quem é a carteira que você acompanha</td><td>Executar o serviço (art. 7º, V) e o consentimento de quem aceita (art. 7º, I)</td></tr>
   <tr><td>Parte social (veja abaixo)</td><td>Círculos com amigos</td><td>Consentimento (art. 7º, I), dado ao criar o perfil social</td></tr>
 </table>
-<p>O app não vende dados, não mostra anúncios e não usa os seus dados para treinar inteligência artificial. Valores, quantidades e preço médio nunca saem da sua conta para outra pessoa.</p>
+<p>O app não vende dados, não mostra anúncios e não usa os seus dados para treinar inteligência artificial. Valores, quantidades e preço médio nunca saem da sua conta para outra pessoa, a não ser as quantidades, o total e os DARFs em aberto para a pessoa de confiança que você mesmo liberar no modo guardião (veja abaixo).</p>
+
+<h2>Modo guardião (pessoa de confiança)</h2>
+<p>Só existe se você convidar alguém e, depois, liberar o acesso. Funciona assim:</p>
+<ul>
+  <li>Você cria um convite com o nome com que quer aparecer. O código vale 48 horas e serve uma vez; o Koiward guarda só uma impressão dele (hash), não o código. Cada pessoa pode tentar até 10 códigos por hora.</li>
+  <li>A pessoa de confiança, com o login dela, digita o código e o nome com que quer aparecer. Você passa a ver esse nome e o e-mail do login dela, se o Google confirmou esse e-mail. Ela ainda não vê nada. Se você não liberar em 7 dias, o aceite vence.</li>
+  <li>Só depois que você libera, ela passa a ver: os ativos que você tem e as quantidades, o total da última foto da carteira, os DARFs em aberto (valor e vencimento) e quando vence cada título de renda fixa (só o tipo, como CDB, e a data). Você vê quando ela leu pela última vez.</li>
+  <li>Ela nunca vê suas chaves, seus lançamentos, o preço médio, as razões que você anotou, a conversa com a IA, a parte social nem os alertas, e não consegue mudar nada.</li>
+  <li>Você encerra quando quiser, e ela também. Encerrado não volta: precisa de convite novo. Se uma das duas apagar a conta, o vínculo some dos dois lados.</li>
+</ul>
+<p>Base na LGPD: para você, executar o serviço que você pediu (art. 7º, V); para a pessoa de confiança, o consentimento dela ao aceitar o convite (art. 7º, I), que ela pode tirar deixando de acompanhar. Até 3 pessoas por carteira.</p>
 
 <h2>Parte social (Círculos)</h2>
 <p>Só existe se você criar o perfil social, e só para maiores de 18 anos. O que fica guardado e quem vê:</p>
@@ -68,6 +80,7 @@
 <ul>
   <li>Os dados da carteira ficam enquanto a conta existir, e somem quando você apaga a conta.</li>
   <li>Na parte social, o que você apaga some na hora para todos. Convites vencem em 48 horas.</li>
+  <li>No modo guardião, o convite vence em 48 horas. Quando um acesso é encerrado, o nome e o e-mail da pessoa ficam 30 dias na sua lista e depois são apagados.</li>
   <li>Quando você apaga a parte social, somem o perfil, os círculos que você criou (com tudo o que tinha neles), o que você escreveu, seus votos e as amizades. Quem você bloqueou deixa de estar bloqueado; quem bloqueou você continua bloqueando.</li>
 </ul>
 
@@ -75,7 +88,8 @@
 <ul>
   <li><b>Parte social:</b> em Círculos &gt; Você &gt; Apagar tudo. É na hora e não dá para desfazer.</li>
   <li><b>Lançamentos:</b> na página de cada ativo, em Apagar.</li>
-  <li><b>Conta inteira:</b> em Ajustes &gt; Apagar a conta. Apaga carteira, chaves, alertas, avisos, conexões de IA, parte social e o seu login, na hora e para sempre.</li>
+  <li><b>Modo guardião:</b> em Dados &gt; Modo guardião, em Encerrar acesso (você) ou Deixar de acompanhar (a pessoa de confiança).</li>
+  <li><b>Conta inteira:</b> em Ajustes &gt; Apagar a conta. Apaga carteira, chaves, alertas, avisos, conexões de IA, parte social, o modo guardião (dos dois lados) e o seu login, na hora e para sempre.</li>
 </ul>
 
 <h2>Seus direitos</h2>
