@@ -21,6 +21,7 @@ import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 import { apurarIR, CLASSES } from "../motor/ir.js";
 import { simular, acumulada, mesesAte } from "../motor/metas.js";
 import { risco } from "../motor/risco.js";
+import { pendentes as darfsPendentes, isencaoDoMes, lembretes as lembretesDarf } from "../motor/darf.js";
 import { eventosDaBrapi, agenda as agendaDoAtivo } from "../motor/agenda-proventos.js";
 import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao } from "../motor/declaracao.js";
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
@@ -68,6 +69,8 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS metas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, alvo REAL NOT NULL, prazo TEXT NOT NULL, aporte REAL NOT NULL, inicial REAL, criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS renda_fixa (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, tipo TEXT NOT NULL, emissor TEXT, indexador TEXT NOT NULL,
         taxa REAL NOT NULL, aplicado REAL NOT NULL, data TEXT NOT NULL, vencimento TEXT, isento INTEGER NOT NULL, carteira TEXT NOT NULL DEFAULT 'principal', criada INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS darf_pagos (chave TEXT PRIMARY KEY, pago_em INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS darf_lembretes (chave TEXT PRIMARY KEY, quando INTEGER NOT NULL, titulo TEXT NOT NULL, ate INTEGER NOT NULL, enviado INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS cache_externo (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, buscado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
     `);
@@ -200,6 +203,7 @@ export class Coordenador {
     if (metodo === "DELETE" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.apagarCarteira(m[1]);
     if (metodo === "POST" && p === "/api/lancamentos") return this.lancar(corpo, "app");
     if (metodo === "GET" && p === "/api/ir") return this.imposto();
+    if (metodo === "POST" && p === "/api/darf/pago") return this.marcarDarf(corpo);
     if (metodo === "GET" && p === "/api/declaracao") return this.declaracao(url.searchParams.get("ano"));
     if (metodo === "GET" && p === "/api/proventos") return this.listarProventos();
     if (metodo === "GET" && p === "/api/proventos/agenda") return this.agendaProventos();
@@ -378,8 +382,9 @@ export class Coordenador {
   /** Marca o próximo alarme pelo agendador. Sem alertas armados, não marca nenhum. */
   async agendar() {
     const plano = this.planoDeBuscas();
-    if (!plano.ativos.length) { await this.ctx.storage.deleteAlarm?.(); return null; }
-    const proximo = Math.min(...plano.ativos.map((a) => (a.ultimaBusca ?? 0) + a.intervalo));
+    const lembrete = this.sql.exec("SELECT MIN(quando) AS q FROM darf_lembretes WHERE enviado = 0").toArray()[0]?.q ?? null;
+    if (!plano.ativos.length && lembrete == null) { await this.ctx.storage.deleteAlarm?.(); return null; }
+    const proximo = Math.min(...plano.ativos.map((a) => (a.ultimaBusca ?? 0) + a.intervalo), lembrete ?? Infinity);
     const quando = Math.max(this.agora() + 15 * SEG, proximo);
     await this.ctx.storage.setAlarm(quando);
     return quando;
@@ -403,6 +408,7 @@ export class Coordenador {
   /** Alarme: busca os ativos que o agendador mandar e marca o próximo alarme. */
   async alarm() {
     if (!this.uid) return;
+    await this.lembrarDarfs();
     const { buscar } = this.planoDeBuscas();
     for (const { ativo } of buscar) {
       try { await this.buscar(ativo); } catch { /* falha de fonte já entra na saúde dela */ }
@@ -997,7 +1003,48 @@ export class Coordenador {
     const lancamentos = this.listarLancamentos();
     const classes = this.classesSalvas();
     const ptax = await this.ptaxDas(lancamentos);
-    return { ...apurarIR(lancamentos, { classes, ptax }), aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
+    const apuracao = apurarIR(lancamentos, { classes, ptax });
+    const hoje = this.hojeBr();
+    const darfs = darfsPendentes(apuracao, this.darfsPagos(), hoje);
+    await this.guardarLembretes(darfs);
+    return { ...apuracao, darfs, isencaoDoMes: isencaoDoMes(apuracao, hoje),
+      aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
+  }
+
+  darfsPagos() { return new Set(this.sql.exec("SELECT chave FROM darf_pagos").toArray().map((l) => l.chave)); }
+
+  /** A pessoa marca um DARF como pago (ou desfaz). O Koiward não paga nem emite DARF. */
+  async marcarDarf({ mes, codigo, pago = true } = {}) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(mes)) || !["6015", "4600"].includes(String(codigo))) throw erro(400, "mês (AAAA-MM) ou código de DARF inválido");
+    const chave = `${mes}|${codigo}`;
+    if (pago === true) {
+      this.sql.exec("INSERT INTO darf_pagos (chave, pago_em) VALUES (?, ?) ON CONFLICT(chave) DO NOTHING", chave, this.agora());
+      this.sql.exec("DELETE FROM darf_lembretes WHERE chave LIKE ?", chave + "|%");
+    } else this.sql.exec("DELETE FROM darf_pagos WHERE chave = ?", chave);
+    await this.agendar();
+    return { ok: true };
+  }
+
+  /** Guarda os lembretes dos DARFs pendentes (3 dias antes e no dia), sem repetir os já enviados. */
+  async guardarLembretes(darfs) {
+    const novos = lembretesDarf(darfs).filter((l) => l.ate > this.agora());
+    const chaves = new Set(novos.map((l) => l.chave));
+    for (const l of this.sql.exec("SELECT chave FROM darf_lembretes").toArray()) if (!chaves.has(l.chave)) this.sql.exec("DELETE FROM darf_lembretes WHERE chave = ?", l.chave);
+    for (const l of novos) this.sql.exec("INSERT INTO darf_lembretes (chave, quando, titulo, ate) VALUES (?, ?, ?, ?) ON CONFLICT(chave) DO UPDATE SET quando = excluded.quando, titulo = excluded.titulo, ate = excluded.ate",
+      l.chave, l.quando, l.titulo, l.ate);
+    await this.agendar();
+  }
+
+  /** No alarme: manda os lembretes de DARF que chegaram na hora e ainda não foram enviados. */
+  async lembrarDarfs() {
+    const agora = this.agora();
+    for (const l of this.sql.exec("SELECT chave, titulo, ate FROM darf_lembretes WHERE enviado = 0 AND quando <= ?", agora).toArray()) {
+      this.sql.exec("UPDATE darf_lembretes SET enviado = 1 WHERE chave = ?", l.chave);
+      if (l.ate < agora) continue; // passou da hora: não manda atrasado
+      this.sql.exec("INSERT INTO avisos (ts, texto) VALUES (?, ?)", agora, l.titulo);
+      await this.mandarPush({ titulo: l.titulo, corpo: "O valor é estimado pelos seus lançamentos. O DARF é emitido no site da Receita.", url: "/#carteira" });
+    }
+    this.sql.exec("DELETE FROM darf_lembretes WHERE ate < ?", agora);
   }
 
   classesSalvas() {
