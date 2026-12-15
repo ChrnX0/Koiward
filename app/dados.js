@@ -199,6 +199,7 @@
       await lerListas();
       render();
       fotografar();
+      abrirCompartilhado();
       cotarFaltantes();
       oferecerAvisos();
       oferecerChaveCripto();
@@ -1120,6 +1121,31 @@
     entrada.value = "";
     if (arq) await importarArquivoB3(arq);
   });
+  // Extrato recebido pelo "Compartilhar" do celular: o sw.js guarda o arquivo e abre /?compartilhado=1.
+  // Aqui, já com a conta, ele sai da guarda e vira a mesma prévia de sempre; nada entra sem o toque em Importar.
+  let lendoCompartilhado = false;
+  async function abrirCompartilhado() {
+    if (lendoCompartilhado || !usuario || !ST.real || !("caches" in window)) return;
+    if (!new URLSearchParams(location.search).has("compartilhado")) return;
+    lendoCompartilhado = true;
+    try {
+      const c = await caches.open("koiward-compartilhado");
+      const r = await c.match("/compartilhado");
+      await c.delete("/compartilhado");
+      history.replaceState(null, "", location.pathname + (location.hash || "#carteira"));
+      // Só um arquivo que acabou de chegar (até 30 min): um antigo nunca aparece como se fosse novo.
+      if (!r || !(Date.now() - Number(r.headers.get("x-quando") || 0) < 30 * 60 * 1000)) { toast("O arquivo compartilhado não chegou. Tente de novo ou escolha o extrato na Carteira."); return; }
+      if (r.headers.get("x-grande")) { toast("O arquivo compartilhado passa de 10 MB. O extrato da B3 costuma ter bem menos: confira se é o arquivo certo."); return; }
+      const nome = decodeURIComponent(r.headers.get("x-nome") || "extrato.xlsx");
+      const corpo = await r.blob();
+      const cabeca = new Uint8Array(await corpo.slice(0, 4).arrayBuffer());
+      const ehXlsx = /\.xlsx$/i.test(nome) || /spreadsheetml/.test(r.headers.get("x-tipo") || "") || (cabeca[0] === 0x50 && cabeca[1] === 0x4b && cabeca[2] === 3 && cabeca[3] === 4);
+      if (!ehXlsx) { toast("Recebi " + nome + ", mas só leio o extrato da B3 em Excel (.xlsx)."); return; }
+      await importarArquivoB3(new File([corpo], /\.xlsx$/i.test(nome) ? nome : nome + ".xlsx"));
+    } catch (e) { toast("Não consegui abrir o arquivo compartilhado: " + e.message); }
+    finally { lendoCompartilhado = false; }
+  }
+
   async function importarArquivoB3(arq) {
     {
       try {
@@ -1134,16 +1160,31 @@
           (ignoradas.length ? " " + ignoradas.length + " linhas de opções, futuros ou termo ficam de fora." : "") +
           " O extrato não traz corretagem; as que já estiverem no Koiward não entram de novo.";
         const insts = [...new Set(lancamentos.map((l) => l.instituicao).filter(Boolean))];
+        // Prévia: as operações mais novas, como vão entrar, e quem é novo na carteira.
+        const esc = window.TW.esc;
+        const fmtQ = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 6 });
+        const fmtR = (v) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+        const recentes = lancamentos.slice().sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+        const novos = [...new Set(lancamentos.map((l) => l.ativo))].filter((t) => !POS[t]);
+        const html = '<table class="cmp money" style="margin:0 0 6px"><thead><tr><th>Operação</th><th>Data</th><th>Qtd.</th><th>Preço</th></tr></thead><tbody>' +
+          recentes.slice(0, 6).map((l) => "<tr><td>" + (l.tipo === "compra" ? "Compra" : "Venda") + " <b>" + esc(l.ativo) + "</b></td><td>" + esc(dataBr(l.data)) + "</td><td>" + esc(fmtQ(l.quantidade)) + "</td><td>" + esc(fmtR(l.preco)) + "</td></tr>").join("") +
+          "</tbody></table>" + (recentes.length > 6 ? '<p class="note" style="margin:0 0 10px">E mais ' + (recentes.length - 6) + " operações, até " + esc(dataBr(datas[0])) + ".</p>" : "") +
+          (novos.length ? '<p class="note" style="margin:0 0 14px">Entram na carteira: ' + esc(novos.slice(0, 8).join(", ")) + (novos.length > 8 ? " e mais " + (novos.length - 8) : "") + ".</p>" : '<p class="note" style="margin:0 0 14px">Nenhum ativo novo: todos já estão na carteira.</p>');
         // Uma pergunta só: importar e, se houver várias corretoras, como separar.
         const resp = await window.KW.confirmar(insts.length > 1
-          ? { titulo: "Importar " + lancamentos.length + " operações?", texto: resumo + "\n\nO extrato tem " + insts.length + " corretoras: " + insts.join(", ") + ".", botao: "Uma carteira por corretora", outro: "Tudo em " + nomeDaCarteira(carteiraDeLancar()) }
-          : { titulo: "Importar " + lancamentos.length + " operações?", texto: resumo, botao: "Importar " + lancamentos.length });
+          ? { titulo: "Importar " + lancamentos.length + " operações?", texto: resumo + "\n\nO extrato tem " + insts.length + " corretoras: " + insts.join(", ") + ".", html, botao: "Uma carteira por corretora", outro: "Tudo em " + nomeDaCarteira(carteiraDeLancar()) }
+          : { titulo: "Importar " + lancamentos.length + " operações?", texto: resumo, html, botao: "Importar " + lancamentos.length });
         if (!resp) return;
         const porInstituicao = insts.length > 1 && resp === "ok";
         const r = await api("POST", "/api/lancamentos/lote", { lancamentos, origem: "b3", carteira: carteiraDeLancar(), porInstituicao });
-        toast(r.importados + " operações importadas" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
+        const ids = r.ids || [];
         lancamentosDe.clear();
-        carregar();
+        // Carrega antes do aviso: um aviso do carregar (ex.: venda maior que as compras) não cobre o Desfazer.
+        try { await carregar(); } catch { /* o aviso sai mesmo assim */ }
+        toast(r.importados + (r.importados === 1 ? " operação importada" : " operações importadas") + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".", ids.length ? async () => {
+          try { const d = await api("POST", "/api/lancamentos/desfazer-lote", { ids }); toast("Importação desfeita: " + d.apagados + (d.apagados === 1 ? " operação saiu." : " operações saíram.")); lancamentosDe.clear(); carregar(); }
+          catch (e) { toast("Não consegui desfazer: " + e.message); }
+        } : null);
       } catch (e) { toast("Não consegui importar: " + e.message); }
     }
   }
@@ -4163,6 +4204,7 @@
         }
       }
       try { localStorage.clear(); } catch { /* segue */ }
+      try { if ("caches" in window) await caches.delete("koiward-compartilhado"); } catch { /* segue */ }
       if (!semLogin) { try { await auth.mod.signOut(auth.instancia); } catch { /* segue */ } }
       // Folha do app no lugar do alerta do navegador; qualquer saída leva ao início.
       if (window.KW) await window.KW.confirmar(semLogin
@@ -4278,6 +4320,8 @@
     mod.onAuthStateChanged(instancia, (u) => {
       // Outra pessoa entrou (em outra aba, sem recarregar): começa do zero, nada da anterior segue na memória.
       if (usuario && u && u.uid !== usuario.uid) { location.reload(); return; }
+      // Quem estava dentro saiu (por aqui ou por fora): um arquivo compartilhado à espera não fica para o próximo.
+      if (usuario && !u) { try { if ("caches" in window) caches.delete("koiward-compartilhado"); } catch { /* segue */ } }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
       else { for (const k of Object.keys(resumoCache)) delete resumoCache[k]; simuladas = null; geracaoSim++; cotandoSim.clear(); conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
@@ -4306,6 +4350,7 @@
       // As listas ficam guardadas na conta; o aparelho não guarda as de quem saiu.
       if (listasPedidas === listasNaConta) { ls.tirar(LS_LISTAS); ls.tirar(LS_DONO); ls.tirar(LS_PENDENTE); }
       ST.cfg.alvos = null; ST.cfg.tol = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta
+      try { if ("caches" in window) await caches.delete("koiward-compartilhado"); } catch { /* segue */ }
 
       await auth.mod.signOut(auth.instancia); location.reload(); return;
     }

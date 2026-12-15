@@ -69,11 +69,17 @@ A tela de Fontes em Ajustes, que era a rodada 3, outra frente já tinha feito; n
 - Salvar tem Desfazer. Salvar dentro de uma carteira mantém o alvo dos ativos das outras. Logout limpa os alvos do aparelho.
 - Depois de um desdobramento, o aviso lembra que os alertas de preço do ativo continuam no valor de antes (não ajusto sozinho: o alerta pode ter sido criado já no valor novo).
 
+## Rodada 8 (15/12, madrugada): extrato da B3 com prévia e pelo Compartilhar
+
+- **Prévia**: antes de importar, a folha mostra as 6 operações mais novas (compra ou venda, data, quantidade, preço) e quais ativos entram na carteira. Nada vai ao motor antes do toque em Importar.
+- **Desfazer a importação inteira**: o motor devolve os ids importados e `POST /api/lancamentos/desfazer-lote` apaga só eles, tudo ou nada (recusa se uma venda lançada depois depende das compras).
+- **Compartilhar do celular** (Android, com o app instalado): no gerenciador de arquivos ou no e-mail, Compartilhar > Koiward abre a mesma prévia. O service worker guarda o arquivo por até 30 minutos, limpa a cada envio e some ao sair da conta. No iPhone o Safari não oferece isso.
+- **Teclado**: conferido no código, já estava no ar desde a rodada 1: "/" busca, N lança, A cria alerta, G e I/C/L navegam, "?" mostra os atalhos, ↑↓ e Enter nas listas, Enter avança na folha, `enterkeyhint` no celular.
+
 ## Ainda falta
 
-- Teclado: Enter e ↑↓ nos resultados das buscas, "/" para buscar, atalho para lançar, `enterkeyhint` no celular (Anexo C).
-- Importação da B3 numa folha de prévia, e receber o arquivo pelo "compartilhar" do celular.
 - Ajustar alertas de preço depois de um desdobramento, com a pessoa confirmando cada um.
+- Desfazer uma importação "uma carteira por corretora" deixa as carteiras criadas, vazias.
 
 
 ---

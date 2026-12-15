@@ -297,3 +297,12 @@ Pedido do coordenador para a rodada da madrugada: para cada item barrado por lic
 - **Comparador:** embaixo do gráfico, uma tabela com os números de cada empresa (CVM ou SEC): período, receita, lucro, margem, ROE, dívida/patrimônio, crescimento do lucro, P/L e P/VP. Só entra coluna de quem tem demonstrativos; cripto, ETF, fundo e BDR ficam numa nota. Motivo: no celular, três colunas não cabem, e uma coluna de traços não diz nada.
 - **Onde está o seu dinheiro (Carteira):** abas Setor e País, com caixa e renda fixa. Setor das ações da B3 pelo cadastro da CVM ("Emp. Adm. Part. - Energia Elétrica" vira "Energia Elétrica"); BDR e ETFs da B3 de índice de fora (a mesma lista do quadro do dólar) contam como exterior. Quem não tem setor conhecido fica num grupo que diz isso, para a soma fechar em 100%.
 - **Revisão independente, 7 achados corrigidos:** cripto digitada no comparador virava empresa americana de mesmo código (SUI, LINK, ATOM); banco aparecia com dívida/patrimônio; "sem cotação" com cotação presente; o quadro não se refazia quando a renda fixa chegava; erro da base virava "Sem setor na CVM"; ETFs de fora entravam como Brasil; foco perdido no "Tentar de novo" da tabela.
+
+- **Fica para depois:** os mesmos números para os EUA (dados da SEC, domínio público) e uma rotina que rode o script todo dia.
+
+## 15/12, madrugada: importar a B3 com prévia e pelo Compartilhar (rodada 8)
+
+- O arquivo compartilhado abre a prévia e espera o toque em Importar. Motivo: um arquivo que chega de fora não pode virar lançamento sozinho.
+- A guarda do arquivo vale 30 minutos, é limpa a cada envio e some ao sair da conta. Motivo: duas pessoas no mesmo aparelho não podem ver o extrato uma da outra.
+- Desfazer a importação é tudo ou nada. Motivo: apagar metade deixaria posições que não fecham.
+

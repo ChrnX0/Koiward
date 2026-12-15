@@ -63,7 +63,7 @@ export async function getIdToken(){return "palco"}
 export async function signInWithPopup(){} export async function signOut(){}
 export class GoogleAuthProvider{}`;
 
-export function servir(palco, porta = 8787) {
+export function servir(palco, porta = 8787, { comSW = false } = {}) {
   const srv = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://palco");
@@ -82,7 +82,7 @@ export function servir(palco, porta = 8787) {
       }
       if (url.pathname === "/__palco/firebase-app.js") { res.writeHead(200, { "content-type": TIPOS[".js"] }); return res.end(FIREBASE_APP); }
       if (url.pathname === "/__palco/firebase-auth.js") { res.writeHead(200, { "content-type": TIPOS[".js"] }); return res.end(FIREBASE_AUTH); }
-      if (url.pathname === "/sw.js") { res.writeHead(404); return res.end(); } // sem cache no palco
+      if (url.pathname === "/sw.js" && !comSW) { res.writeHead(404); return res.end(); } // sem cache no palco (a cena do Compartilhar liga)
       let arq = normalize(join(APP, url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname)));
       if (!arq.startsWith(APP) || !existsSync(arq) || statSync(arq).isDirectory()) { res.writeHead(404); return res.end("não achei"); }
       let dados = readFileSync(arq);
