@@ -1453,20 +1453,20 @@
       const teste = testes[f.id];
       const cor = !tem ? "idle" : teste ? (teste.ok ? "ok" : "bad") : l.estado === "aberto" ? "bad" : "ok";
       const situacao = !tem ? f.sem : teste ? teste.texto : l.estado === "aberto" ? "Ligada, mas sem responder nas últimas consultas." : "Ligada.";
-      const acoes = elem("div", { estilo: "display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end" });
+      const acoes = elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" });
       if (tem) {
-        acoes.append(botao("Testar", (ev) => testarFonte(f, ev.currentTarget), "btn sm q", "Testar a chave da " + f.nome));
-        acoes.append(botao("Trocar", () => { fonteAberta = f.id; preencherFontes(caixa); focar(caixa, "#tw-chave-" + f.id); }, "btn sm", "Trocar a chave da " + f.nome));
+        acoes.append(botao("Testar agora", (ev) => testarFonte(f, ev.currentTarget), "btn sm", "Testar a chave da " + f.nome));
+        if (fonteAberta !== f.id) acoes.append(botao("Trocar a chave", () => { fonteAberta = f.id; preencherFontes(caixa); focar(caixa, "#tw-chave-" + f.id); }, "btn sm q", "Trocar a chave da " + f.nome));
       } else if (fonteAberta !== f.id) {
         acoes.append(botao("Colar chave", () => { fonteAberta = f.id; preencherFontes(caixa); focar(caixa, "#tw-chave-" + f.id); }, "btn sm pri", "Colar a chave da " + f.nome));
       }
-      linhas.push(elem("div", { classe: "sw", estilo: "align-items:flex-start" },
-        elem("div", {},
-          elem("div", { classe: "t" }, elem("span", { classe: "hl " + cor, "aria-hidden": "true" }), f.nome, tem ? null : elem("span", { classe: "tag", estilo: "margin-left:6px", texto: "grátis, com a sua chave" })),
-          elem("div", { classe: "d", texto: f.faz }),
-          elem("div", { classe: "d", role: "status", estilo: "margin-top:4px;color:var(" + (cor === "bad" ? "--dn" : cor === "ok" ? "--ink" : "--mute") + ")", texto: situacao })),
-        acoes));
-      if (fonteAberta === f.id) linhas.push(formularioChave(f, tem, caixa));
+      const aberto = fonteAberta === f.id;
+      linhas.push(elem("div", { classe: "sw", estilo: "display:block" + (aberto ? ";border-bottom:0;padding-bottom:4px" : "") },
+        elem("div", { classe: "t" }, elem("span", { classe: "hl " + cor, "aria-hidden": "true" }), f.nome),
+        elem("div", { classe: "d", texto: f.faz }),
+        elem("div", { classe: "d", role: "status", estilo: "margin-top:4px;color:var(" + (cor === "bad" ? "--dn" : cor === "ok" ? "--ink" : "--mute") + ")", texto: situacao }),
+        acoes.childElementCount ? acoes : null));
+      if (aberto) linhas.push(formularioChave(f, tem, caixa));
     }
     for (const [nome, faz] of FONTES_ABERTAS) {
       linhas.push(elem("div", { classe: "sw" }, elem("div", {},
@@ -1508,6 +1508,7 @@
       depoisDeLigar(f, false);
       toast("Chave da " + f.nome + " tirada.");
     }, "btn sm q", "Tirar a chave da " + f.nome));
+    if (tem) linhaBotoes.lastChild.style.color = "var(--dn)";
     const ajuda = elem("p", { id: id + "-ajuda", classe: "d", estilo: "margin-top:6px" }, f.como + " ",
       elem("a", { href: f.link, target: "_blank", rel: "noopener noreferrer", texto: "Abrir " + new URL(f.link).hostname.replace(/^www\./, "") }));
     return elem("div", { classe: "sw", estilo: "display:block" },
