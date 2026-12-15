@@ -27,6 +27,8 @@ const BRAPI_LISTA = { indexes: [], stocks: [
 export function criarPalco() {
   const env = {
     SEGREDO_COFRE: "p".repeat(40),
+    // Selic do mês (% ao mês) como o Ipeadata mostrava em 15/12/2026; buscada "agora", então os meses passados estão fechados.
+    __selic: () => ({ mensal: { "2026-08": 1.09, "2026-09": 1.08, "2026-10": 1.07, "2026-11": 0.97, "2026-12": 0.46 }, buscado: Date.now() }),
     __fetch: async (url) => {
       const u = new URL(String(url));
       if (u.hostname === "brapi.dev" && u.pathname.includes("/quote/list")) return { ok: true, status: 200, json: async () => BRAPI_LISTA };

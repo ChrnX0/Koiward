@@ -98,6 +98,10 @@ test("frase: diz o que faltou e ignora o que não é lançamento", () => {
   assert.deepEqual(r.faltou, ["quantidade", "preço"]);
   assert.equal(B.lerFrase("bom dia", ajuda), null);
   assert.equal(B.lerFrases("comprei 10 petr4 a 38 e vendi 5 vale3 a 60", ajuda).length, 2);
+  // "e" antes de quantidade e código também separa; a parte sem verbo herda o da anterior.
+  const duas = B.lerFrases("vendi 100 PETR4 e 50 VALE3 a 61,40", ajuda).map((r) => [r.tipo, r.ativo, r.quantidade, r.preco]);
+  assert.deepEqual(JSON.parse(JSON.stringify(duas)), [["venda", "PETR4", 100, null], ["venda", "VALE3", 50, 61.4]]);
+  assert.equal(B.lerFrases("comprei 10 petr4 a 38,20 e 2 reais de taxa", ajuda).length, 1); // "2 reais" não é operação
 });
 
 test("datas: anteontem, dia da semana, dia do mês, data sem ano no futuro vira ano passado", () => {

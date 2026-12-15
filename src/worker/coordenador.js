@@ -21,7 +21,7 @@ import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 import { apurarIR, CLASSES } from "../motor/ir.js";
 import { simular, acumulada, mesesAte } from "../motor/metas.js";
 import { risco } from "../motor/risco.js";
-import { pendentes as darfsPendentes, isencaoDoMes, lembretes as lembretesDarf } from "../motor/darf.js";
+import { pendentes as darfsPendentes, isencaoDoMes, lembretes as lembretesDarf, acrescimos as acrescimosDarf } from "../motor/darf.js";
 import { eventosDaBrapi, agenda as agendaDoAtivo } from "../motor/agenda-proventos.js";
 import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao, custoEmReais } from "../motor/declaracao.js";
 import { validarBem, resumoBens } from "../motor/bens.js";
@@ -704,7 +704,7 @@ export class Coordenador {
   }
 
   /** Interno: quem tem o código aceita. A dona ainda precisa liberar. */
-  aceitarGuardiao({ hash, guardiaoUid, nome, email } = {}) {
+  async aceitarGuardiao({ hash, guardiaoUid, nome, email } = {}) {
     const agora = this.agora();
     const g = this.sql.exec("SELECT id, nome_dono, expira FROM guardioes WHERE codigo_hash = ? AND estado = 'convidado'", String(hash)).toArray()[0];
     if (!g || g.expira < agora) throw erro(404, "código não encontrado ou vencido");
@@ -712,6 +712,8 @@ export class Coordenador {
     if (this.sql.exec("SELECT 1 FROM guardioes WHERE guardiao_uid = ? AND estado IN ('aceito', 'liberado')", guardiaoUid).toArray().length) throw erro(400, "você já acompanha esta carteira");
     this.sql.exec("UPDATE guardioes SET estado = 'aceito', aceito = ?, guardiao_uid = ?, guardiao_nome = ?, guardiao_email = ?, codigo_hash = NULL WHERE id = ?",
       agora, guardiaoUid, limparNome(nome) ?? "Sem nome", typeof email === "string" ? email.slice(0, 120) : null, g.id);
+    // Quem convidou fica sabendo para liberar. Sem nome nem e-mail no aviso: ele aparece na tela travada.
+    try { await this.mandarPush({ titulo: "Seu convite de guardião foi aceito", corpo: "Confira quem é e libere em Dados > Modo guardião.", url: "/#dados" }); } catch { /* o aceite vale mesmo sem o aviso */ }
     return { ok: true, nomeDono: g.nome_dono };
   }
 
@@ -1728,7 +1730,7 @@ desdobrar(corpo = {}) {
     };
   }
 
-  async imposto() {
+  async imposto({ comAcrescimos = true } = {}) {
     const lancamentos = this.listarLancamentos();
     const classes = this.classesSalvas();
     const ptax = await this.ptaxDas(lancamentos);
@@ -1736,8 +1738,42 @@ desdobrar(corpo = {}) {
     const hoje = this.hojeBr();
     const darfs = darfsPendentes(apuracao, this.darfsPagos(), hoje);
     await this.guardarLembretes(darfs);
-    return { ...apuracao, darfs, isencaoDoMes: isencaoDoMes(apuracao, hoje),
+    const selicAviso = comAcrescimos ? await this.acrescimosDosVencidos(darfs, hoje) : null;
+    return { ...apuracao, darfs, isencaoDoMes: isencaoDoMes(apuracao, hoje), ...(selicAviso ? { avisoSelic: selicAviso } : {}),
       aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
+  }
+
+  /**
+   * DARF vencido: multa e juros se pagar hoje, com a Selic do cofre compartilhado (Ipeadata).
+   * Um mês só entra nos juros depois de fechado na fonte: a série foi buscada dois dias ou mais
+   * depois do fim dele. Sem a Selic, o DARF segue sem os acréscimos e a resposta diz o porquê.
+   */
+  async acrescimosDosVencidos(darfs, hoje) {
+    const vencidos = darfs.filter((d) => d.vencido);
+    if (!vencidos.length) return null;
+    let selic = null, buscado = null, aviso = null;
+    try {
+      if (this.env.__selic) ({ mensal: selic, buscado } = this.env.__selic()); // testes e palco: a série sem rede
+      else {
+      const ns = this.env.COMPARTILHADO;
+      if (!ns) throw new Error("cofre compartilhado não ligado");
+      const r = await ns.get(ns.idFromName("compartilhado")).fetch(new Request("https://compartilhado/selic"));
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.erro ?? `HTTP ${r.status}`);
+      selic = j.mensal; buscado = j.buscado;
+      }
+    } catch (e) { aviso = "Sem a Selic agora (" + mascarar(e.message) + "): os juros do DARF vencido não foram calculados."; }
+    const fechado = (m) => {
+      const [a, b] = m.split("-").map(Number);
+      const fim = Date.UTC(b === 12 ? a + 1 : a, b === 12 ? 0 : b, 1, 3); // meia-noite de Brasília do mês seguinte
+      return buscado != null && buscado >= fim + 2 * DIA;
+    };
+    for (const d of vencidos) {
+      const a = acrescimosDarf({ valor: d.valor, vence: d.vence, pagamento: hoje, selic: selic ?? {}, fechado });
+      d.seForPagoHoje = { ...a, pagamento: hoje, ...(selic ? {} : { semSelic: true }) };
+    }
+    if (!aviso && vencidos.some((d) => d.seForPagoHoje.faltam.length)) aviso = "A Selic de algum mês ainda não fechou na fonte: os juros aparecem quando fechar.";
+    return aviso;
   }
 
   /**
@@ -1837,7 +1873,7 @@ desdobrar(corpo = {}) {
 
   /** Refaz a apuração e os lembretes depois de qualquer mudança nos lançamentos ou nas classes. */
   async atualizarDarfs() {
-    try { await this.imposto(); } catch { /* sem índice ou sem dólar: os lembretes ficam como estavam */ }
+    try { await this.imposto({ comAcrescimos: false }); } catch { /* sem índice ou sem dólar: os lembretes ficam como estavam */ }
   }
 
   /** A pessoa marca um DARF como pago (ou desfaz). O Koiward não paga nem emite DARF. */
@@ -1846,7 +1882,7 @@ desdobrar(corpo = {}) {
     const chave = `${mes}|${codigo}`;
     if (pago === true) {
       // Guarda o valor do DARF desse mês como está agora: se a apuração subir depois, a diferença volta.
-      const atual = (await this.imposto()).meses.find((m) => m.mes === mes);
+      const atual = (await this.imposto({ comAcrescimos: false })).meses.find((m) => m.mes === mes);
       const valor = codigo === "6015" ? atual?.darf6015?.valor : atual?.cripto?.darf4600?.valor;
       if (!(valor > 0)) throw erro(400, "não há DARF a pagar nesse mês");
       this.sql.exec("INSERT INTO darf_pagos (chave, valor, pago_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, pago_em = excluded.pago_em", chave, valor, this.agora());

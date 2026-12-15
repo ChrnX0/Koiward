@@ -202,6 +202,7 @@
       render();
       fotografar();
       abrirCompartilhado();
+      abrirConviteDoLink();
       cotarFaltantes();
       oferecerAvisos();
       oferecerChaveCripto();
@@ -930,8 +931,11 @@
         const quando = d.vencido ? "venceu em " + dataBr(d.vence) : d.diasAte === 0 ? "vence hoje" : "vence em " + dataBr(d.vence) + (d.diasAte <= 7 ? " (" + d.diasAte + (d.diasAte > 1 ? " dias)" : " dia)") : "");
         // Os campos que o Sicalc pede, prontos para colar (período de apuração = último dia do mês).
         const [ano, mm] = d.mes.split("-").map(Number), fimMes = new Date(Date.UTC(ano, mm, 0)).getUTCDate();
+        const h = d.vencido ? d.seForPagoHoje : null; // multa e juros se pagar hoje (conta do motor, com a Selic do Banco Central)
+        const pct = (x) => x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%";
         const dadosDarf = "Código da receita: " + d.codigo + "\nPeríodo de apuração: " + String(fimMes).padStart(2, "0") + "/" + String(mm).padStart(2, "0") + "/" + ano +
-          "\nVencimento: " + dataBr(d.vence) + "\nValor do principal: " + brl(d.valor);
+          "\nVencimento: " + dataBr(d.vence) + "\nValor do principal: " + brl(d.valor) +
+          (h && h.total != null ? "\nPagamento em: " + dataBr(h.pagamento) + "\nValor da multa: " + brl(h.multa) + "\nValor dos juros: " + brl(h.juros) + "\nValor total: " + brl(h.total) : "");
         const copiar = botao("Copiar dados", async () => {
           try { await navigator.clipboard.writeText(dadosDarf); toast("Dados do DARF " + d.codigo + " copiados: código, período, vencimento e valor."); }
           catch { toast("Não consegui copiar. " + dadosDarf.replace(/\n/g, "; ") + "."); }
@@ -939,12 +943,20 @@
         const acoes = elem("div", { classe: "row", estilo: "gap:4px;flex-wrap:wrap;justify-content:flex-end" }, copiar, pago);
         const l = linha("DARF " + d.codigo + " · " + mesNome(d.mes), d.oQue + " · " + quando, brl(d.valor), d.diferenca ? "falta: o valor do mês subiu depois que você marcou como pago" : null, acoes);
         if (d.vencido) l.querySelector(".sub")?.classList.add("dn");
+        if (h) {
+          const mesesFaltam = (h.faltam || []).map(mesNome).join(", ");
+          const txt = h.total != null
+            ? "Se pagar hoje: multa de " + brl(h.multa) + " (" + pct(h.multaPct) + ", " + h.dias + (h.dias > 1 ? " dias" : " dia") + ") e juros de " + brl(h.juros) + " (" + pct(h.jurosPct) + (h.jurosPct ? ", Selic dos meses de atraso e 1% deste mês" : ", pago no mês do vencimento") + "). Total: " + brl(h.total) + "."
+            : "Se pagar hoje: multa de " + brl(h.multa) + " (" + pct(h.multaPct) + "). " + (h.semSelic ? "Os juros não saíram agora: faltou a Selic." : "Os juros esperam a Selic de " + (mesesFaltam || "um dos meses") + " fechar na fonte.");
+          l.insertBefore(elem("div", { classe: "sub small" + temDinheiro(txt), estilo: "grid-column:1/-1;margin-top:-6px", texto: txt }), l.lastChild);
+        }
         lista.append(l);
       }
       caixa.append(lista);
       const vencidos = darfs.filter((d) => d.vencido);
       if (vencidos.length) caixa.append(elem("div", { classe: "banner off", estilo: "flex-direction:column;align-items:stretch" },
-        elem("span", { texto: "DARF pago depois do vencimento leva multa e juros. O Sicalc, no site da Receita, emite o DARF já com os acréscimos." }),
+        elem("span", { texto: "DARF pago depois do vencimento leva multa (0,33% por dia, até 20%) e juros (Selic). A conta acima é do Koiward, para pagar hoje; o Sicalc, no site da Receita, emite o DARF com o valor oficial." }),
+        ir.avisoSelic ? elem("span", { classe: "sub small", texto: ir.avisoSelic }) : null,
         vencidos.length > 1 ? elem("div", {}, botao("Já paguei os " + vencidos.length + " vencidos", async (ev) => {
           if (!(await window.KW.confirmar({ titulo: "Marcar " + vencidos.length + " DARFs vencidos como pagos?", texto: "Só marque se você já pagou. O Koiward não paga nem emite DARF.", botao: "Já paguei os " + vencidos.length }))) return;
           ev.target.disabled = true;
@@ -1187,6 +1199,19 @@
   });
   // Extrato recebido pelo "Compartilhar" do celular: o sw.js guarda o arquivo e abre /?compartilhado=1.
   // Aqui, já com a conta, ele sai da guarda e vira a mesma prévia de sempre; nada entra sem o toque em Importar.
+  // Link do convite de guardião (?guardiao=KG-...): leva a Dados > Modo guardião com o código já no campo.
+  // Não aceita sozinho: a pessoa confere o nome e toca em Aceitar. O endereço é limpo na hora.
+  let codigoDoLink = null;
+  function abrirConviteDoLink() {
+    const q = new URLSearchParams(location.search);
+    if (!q.has("guardiao")) return;
+    const m = String(q.get("guardiao") || "").match(/^kg-([a-hjkmnp-z2-9]{4})-([a-hjkmnp-z2-9]{4})-([a-hjkmnp-z2-9]{4})$/i);
+    q.delete("guardiao");
+    history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + "#dados");
+    if (!m) { toast("O link do convite está incompleto. Peça o código a quem convidou."); return; }
+    codigoDoLink = m[0].toUpperCase();
+    if (ST.r !== "dados") location.hash = "dados"; else render();
+  }
   let lendoCompartilhado = false;
   async function abrirCompartilhado() {
     if (lendoCompartilhado || !usuario || !ST.real || !("caches" in window)) return;
@@ -2270,6 +2295,20 @@
       campo("roe", "ROE mínimo (%)"), campo("margem", "Margem líquida mínima (%)"), campo("crescLuc", "Lucro cresceu ao menos (%)", "quem saiu do prejuízo entra"), campo("divLiqPl", "Dívida líquida / patrimônio até", "ex.: 1 = dívida igual ao patrimônio"),
       elem("label", { for: "tw-filtro-setor", estilo: "display:grid;gap:4px" }, elem("span", { classe: "small", texto: "Setor" }), setor),
       elem("label", { for: "tw-filtro-ordem", estilo: "display:grid;gap:4px" }, elem("span", { classe: "small", texto: "Ordenar por" }), ordem));
+    // Atalhos: só preenchem os campos com números redondos (o nome diz o critério, não o que comprar).
+    const ATALHOS = [
+      ["ROE de 15% ou mais", { roe: "15", lucroPositivo: true }],
+      ["Margem de 10% ou mais", { margem: "10", lucroPositivo: true }],
+      ["Lucro cresceu 10% ou mais", { crescLuc: "10" }],
+      ["Dívida até metade do patrimônio", { divLiqPl: "0.5" }],
+    ];
+    const atalhos = elem("div", { classe: "row", role: "group", "aria-label": "Preencher com um critério pronto", estilo: "gap:6px;flex-wrap:wrap;margin-top:10px" },
+      ...ATALHOS.map(([nome, crit]) => botao(nome, () => {
+        filtroCrit = { ...filtroCrit, ...crit }; salvar(); filtroMostrar = 20;
+        for (const [k, inp] of Object.entries(campos)) { inp.value = filtroCrit[k] === "" ? "" : String(filtroCrit[k]).replace(".", ","); inp.removeAttribute("aria-invalid"); }
+        lucroPos.checked = !!filtroCrit.lucroPositivo;
+        atualizarFiltro(caixa);
+      }, "btn sm")));
     const contagem = elem("p", { classe: "sub small", role: "status", "aria-live": "polite", estilo: "margin:0" });
     const limpar = botao("Limpar filtros", () => {
       filtroCrit = { ...FILTRO_PADRAO, ordem: filtroCrit.ordem }; salvar(); filtroMostrar = 20;
@@ -2282,7 +2321,7 @@
     caixa._filtro = { contagem, limpar, lista, mais };
     caixa.replaceChildren(titulo,
       elem("p", { classe: "sub small", texto: "Só com o que as empresas declararam à CVM (na lista, receita dos últimos 12 meses ou do último ano). Sem preço: P/L e P/VP ficam na página de cada ativo, com a sua cotação." }),
-      grade,
+      atalhos, grade,
       elem("label", { for: "tw-filtro-lucro", classe: "row", estilo: "gap:8px;margin-top:10px" }, lucroPos, elem("span", { classe: "small", texto: "Só empresas com lucro" })),
       elem("div", { classe: "row", estilo: "justify-content:space-between;align-items:center;margin-top:10px;min-height:32px" }, contagem, limpar),
       lista, mais,
@@ -2859,7 +2898,11 @@
   }
   function preencherEstresse(caixa) {
     const E = window.KoiwardEstresse;
+    // O cenário fica lembrado neste aparelho, só para a mesma conta (números de um "e se", nada da carteira).
+    const guardado = ST.cfg && ST.cfg.estresse;
+    if (!estresse.choques && guardado && guardado.dono === usuario.uid && guardado.choques && typeof guardado.choques === "object") { estresse.choques = { ...guardado.choques }; estresse.sel = String(guardado.sel || "seu"); }
     if (!estresse.choques) estresse.choques = { ...E.PRONTOS[0].choques };
+    const lembrar = () => { if (!ST.cfg) return; ST.cfg.estresse = { dono: usuario.uid, sel: estresse.sel, choques: { ...estresse.choques } }; if (window.TW.save) window.TW.save(); };
     const base = dadosEstresse();
     if (!base.linhas.some((x) => x.v > 0)) { caixa.hidden = true; return; }
     caixa.hidden = false;
@@ -2894,7 +2937,7 @@
         estresse.sel = p.id;
         if (p.choques) { estresse.choques = { ...p.choques }; for (const [k] of CHOQUES) { campos[k].value = String(p.choques[k]).replace(".", ","); campos[k].removeAttribute("aria-invalid"); } }
         else campos.br.focus();
-        marcar(); desenhar(true);
+        marcar(); desenhar(true); lembrar();
       });
       chips.append(b);
     }
@@ -2908,7 +2951,7 @@
         const ok = Number.isFinite(n);
         estresse.choques[k] = ok ? (neg ? -n : n) : 0;
         if (ok) input.removeAttribute("aria-invalid"); else input.setAttribute("aria-invalid", "true");
-        estresse.sel = "seu"; marcar(); desenhar(true);
+        estresse.sel = "seu"; marcar(); desenhar(true); lembrar();
       });
       campos[k] = input;
       input.setAttribute("enterkeyhint", "done");
@@ -4400,9 +4443,11 @@
         }
       }
       if (codigoNovo) {
-        const copiar = botao("Copiar", async () => { try { await navigator.clipboard.writeText(codigoNovo.codigo); toast("Código copiado."); } catch { toast("Não consegui copiar; selecione o código."); } }, "btn sm");
-        const msg = "Criei um convite para você acompanhar a minha carteira no Koiward, só lendo. No app, em Dados > Modo guardião, use o código " + codigoNovo.codigo + " até " + dataHora(Date.parse(codigoNovo.expira)) + ".";
-        const compartilhar = navigator.share ? botao("Compartilhar", async () => { try { await navigator.share({ text: msg }); } catch { /* fechou */ } }, "btn sm") : null;
+        const copiar = botao("Copiar código", async () => { try { await navigator.clipboard.writeText(codigoNovo.codigo); toast("Código copiado."); } catch { toast("Não consegui copiar; selecione o código."); } }, "btn sm");
+        const link = location.origin + "/?guardiao=" + codigoNovo.codigo + "#dados";
+        const msg = "Criei um convite para você acompanhar a minha carteira no Koiward, só lendo. Abra " + link + " ou, no app, em Dados > Modo guardião, use o código " + codigoNovo.codigo + " até " + dataHora(Date.parse(codigoNovo.expira)) + ".";
+        const compartilhar = navigator.share ? botao("Compartilhar", async () => { try { await navigator.share({ text: msg }); } catch { /* fechou */ } }, "btn sm")
+          : botao("Copiar mensagem com o link", async () => { try { await navigator.clipboard.writeText(msg); toast("Mensagem copiada, com o link que abre o convite."); } catch { toast("Não consegui copiar. " + msg); } }, "btn sm");
         filhos.push(elem("div", { classe: "preview", estilo: "margin-top:12px" },
           elem("p", { classe: "sub small", texto: "Código do convite" }),
           elem("p", { estilo: "font-size:24px;font-weight:600;letter-spacing:.06em;font-variant-numeric:tabular-nums;margin:2px 0 6px", texto: codigoNovo.codigo }),
@@ -4465,6 +4510,7 @@
       if (r) toast("Pronto. Falta " + r.nomeDono + " liberar o acesso.");
     }, "btn sm");
     meuNome.setAttribute("enterkeyhint", "go");
+    if (codigoDoLink) { cod.value = codigoDoLink; codigoDoLink = null; setTimeout(() => { meuNome.scrollIntoView({ block: "center" }); meuNome.focus(); }, 0); toast("Código do convite pronto. Confira seu nome e toque em Aceitar."); }
     cod.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (tirarCodigo()) meuNome.focus(); else aceitar.click(); } });
     meuNome.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); aceitar.click(); } });
     filhos.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "Recebeu um código? Quem convidou vê o nome abaixo e o e-mail do seu login antes de liberar." }),
@@ -4660,7 +4706,7 @@
       // Quem estava dentro saiu (por aqui ou por fora): um arquivo compartilhado à espera não fica para o próximo.
       if (usuario && !u) {
         try { if ("caches" in window) caches.delete("koiward-compartilhado"); } catch { /* segue */ }
-        if (ST.cfg) { ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = null; if (window.TW.save) window.TW.save(); }
+        if (ST.cfg) { ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = null; ST.cfg.estresse = null; if (window.TW.save) window.TW.save(); }
       }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
@@ -4689,7 +4735,7 @@
       ev.stopImmediatePropagation();
       // As listas ficam guardadas na conta; o aparelho não guarda as de quem saiu.
       if (listasPedidas === listasNaConta) { ls.tirar(LS_LISTAS); ls.tirar(LS_DONO); ls.tirar(LS_PENDENTE); }
-      ST.cfg.alvos = null; ST.cfg.tol = null; ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta; o último aporte é de quem saiu
+      ST.cfg.alvos = null; ST.cfg.tol = null; ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = null; ST.cfg.estresse = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta; o último aporte é de quem saiu
       try { if ("caches" in window) await caches.delete("koiward-compartilhado"); } catch { /* segue */ }
 
       await auth.mod.signOut(auth.instancia); location.reload(); return;

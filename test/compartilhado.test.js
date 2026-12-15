@@ -147,3 +147,22 @@ test("cofre compartilhado: redirecionamento do Ipeadata é erro, não é seguido
   assert.equal(r.status, 502);
   assert.match((await r.json()).erro, /redirecionou/);
 });
+
+test("cofre compartilhado: /selic guarda a Selic do mês (BM12_TJOVER12) e diz quando buscou", async () => {
+  const c = cofre({
+    relogio: () => agora,
+    fetch: async (url) => {
+      assert.equal(url, "https://www.ipeadata.gov.br/api/odata4/ValoresSerie(SERCODIGO='BM12_TJOVER12')");
+      return { ok: true, text: async () => JSON.stringify({ value: [
+        { VALDATA: "2014-12-01T00:00:00-02:00", VALVALOR: 0.96 }, // antes de 2015: fica de fora
+        { VALDATA: "2026-10-01T00:00:00-03:00", VALVALOR: 1.07 },
+        { VALDATA: "2026-11-01T00:00:00-03:00", VALVALOR: 0.97 },
+        { VALDATA: "2026-12-01T00:00:00-03:00", VALVALOR: 97 }, // fora da faixa: não entra
+      ] }) };
+    },
+  });
+  const j = await (await c.fetch(new Request("https://compartilhado/selic"))).json();
+  assert.deepEqual(j.mensal, { "2026-10": 1.07, "2026-11": 0.97 });
+  assert.equal(j.buscado, agora);
+  assert.match(j.fonte, /BM12_TJOVER12/);
+});

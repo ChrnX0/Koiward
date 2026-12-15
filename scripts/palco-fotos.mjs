@@ -302,6 +302,26 @@ const CENAS = [
     const msg = await p.js("return document.querySelector('.kw-pdf [role=status]')?.textContent||''");
     conferir(msg.includes("repetida"), "a nota mandada duas vezes entra uma vez só (" + msg + ")");
     conferir(!(await p.js("return location.search")), "o endereço fica limpo depois de abrir"); }, { comSW: true }],
+  ["29-darf-vencido", async () => {
+    // Uma venda de 70 mil em setembro deixa um DARF vencido em 30/10: multa e juros se pagar hoje, e o Copiar dados leva o total.
+    const ids = await p.js("const a=await KoiwardApi.api('POST','/api/lancamentos',{ativo:'VALE3',tipo:'compra',quantidade:1000,preco:60,data:'2026-08-03',moeda:'BRL'});const b=await KoiwardApi.api('POST','/api/lancamentos',{ativo:'VALE3',tipo:'venda',quantidade:1000,preco:70,data:'2026-09-15',moeda:'BRL'});return JSON.stringify([a.id,b.id])");
+    await p.js("KoiwardApi.recarregar&&KoiwardApi.recarregar();location.hash='carteira'"); await espera(3500);
+    const ir = await p.js("return document.getElementById('tw-ir')?.textContent||''");
+    conferir(/Se pagar hoje: multa de R\$ [\d.,]+ \([\d,]+%, \d+ dias\) e juros de R\$ [\d.,]+ \([\d,]+%, Selic/.test(ir) && ir.includes("Total: R$"), "o DARF vencido mostra multa, juros e total se pagar hoje");
+    await p.js("window.__copiado='';navigator.clipboard.writeText=async(t)=>{window.__copiado=t};[...document.querySelectorAll('#tw-ir button')].find(b=>b.textContent==='Copiar dados').click()"); await espera(300);
+    conferir((await p.js("return window.__copiado")).includes("Valor total: R$"), "Copiar dados leva multa, juros e total para o Sicalc");
+    await p.js(`for (const id of ${ids}.reverse()) await KoiwardApi.api('DELETE','/api/lancamentos/'+id)`); }],
+  ["30-guardiao-link", async () => {
+    await p.js("location.href='/?guardiao=KG-AB23-CD34-EF56#carteira'");
+    let v = null;
+    for (let i = 0; i < 20 && !v; i++) { await espera(400); v = await valor("#tw-guardiao-cod"); }
+    conferir(v === "KG-AB23-CD34-EF56", "o link do convite abre o Modo guardião com o código no campo (" + v + ")");
+    conferir((await p.js("return location.search+'|'+location.hash")) === "|#dados", "o endereço fica sem o código");
+    conferir((await p.js("return document.activeElement?.id")) === "tw-guardiao-meu", "o foco vai para o nome, e a pessoa só confere e aceita"); }],
+  ["31-filtro-atalho", async () => { await p.js("location.hash='listas'"); await espera(2500);
+    const b = await p.js("const b=[...document.querySelectorAll('#tw-filtro button')].find(x=>x.textContent==='ROE de 15% ou mais');if(!b)return 'sem botão';b.click();return 'ok'"); await espera(400);
+    conferir(b === "ok" && (await valor("#tw-filtro-roe")) === "15" && (await p.js("return document.getElementById('tw-filtro-lucro').checked")), "o atalho preenche ROE 15 e só com lucro");
+    await p.js("[...document.querySelectorAll('#tw-filtro button')].find(x=>x.textContent==='Limpar filtros')?.click()"); }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];
