@@ -123,7 +123,63 @@
   /** Setores que aparecem na base, em ordem alfabética. */
   const setores = (base) => [...new Set(Object.values(base.e || {}).map((e) => e.s).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
 
-  const api = { daEua, crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
+
+  /**
+   * Linhas da tabela "lado a lado" do comparador. `entradas`: [{ t, e, preco }] (e pode ser null:
+   * cripto, ETF ou fundo, que não têm demonstrativos). Cada linha: { rotulo, valores: [texto] }.
+   */
+  function linhasComparacao(entradas) {
+    const cel = (f) => entradas.map(({ t, e, preco }) => (e ? f(e, indicadores(e, preco, t), t, preco) : "—"));
+    const G = (e, v) => grande(v, e.moeda);
+    return [
+      { rotulo: "Período", valores: cel((e) => (e.tipo === "12m" ? "12 m até " : "ano até ") + mesAno(e.fimDre).replace(/\/20(\d\d)$/, "/$1")) },
+      { rotulo: "Receita", valores: cel((e) => G(e, e.rec)) },
+      { rotulo: "Lucro", valores: cel((e) => G(e, e.luc)) },
+      { rotulo: "Margem líquida", valores: cel((e, i) => pct(i.margem)) },
+      { rotulo: "ROE", valores: cel((e, i) => pct(i.roe)) },
+      { rotulo: "Dívida líq. / patrimônio", valores: cel((e, i) => (e.fin ? "não se aplica" : e.div == null || i.divLiqPl == null ? "sem dado" : vezes(i.divLiqPl))) },
+      { rotulo: "Lucro cresceu", valores: cel((e) => crescLucroTexto(e.cresc)) },
+      { rotulo: "P/L", valores: cel((e, i, t, preco) => (ehUnit(t) ? "unit" : i.pl != null ? vezes(i.pl) : i.plNegativo ? "lucro negativo" : preco > 0 ? "sem dado" : "sem cotação")) },
+      { rotulo: "P/VP", valores: cel((e, i, t, preco) => (ehUnit(t) ? "unit" : i.pvp != null ? vezes(i.pvp) : preco > 0 ? "sem dado" : "sem cotação")) },
+    ];
+  }
+
+  const BDR = /^[A-Z]{4}(3[2-5]|39)F?$/; // mesmo padrão de app/dolar.js e src/motor/ir.js
+  /** "Emp. Adm. Part. - Energia Elétrica" (holding do setor, como a CVM chama) vira "Energia Elétrica". */
+  const setorCurto = (s) => String(s || "").replace(/^Emp\. Adm\. Part\. - /, "").trim();
+  /**
+   * Onde está o dinheiro, por país e por setor. `linhas`: [{ t, v (em reais), m (mercado) }];
+   * `caixa` e `rendaFixa` em reais. Setor das ações da B3 pelo cadastro da CVM; o que não tem
+   * setor conhecido fica num grupo que diz isso, para a soma fechar em 100%.
+   */
+  // Mesma lista de app/dolar.js: ETFs da B3 de índices de fora e de cripto.
+  const ETF_FORA = { IVVB11: "eua", SPXI11: "eua", NASD11: "eua", WRLD11: "eua", XINA11: "eua", HASH11: "cripto", QBTC11: "cripto", BITH11: "cripto", QETH11: "cripto", ETHE11: "cripto" };
+  function alocacao({ linhas = [], caixa = 0, rendaFixa = 0 }, base, semBase) {
+    const pais = new Map(), setor = new Map();
+    const somar = (m, nome, v, t) => { const g = m.get(nome) || { nome, valor: 0, ativos: [] }; g.valor += v; if (t) g.ativos.push(t); m.set(nome, g); };
+    for (const { t, v, m } of linhas) {
+      if (!(v > 0)) continue;
+      const tt = String(t || "").replace(/F$/, "");
+      if (m === "B3" && BDR.test(t)) { somar(pais, "Exterior, por BDR", v, t); somar(setor, "BDRs (sem setor)", v, t); continue; }
+      if (m === "B3" && ETF_FORA[tt] === "eua") { somar(pais, "Exterior, por ETF da B3", v, t); somar(setor, "Fundos, FIIs e ETFs (sem setor)", v, t); continue; }
+      if (m === "B3" && ETF_FORA[tt] === "cripto") { somar(pais, "Cripto (sem país)", v, t); somar(setor, "Cripto", v, t); continue; }
+      if (m === "B3" && semBase) { somar(pais, "Brasil", v, t); somar(setor, "Ações e fundos da B3 (setor ainda não carregado)", v, t); continue; }
+      if (m === "B3") {
+        somar(pais, "Brasil", v, t);
+        const c = base && base.t ? base.t[tt] : null, e = c ? base.e[c] : null;
+        somar(setor, e && e.s ? setorCurto(e.s) : /11$/.test(tt) ? "Fundos, FIIs e ETFs (sem setor)" : "Sem setor na CVM", v, t);
+      } else if (m === "EUA") { somar(pais, "Estados Unidos", v, t); somar(setor, "Ações e ETFs dos EUA (sem setor)", v, t); }
+      else if (m === "Cripto") { somar(pais, "Cripto (sem país)", v, t); somar(setor, "Cripto", v, t); }
+      else { somar(pais, "Moedas", v, t); somar(setor, "Moedas", v, t); }
+    }
+    const fixo = (caixa > 0 ? caixa : 0) + (rendaFixa > 0 ? rendaFixa : 0);
+    if (fixo > 0) { somar(pais, "Brasil", fixo, null); somar(setor, "Caixa e renda fixa", fixo, null); }
+    const total = [...pais.values()].reduce((a, g) => a + g.valor, 0);
+    const ordem = (m) => [...m.values()].sort((a, b) => b.valor - a.valor);
+    return { total, pais: ordem(pais), setor: ordem(setor) };
+  }
+
+  const api = { alocacao, setorCurto, linhasComparacao, daEua, crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
   if (typeof module === "object" && module.exports) module.exports = api;
   else raiz.KoiwardFund = api;
 })(typeof window !== "undefined" ? window : globalThis);

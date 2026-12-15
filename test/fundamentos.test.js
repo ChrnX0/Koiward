@@ -203,3 +203,40 @@ test("EUA: linha compacta da SEC vira o mesmo formato da B3, em dólar, com link
   // Código digitado com ponto acha a classe certa.
   assert.equal(K.daEua(base, "brk.b").n, "Berkshire Hathaway");
 });
+
+test("comparador: linhas lado a lado, com traço para quem não tem demonstrativos e unit sem P/L", () => {
+  const l = K.linhasComparacao([{ t: "EXMP3", e: empresa, preco: 30 }, { t: "BTC", e: null }, { t: "EXMP11", e: empresa, preco: 90 }]);
+  const linha = (r) => [...l.find((x) => x.rotulo === r).valores];
+  assert.deepEqual(linha("Período"), ["12 m até set/26", "—", "12 m até set/26"]);
+  assert.deepEqual(linha("P/L"), ["20,0x", "—", "unit"]);
+  assert.deepEqual(linha("ROE"), ["15,0%", "—", "15,0%"]);
+  assert.deepEqual(linha("Dívida líq. / patrimônio"), ["0,5x", "—", "0,5x"]);
+});
+
+test("alocação por setor e país: setor da CVM, BDR como exterior, o resto diz que não tem setor, soma fecha", () => {
+  const base = { t: { PETR4: "1", TAEE11: "2" }, e: { 1: { s: "Petróleo e Gás" }, 2: { s: "Emp. Adm. Part. - Energia Elétrica" } } };
+  const r = K.alocacao({ linhas: [
+    { t: "PETR4", v: 500, m: "B3" }, { t: "TAEE11", v: 200, m: "B3" }, { t: "HGLG11", v: 100, m: "B3" }, { t: "AAPL34", v: 50, m: "B3" },
+    { t: "AAPL", v: 300, m: "EUA" }, { t: "BTC", v: 150, m: "Cripto" }, { t: "ZERO3", v: 0, m: "B3" },
+  ], caixa: 100, rendaFixa: 100 }, base);
+  assert.equal(r.total, 1500);
+  const s = Object.fromEntries(Array.from(r.setor, (g) => [g.nome, g.valor]));
+  assert.deepEqual(s, { "Petróleo e Gás": 500, "Energia Elétrica": 200, "Fundos, FIIs e ETFs (sem setor)": 100, "BDRs (sem setor)": 50, "Ações e ETFs dos EUA (sem setor)": 300, Cripto: 150, "Caixa e renda fixa": 200 });
+  const p = Object.fromEntries(Array.from(r.pais, (g) => [g.nome, g.valor]));
+  assert.deepEqual(p, { Brasil: 1000, "Exterior, por BDR": 50, "Estados Unidos": 300, "Cripto (sem país)": 150 });
+  assert.equal(r.pais[0].nome, "Brasil");
+  // Sem a base da CVM ainda: tudo da B3 fica sem setor, mas a conta fecha.
+  const sem = K.alocacao({ linhas: [{ t: "PETR4", v: 10, m: "B3" }] }, null);
+  assert.equal(sem.setor[0].nome, "Sem setor na CVM");
+});
+
+test("revisão: banco sem dívida/patrimônio no comparador, 'sem dado' com cotação, ETF de fora como exterior, base ausente sem citar a CVM", () => {
+  const l = K.linhasComparacao([{ t: "EXMP3", e: { ...empresa, fin: 1, div: null, cx: null }, preco: 30 }, { t: "EXMP4", e: { ...empresa, pl: -5e6 }, preco: 30 }]);
+  const linha = (r) => [...l.find((x) => x.rotulo === r).valores];
+  assert.equal(linha("Dívida líq. / patrimônio")[0], "não se aplica");
+  assert.equal(linha("P/VP")[1], "sem dado");
+  const r = K.alocacao({ linhas: [{ t: "IVVB11", v: 10, m: "B3" }, { t: "HASH11", v: 5, m: "B3" }, { t: "PETR4", v: 20, m: "B3" }] }, null, true);
+  const p = Object.fromEntries(Array.from(r.pais, (g) => [g.nome, g.valor]));
+  assert.deepEqual(p, { "Exterior, por ETF da B3": 10, "Cripto (sem país)": 5, Brasil: 20 });
+  assert.equal(r.setor.some((g) => /CVM/.test(g.nome)), false);
+});
