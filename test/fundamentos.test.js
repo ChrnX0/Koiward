@@ -327,3 +327,12 @@ test("setor dos EUA pelo SIC da SEC, com os nomes da CVM quando há equivalente"
   const r = K.alocacao({ linhas: [{ t: "AAPL", v: 100, m: "EUA" }, { t: "JPM", v: 50, m: "EUA" }, { t: "VOO", v: 30, m: "EUA" }] }, null, false, eua);
   assert.deepEqual(r.setor.map((g) => g.nome).join("|"), "Tecnologia|Bancos|Sem setor na SEC (ETFs e outros)");
 });
+
+test("setor dos EUA: base antiga sem SIC não chama ação de ETF; bebidas 2086 e geração 4991", () => {
+  const antiga = { campos: ["n", "c"], l: [["Apple", ["AAPL"]]] };
+  const r = K.alocacao({ linhas: [{ t: "AAPL", v: 100, m: "EUA" }] }, null, false, antiga);
+  assert.equal(r.setor[0].nome, "Ações e ETFs dos EUA (setor ainda não carregado)");
+  assert.equal(K.setorSic(2086), "Bebidas e Fumo");
+  assert.equal(K.setorSic(4991), "Energia Elétrica");
+  assert.equal(K.setorSic(7510), "Serviços");
+});

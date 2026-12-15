@@ -113,20 +113,35 @@ for (const [cik, emp] of porCik) {
 // então guarda só o código num cache próprio (o arquivo inteiro de cada empresa tem a lista de entregas).
 const cacheSic = join(pasta, "sic-cache.json");
 const sics = existsSync(cacheSic) ? JSON.parse(readFileSync(cacheSic, "utf8")) : {};
-let novos = 0;
-for (const l of linhas) {
-  const cik = String(l[15]);
-  if (!(cik in sics)) {
-    await espera(150); // abaixo dos 10 pedidos por segundo que a SEC pede
-    const r = await fetch(`https://data.sec.gov/submissions/CIK${cik.padStart(10, "0")}.json`, { headers: { "user-agent": UA } });
-    if (r.ok) { const j = await r.json(); sics[cik] = /^\d{3,4}$/.test(String(j.sic || "")) ? Number(j.sic) : null; }
-    else if (r.status === 404) sics[cik] = null;
-    else throw new Error(`submissions ${cik}: ${r.status}`);
-    if (++novos % 200 === 0) { writeFileSync(cacheSic, JSON.stringify(sics)); console.log(`SIC: ${novos} empresas`); }
+let novos = 0, falhas = 0;
+/** O SIC de uma empresa; undefined se a SEC não respondeu depois das tentativas (fica para a próxima vez). */
+async function sicDe(cik) {
+  for (const pausa of [0, 2000, 10000, 60000]) {
+    await espera(Math.max(150, pausa)); // abaixo dos 10 pedidos por segundo que a SEC pede
+    try {
+      const r = await fetch(`https://data.sec.gov/submissions/CIK${cik.padStart(10, "0")}.json`, { headers: { "user-agent": UA } });
+      if (r.status === 404) return null;
+      if (r.ok) { const j = await r.json(); return /^\d{3,4}$/.test(String(j.sic || "")) ? Number(j.sic) : null; }
+      const depois = Number(r.headers.get("retry-after"));
+      if (depois > 0) await espera(Math.min(depois, 120) * 1000);
+    } catch { /* rede ou JSON quebrado: tenta de novo */ }
   }
-  l.push(sics[cik] ?? null);
+  return undefined;
 }
-writeFileSync(cacheSic, JSON.stringify(sics));
+try {
+  for (const l of linhas) {
+    const cik = String(l[15]);
+    if (!(cik in sics)) {
+      const sic = await sicDe(cik);
+      if (sic === undefined) falhas++; else sics[cik] = sic;
+      if (++novos % 200 === 0) { writeFileSync(cacheSic, JSON.stringify(sics)); console.log(`SIC: ${novos} empresas`); }
+    }
+    l.push(sics[cik] ?? null);
+  }
+} finally {
+  writeFileSync(cacheSic, JSON.stringify(sics));
+}
+if (falhas) console.log(`SIC: ${falhas} empresas sem resposta da SEC; ficam sem setor até a próxima rodada`);
 
 writeFileSync(new URL("../app/fundamentos-eua.json", import.meta.url), JSON.stringify({
   v: 2, gerado: hoje.toISOString().slice(0, 10), ano: ANO,

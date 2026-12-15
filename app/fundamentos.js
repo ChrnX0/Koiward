@@ -48,17 +48,17 @@
    */
   const FAIXAS_SIC = [
     [100, 999, "Agricultura"], [1000, 1299, "Extração Mineral"], [1300, 1399, "Petróleo e Gás"], [1400, 1499, "Extração Mineral"],
-    [1500, 1799, "Construção Civil, Mat. Constr. e Decoração"], [2080, 2085, "Bebidas e Fumo"], [2100, 2199, "Bebidas e Fumo"], [2000, 2099, "Alimentos"],
+    [1500, 1799, "Construção Civil, Mat. Constr. e Decoração"], [2080, 2086, "Bebidas e Fumo"], [2100, 2199, "Bebidas e Fumo"], [2000, 2099, "Alimentos"],
     [2200, 2399, "Têxtil e Vestuário"], [2400, 2599, "Madeira e Móveis"], [2600, 2699, "Papel e Celulose"], [2700, 2799, "Mídia e Editoras"],
     [2830, 2836, "Farmacêutico e Higiene"], [2840, 2844, "Farmacêutico e Higiene"], [2800, 2899, "Químicos"], [2900, 2999, "Petróleo e Gás"],
     [3000, 3099, "Petroquímicos e Borracha"], [3100, 3199, "Têxtil e Vestuário"], [3200, 3299, "Construção Civil, Mat. Constr. e Decoração"],
     [3300, 3399, "Metalurgia e Siderurgia"], [3570, 3579, "Tecnologia"], [3660, 3679, "Tecnologia"], [3600, 3699, "Eletroeletrônicos"],
     [3840, 3851, "Equipamentos Médicos"], [3900, 3999, "Brinquedos e Lazer"], [3400, 3899, "Máquinas, Equipamentos, Veículos e Peças"],
     [4000, 4799, "Serviços Transporte e Logística"], [4800, 4899, "Telecomunicações"], [4900, 4919, "Energia Elétrica"], [4930, 4939, "Energia Elétrica"],
-    [4920, 4999, "Saneamento, Serv. Água e Gás"], [5000, 5999, "Comércio (Atacado e Varejo)"], [6020, 6029, "Bancos"], [6000, 6299, "Intermediação Financeira"],
-    [6300, 6411, "Seguradoras e Corretoras"], [6500, 6553, "Imóveis"], [6798, 6798, "Imóveis"], [6770, 6770, "Empresas de propósito específico"],
+    [4991, 4991, "Energia Elétrica"], [4920, 4999, "Saneamento, Serv. Água e Gás"], [5000, 5999, "Comércio (Atacado e Varejo)"], [6020, 6029, "Bancos"], [6000, 6299, "Intermediação Financeira"],
+    [6300, 6411, "Seguradoras e Corretoras"], [6500, 6553, "Imóveis"], [6798, 6798, "Imóveis"], [6770, 6770, "SPACs (empresas de aquisição)"],
     [6700, 6799, "Holdings e fundos"], [7000, 7099, "Hospedagem e Turismo"], [7370, 7379, "Tecnologia"], [7800, 7999, "Entretenimento"],
-    [7200, 7399, "Serviços"], [8000, 8099, "Serviços Médicos"], [8200, 8299, "Educação"], [8700, 8799, "Serviços"],
+    [7200, 7699, "Serviços"], [8000, 8099, "Serviços Médicos"], [8200, 8299, "Educação"], [8700, 8799, "Serviços"],
   ];
   function setorSic(sic) {
     const n = Number(sic);
@@ -194,8 +194,10 @@
         somar(setor, e && e.s ? setorCurto(e.s) : /11$/.test(tt) ? "Fundos, FIIs e ETFs (sem setor)" : "Sem setor na CVM", v, t);
       } else if (m === "EUA") {
         somar(pais, "Estados Unidos", v, t);
-        const e = eua && eua.l ? daEua(eua, t) : null;
-        somar(setor, e && e.s ? e.s : eua && eua.l ? "Sem setor na SEC (ETFs e outros)" : "Ações e ETFs dos EUA (setor ainda não carregado)", v, t);
+        // Base antiga, sem o código SIC: não dá para dizer quem é ETF; fica num grupo que diz isso.
+        const comSic = eua && eua.l && Array.isArray(eua.campos) && eua.campos.includes("sic");
+        const e = comSic ? daEua(eua, t) : null;
+        somar(setor, e && e.s ? e.s : comSic ? "Sem setor na SEC (ETFs e outros)" : "Ações e ETFs dos EUA (setor ainda não carregado)", v, t);
       }
       else if (m === "Cripto") { somar(pais, "Cripto (sem país)", v, t); somar(setor, "Cripto", v, t); }
       else { somar(pais, "Moedas", v, t); somar(setor, "Moedas", v, t); }
