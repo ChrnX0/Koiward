@@ -10,7 +10,7 @@ export const TIPOS = {
 // Produtos com garantia do FGC (lista de fgc.org.br/sobre-garantia-fgc, lida em 14/12/2026).
 export const COBERTOS_FGC = new Set(["cdb", "rdb", "lci", "lca", "lc", "lcd", "lh", "poupanca"]);
 // Isentos de IR para pessoa física por padrão; a pessoa pode mudar (ex.: debênture incentivada).
-const ISENTOS = new Set(["lci", "lca", "cri", "cra", "poupanca"]);
+const ISENTOS = new Set(["lci", "lca", "lcd", "lh", "cri", "cra", "poupanca"]);
 export const INDEXADORES = ["cdi", "ipca", "pre", "poupanca"];
 export const LIMITE_FGC = 250000;
 
@@ -51,12 +51,14 @@ export function fator({ indexador, taxa, data, ate }, ind) {
   const cdi = ind.cdi ?? {};
   const diasCdi = Object.keys(cdi).filter((d) => d >= data && d < ate).sort();
   const avisos = [];
-  // Dias úteis: os dias com CDI publicado; sem a série, aproxima com segunda a sexta.
+  // Dias úteis: os dias com CDI publicado; depois do último publicado (ou sem a série),
+  // completa com segunda a sexta, para o prefixado e o IPCA+ não perderem os dias recentes.
+  const ultimoCdi = Object.keys(cdi).sort().at(-1);
   let du = diasCdi.length;
-  if (!du && ate > data) {
-    for (let t = Date.parse(data); t < Date.parse(ate); t += DIA) { const w = new Date(t).getUTCDay(); if (w % 6) du++; }
-    if (indexador !== "pre") avisos.push("sem a série do CDI para o período");
-  } else if (diasCdi.length && diasCdi[diasCdi.length - 1] < anterior(ate, 7)) avisos.push("CDI dos últimos dias ainda não publicado");
+  const desde = ultimoCdi && ultimoCdi >= data ? proximoDia(ultimoCdi) : data;
+  for (let t = Date.parse(desde); t < Date.parse(ate); t += DIA) { const w = new Date(t).getUTCDay(); if (w % 6) du++; }
+  if (!ultimoCdi) { if (indexador !== "pre" && ate > data) avisos.push("sem a série do CDI para o período"); }
+  else if (indexador === "cdi" && ultimoCdi < anterior(ate, 7) && ate > data) avisos.push("CDI dos últimos dias ainda não publicado");
   if (indexador === "cdi") return { f: diasCdi.reduce((f, d) => f * (1 + (cdi[d] / 100) * (taxa / 100)), 1), du, avisos };
   if (indexador === "pre") return { f: (1 + taxa / 100) ** (du / 252), du, avisos };
   if (indexador === "poupanca") {
@@ -71,7 +73,7 @@ export function fator({ indexador, taxa, data, ate }, ind) {
   if (indexador === "ipca") {
     const ipca = ind.ipca ?? {};
     const meses = Object.keys(ipca).sort();
-    let f = 1, ultimo = meses.length ? ipca[meses[meses.length - 1]] : null, usouEstimativa = false;
+    let f = 1, ultimo = meses.length ? ipca[meses[meses.length - 1]] : null, usouEstimativa = false, semIpca = false;
     // Cada mês corrido entra com a fração de dias em que o dinheiro esteve aplicado.
     for (let m = data.slice(0, 7); m <= anterior(ate, 1).slice(0, 7); m = proximoMes(m)) {
       const inicio = m + "-01", fim = proximoMes(m) + "-01";
@@ -79,10 +81,11 @@ export function fator({ indexador, taxa, data, ate }, ind) {
       const fr = diasEntre(de, aa) / diasEntre(inicio, fim);
       if (fr <= 0) continue;
       let v = ipca[inicio];
-      if (v == null) { v = ultimo ?? 0; usouEstimativa = true; }
+      if (v == null) { v = ultimo ?? 0; if (ultimo == null) semIpca = true; else usouEstimativa = true; }
       f *= (1 + v / 100) ** fr;
     }
     if (usouEstimativa) avisos.push("IPCA dos meses sem divulgação estimado pelo último");
+    if (semIpca) avisos.push("sem IPCA publicado para o período; a inflação ficou de fora");
     return { f: f * (1 + taxa / 100) ** (du / 252), du, avisos };
   }
   throw new Error("indexador desconhecido: " + indexador);
@@ -92,6 +95,7 @@ function proximoMes(m) {
   const [a, mm] = m.split("-").map(Number);
   return mm === 12 ? `${a + 1}-01` : `${a}-${String(mm + 1).padStart(2, "0")}`;
 }
+const proximoDia = (d) => new Date(Date.parse(d) + DIA).toISOString().slice(0, 10);
 const anterior = (d, n) => new Date(Date.parse(d) - n * DIA).toISOString().slice(0, 10);
 
 /** Um título avaliado em `hoje`: bruto, imposto e IOF se resgatasse hoje, líquido. */
@@ -102,7 +106,7 @@ export function avaliar(t, ind, hoje) {
   const bruto = t.aplicado * f;
   const rendimento = bruto - t.aplicado;
   const dias = diasEntre(t.data, ate);
-  const iof = rendimento > 0 ? rendimento * aliquotaIOF(dias) : 0;
+  const iof = rendimento > 0 && t.indexador !== "poupanca" ? rendimento * aliquotaIOF(dias) : 0; // poupança não tem IOF
   const ir = t.isento || rendimento <= 0 ? 0 : (rendimento - iof) * aliquotaIR(dias);
   return {
     ...t,
@@ -118,9 +122,10 @@ export function avaliar(t, ind, hoje) {
 /** Soma do que cada instituição tem de produtos cobertos, contra o limite de R$ 250 mil por CPF. */
 export function fgc(avaliados) {
   const por = new Map();
+  let semNome = 0;
   for (const t of avaliados) {
     if (!t.coberto || t.venceu) continue;
-    const chave = normalizar(t.emissor);
+    const chave = normalizar(t.emissor) || "#" + semNome++; // sem nome, cada título conta sozinho
     const g = por.get(chave) ?? { emissor: t.emissor || "Sem instituição", total: 0, titulos: 0 };
     g.total += t.bruto; g.titulos++;
     por.set(chave, g);

@@ -74,6 +74,8 @@ export class Coordenador {
       try { this.sql.exec(`SELECT carteira FROM ${t} LIMIT 0`); }
       catch { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN carteira TEXT NOT NULL DEFAULT 'principal'`); } // só falta em banco antigo
     }
+    // LCD e LH passaram a ser isentas por padrão em 15/12/2026; corrige as cadastradas antes disso.
+    this.sql.exec("UPDATE renda_fixa SET isento = 1 WHERE tipo IN ('lcd', 'lh') AND isento = 0 AND criada < ?", Date.UTC(2026, 11, 15, 6));
     this.uid = this.sql.exec("SELECT uid FROM dono").toArray()[0]?.uid ?? null;
     this.pedidos = new PedidosPendentes(this.sql);
   }
@@ -629,8 +631,9 @@ export class Coordenador {
     const data = String(corpo.data ?? ""), vencimento = corpo.vencimento ? String(corpo.vencimento) : null;
     if (!Number.isFinite(taxa) || (indexador === "cdi" ? !(taxa > 0 && taxa <= 300) : !(taxa > -10 && taxa <= 100))) throw erro(400, "taxa inválida");
     if (!(aplicado > 0) || aplicado > 1e10) throw erro(400, "valor aplicado inválido");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data)) || data > this.hojeBr() || data < "2015-01-01") throw erro(400, "data da aplicação inválida (desde 2015, até hoje)");
-    if (vencimento && (!/^\d{4}-\d{2}-\d{2}$/.test(vencimento) || Number.isNaN(Date.parse(vencimento)) || vencimento <= data)) throw erro(400, "vencimento deve ser depois da aplicação");
+    const dataReal = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d; // barra 31/02
+    if (!dataReal(data) || data > this.hojeBr() || data < "2015-01-01") throw erro(400, "data da aplicação inválida (desde 2015, até hoje)");
+    if (vencimento && (!dataReal(vencimento) || vencimento <= data)) throw erro(400, "vencimento deve ser depois da aplicação");
     const isento = corpo.isento == null ? isentoPadrao(tipo) : corpo.isento === true;
     const carteira = this.carteiraValida(corpo.carteira);
     if (this.sql.exec("SELECT COUNT(*) AS n FROM renda_fixa").toArray()[0].n >= 300) throw erro(400, "no máximo 300 títulos");
@@ -645,7 +648,8 @@ export class Coordenador {
       .map((t) => ({ ...t, isento: !!t.isento }));
     if (!lista.length) return { titulos: [], totais: null, fgc: null, avisos: [] };
     const hoje = this.hojeBr();
-    const ind = await this.indices(lista[0].data, hoje);
+    // IPCA desde 4 meses antes: o mês da aplicação pode ainda não ter sido divulgado.
+    const ind = await this.indices(new Date(Date.parse(lista[0].data) - 120 * DIA).toISOString().slice(0, 10), hoje);
     const titulos = lista.map((t) => avaliarRF(t, ind, hoje));
     const soma = (k) => Math.round(titulos.filter((t) => !t.venceu).reduce((s, t) => s + t[k], 0) * 100) / 100;
     const avisos = [...new Set(titulos.flatMap((t) => t.avisos))];
