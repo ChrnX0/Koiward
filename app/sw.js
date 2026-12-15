@@ -1,11 +1,8 @@
 // Service worker do Koiward: guarda a "casca" do app para abrir sem rede.
 // Só guarda arquivos do próprio app; os dados (motor na Cloudflare) nunca ficam aqui.
-const CASCA = "koiward-casca-v48";
-<<<<<<< HEAD
+const CASCA = "koiward-casca-v49";
 // Extrato que chega pelo "Compartilhar" do celular (share_target do manifest): fica aqui até o app abrir a prévia.
 const GUARDA = "koiward-compartilhado";
-=======
->>>>>>> origin/main
 const ARQUIVOS = ["/", "/config.js", "/aporte.js", "/dolar.js", "/estresse.js", "/aparelho.js", "/xlsx.js", "/planilha.js", "/exportar.js", "/nota-pdf.js", "/fundamentos.js", "/dados.js", "/busca-ativos.js", "/facil.js", "/vida.css", "/vida.js", "/ativos.json", "/manifest.webmanifest", "/icone.svg", "/icone-192.png"];
 
 self.addEventListener("install", (e) => {

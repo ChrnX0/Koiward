@@ -290,7 +290,9 @@ Pedido do coordenador para a rodada da madrugada: para cada item barrado por lic
 - **Fatos relevantes:** só a categoria "Fato Relevante" dos últimos 180 dias, com o assunto escrito pela empresa e o link do documento no sistema da CVM (só links https://www.rad.cvm.gov.br/ viram link). Motivo: é o "notícias" que dá para mostrar sem copiar texto de terceiros.
 - **Nada de recomendação.** Sem notas, estrelas, "barata/cara" ou ranking de "melhores"; o filtro usa limites que a pessoa digita e a ordem que ela escolhe. Tela e filtro dizem que não é recomendação.
 - **Revisão independente (6 achados, todos corrigidos):** filtro de crescimento deixava de fora quem saiu do prejuízo; o filtro redesenhava os campos enquanto a pessoa digitava (fechava o teclado do celular e apagava um "-" pela metade); link do documento sem validação; botão com papel de item de lista para o leitor de tela; clicar numa empresa abria a unit; foco perdido quando a base terminava de carregar.
-<<<<<<< HEAD
+- **EUA (PR #74):** os mesmos números pela API XBRL "frames" da SEC (domínio público), em scripts/montar-fundamentos-eua.mjs e app/fundamentos-eua.json (~600 KB, carregado só na página de um ativo dos EUA). É o último ano fiscal que a SEC alinha ao ano civil anterior, não 12 meses, porque os frames trimestrais misturam datas. Sem dívida (cada empresa usa conceitos diferentes). Revisão independente, 6 achados corrigidos: balanço da data do fim do ano fiscal (Apple e Microsoft fecham em setembro e junho), o link vai para a lista de relatórios anuais da empresa na SEC (o arquivo da SEC não diz qual documento originou cada número), só ações comuns da mesma raiz recebem os números (o ETN e as preferenciais do JPMorgan ficavam com o P/L da ação comum), código com ponto (BRK.B), ano anterior conferido pela data e pelo mesmo tipo de receita, e "diluída" só quando é.
+- **Fica para depois:** uma rotina que rode os dois scripts todo dia (hoje roda à mão no Dell: C:\koiward-paridade\.fund\rodar.ps1).
+
 - **Fica para depois:** os mesmos números para os EUA (dados da SEC, domínio público) e uma rotina que rode o script todo dia.
 
 ## 15/12, madrugada: importar a B3 com prévia e pelo Compartilhar (rodada 8)
@@ -299,7 +301,3 @@ Pedido do coordenador para a rodada da madrugada: para cada item barrado por lic
 - A guarda do arquivo vale 30 minutos, é limpa a cada envio e some ao sair da conta. Motivo: duas pessoas no mesmo aparelho não podem ver o extrato uma da outra.
 - Desfazer a importação é tudo ou nada. Motivo: apagar metade deixaria posições que não fecham.
 
-=======
-- **EUA (PR #74):** os mesmos números pela API XBRL "frames" da SEC (domínio público), em scripts/montar-fundamentos-eua.mjs e app/fundamentos-eua.json (~600 KB, carregado só na página de um ativo dos EUA). É o último ano fiscal que a SEC alinha ao ano civil anterior, não 12 meses, porque os frames trimestrais misturam datas. Sem dívida (cada empresa usa conceitos diferentes). Revisão independente, 6 achados corrigidos: balanço da data do fim do ano fiscal (Apple e Microsoft fecham em setembro e junho), o link vai para a lista de relatórios anuais da empresa na SEC (o arquivo da SEC não diz qual documento originou cada número), só ações comuns da mesma raiz recebem os números (o ETN e as preferenciais do JPMorgan ficavam com o P/L da ação comum), código com ponto (BRK.B), ano anterior conferido pela data e pelo mesmo tipo de receita, e "diluída" só quando é.
-- **Fica para depois:** uma rotina que rode os dois scripts todo dia (hoje roda à mão no Dell: C:\koiward-paridade\.fund\rodar.ps1).
->>>>>>> origin/main
