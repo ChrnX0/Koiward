@@ -1046,7 +1046,21 @@
     entrada.addEventListener("change", async () => {
       const arq = entrada.files && entrada.files[0];
       entrada.value = "";
-      if (!arq) return;
+      if (arq) await importarArquivoB3(arq);
+    });
+    caixa.append(h, p, entrada);
+    main.append(caixa);
+  }
+  // O primeiro uso também importa o extrato, sem precisar ir à Carteira.
+  document.addEventListener("change", async (ev) => {
+    const entrada = ev.target;
+    if (!(entrada instanceof HTMLInputElement) || !("kwB3" in entrada.dataset)) return;
+    const arq = entrada.files && entrada.files[0];
+    entrada.value = "";
+    if (arq) await importarArquivoB3(arq);
+  });
+  async function importarArquivoB3(arq) {
+    {
       try {
         const abas = await window.KoiwardXlsx.lerXlsx(await arq.arrayBuffer());
         if (window.KoiwardXlsx.tipoDeExtrato(abas) === "movimentacao") { await importarProventos(abas); return; }
@@ -1070,9 +1084,7 @@
         lancamentosDe.clear();
         carregar();
       } catch (e) { toast("Não consegui importar: " + e.message); }
-    });
-    caixa.append(h, p, entrada);
-    main.append(caixa);
+    }
   }
 
   // ---------- importar planilha de outro app (CSV ou .xlsx) ----------
