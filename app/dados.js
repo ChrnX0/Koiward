@@ -153,6 +153,7 @@
       for (const k of Object.keys(POS)) delete POS[k];
       for (const p of posicoes) {
         POS[p.ativo] = [p.quantidade, p.precoMedio];
+        moedaPos[p.ativo] = p.moeda;
         const a = garantirAtivo(p.ativo, p.moeda);
         // Até chegar a cotação, a posição vale o que custou (o desenho traz preços de
         // exemplo, como BTC a 96.400, que não podem entrar no patrimônio de ninguém).
@@ -1355,6 +1356,198 @@
     if (r) { metas = null; render(); toast("Meta criada."); }
   }
 
+  // ---------- gráfico de preço na página do ativo ----------
+  // Fechamentos diários pela chave da própria pessoa (brapi para B3, CoinGecko para cripto), desenhados aqui.
+  // Arrastar o dedo ou o mouse (ou as setas do teclado) mostra o preço de cada dia; a tabela tem todos os números.
+  const PERIODOS = [["1m", "1M", "1 mês"], ["3m", "3M", "3 meses"], ["1a", "1A", "1 ano"], ["5a", "5A", "5 anos"]];
+  const precosCache = new Map(); // "ATIVO:periodo:moeda" -> resposta do motor | { erro } | "carregando"
+  const periodoPor = { brapi: "3m", coingecko: "3m", massive: "3m" }; // por fonte: o 1A do CoinGecko não vira pedido recusado na brapi
+  const fonteDe = (ativo) => ({ B3: "brapi", EUA: "massive" })[mercado(ativo)] ?? "coingecko";
+  const NOME_FONTE = { brapi: "brapi", coingecko: "CoinGecko", massive: "Massive" };
+  const TETO = { brapi: ["3m", "3 meses"], coingecko: ["1a", "1 ano"], massive: ["1a", "1 ano"] }; // maior período do plano grátis que o app oferece
+  const moedaPos = {}; // ativo -> moeda dos lançamentos (para a linha do preço médio)
+  function quadroPrecos() {
+    if (!usuario || !ST.real || !String(ST.r || "").startsWith("ativo-")) return;
+    const caixa = document.getElementById("tw-precos");
+    if (!caixa || caixa.dataset.pronto) return;
+    caixa.dataset.pronto = "1";
+    preencherPrecos(caixa);
+  }
+  function chavePrecos(ativo, periodo) {
+    const m = mercado(ativo) === "B3" ? "BRL" : "USD"; // a tela mostra cripto em dólar, como a cotação
+    return { k: ativo + ":" + periodo + ":" + m, moeda: m };
+  }
+  function buscarPrecos(caixa, ativo, periodo) {
+    const { k, moeda } = chavePrecos(ativo, periodo);
+    precosCache.set(k, "carregando");
+    api("GET", "/api/precos?ativo=" + encodeURIComponent(ativo) + "&periodo=" + periodo + "&moeda=" + moeda)
+      .then((j) => precosCache.set(k, j))
+      .catch((e) => precosCache.set(k, { erro: e.message || "falha", status: e.status }))
+      .finally(() => {
+        // A tela pode ter sido redesenhada durante a busca: vale o quadro que está na página agora.
+        const c = document.getElementById("tw-precos");
+        if (c && c.dataset.t === ativo && periodoPor[fonteDe(ativo)] === periodo) preencherPrecos(c, null, true);
+      });
+  }
+  function preencherPrecos(caixa, focoDepois, chegou) {
+    const ativo = caixa.dataset.t, fonteId = fonteDe(ativo);
+    let periodoPreco = periodoPor[fonteId];
+    // Quem estava com o foco dentro do quadro continua nele depois do redesenho (o mesmo botão, ou o gráfico).
+    const focado = caixa.contains(document.activeElement) ? document.activeElement : null;
+    if (!focoDepois && focado) focoDepois = focado.dataset?.per ? '[data-per="' + focado.dataset.per + '"]' : focado.tagName === "svg" ? "svg" : '[data-per="' + periodoPreco + '"]';
+    const { k, moeda } = chavePrecos(ativo, periodoPreco);
+    let r = precosCache.get(k);
+    if (r === undefined) { buscarPrecos(caixa, ativo, periodoPreco); r = "carregando"; }
+    const nomePeriodo = PERIODOS.find((p) => p[0] === periodoPreco)[2];
+    const seg = elem("div", { classe: "seg", role: "group", "aria-label": "Período do gráfico" },
+      PERIODOS.map(([id, rot, nome]) => elem("button", { type: "button", "aria-pressed": String(id === periodoPreco), "aria-label": nome, "data-per": id, texto: rot,
+        onclick: () => { if (periodoPreco === id) return; periodoPor[fonteId] = id; preencherPrecos(caixa, '[data-per="' + id + '"]'); } })));
+    const partes = [];
+    const anterior = caixa.querySelector(".tw-precos-graf");
+    const fonte = NOME_FONTE[fonteId];
+    if (r === "carregando") {
+      // Trocando de período: o gráfico de antes fica, apagado, até chegar o novo (sem pular a tela).
+      if (anterior) { anterior.style.opacity = ".45"; anterior.setAttribute("aria-busy", "true"); partes.push(anterior); }
+      else partes.push(elem("div", { classe: "sk", estilo: "height:210px;border-radius:12px;margin-top:12px", "aria-hidden": "true" }));
+      partes.push(elem("p", { classe: "sub small", role: "status", estilo: "margin-top:8px", texto: "Buscando os fechamentos de " + nomePeriodo + "…" }));
+    } else if (r.erro) {
+      const chave = r.status === 502 && /chave/.test(r.erro);
+      partes.push(elem("p", { classe: "sub small", role: "alert", estilo: "margin-top:12px", texto: chave
+        ? "A " + fonte + " recusou a sua chave. Confira a chave em Ajustes, Fontes de dados."
+        : r.status === 429 ? "O limite do seu plano na " + fonte + " foi atingido por agora. Tente mais tarde." : "Não consegui buscar o histórico agora (" + r.erro + ")." }),
+        elem("div", { classe: "row", estilo: "gap:8px;margin-top:8px" },
+          botao("Tentar de novo", () => { precosCache.delete(k); preencherPrecos(caixa, '[data-per="' + periodoPreco + '"]'); }, "btn sm"),
+          chave ? elem("a", { href: "#dados", classe: "btn sm q", texto: "Abrir Ajustes" }) : null));
+    } else if (r.semFonte) {
+      partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "Ainda não há fonte grátis de histórico para " + ativo + " no Koiward. Ações e FIIs da B3 vêm pela brapi; ações dos EUA, pelo Massive; cripto, pelo CoinGecko." }));
+    } else if (r.semChave) {
+      partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: {
+        brapi: "Com a sua chave grátis da brapi, o gráfico mostra os fechamentos de até 3 meses.",
+        massive: "Com a sua chave grátis do Massive, o gráfico mostra os fechamentos de até 2 anos.",
+        coingecko: "Com a sua chave grátis do CoinGecko, o gráfico mostra os fechamentos de até 1 ano." }[r.fonte] ?? "" }),
+        elem("a", { href: "#dados", classe: "btn sm", estilo: "margin-top:8px;display:inline-flex", texto: "Pôr a chave em Ajustes" }));
+    } else if (r.foraDoPlano) {
+      const ate = TETO[r.fonte] ?? TETO.coingecko;
+      partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: { brapi: "O plano grátis da brapi vai até 3 meses de histórico.",
+        massive: "O plano grátis do Massive vai até 2 anos de histórico.", coingecko: "O plano grátis do CoinGecko vai até 1 ano de histórico." }[r.fonte] }),
+        botao("Ver " + ate[1], () => { periodoPor[fonteId] = ate[0]; preencherPrecos(caixa, '[data-per="' + ate[0] + '"]'); }, "btn sm"));
+    } else if (!r.pontos || r.pontos.length < 2) {
+      partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "A " + fonte + " não tem fechamentos de " + ativo + " em " + nomePeriodo + "." }));
+    } else {
+      partes.push(...graficoPreco(r, ativo, moeda, nomePeriodo, caixa.clientWidth));
+      vigiarLargura(caixa);
+    }
+    caixa.replaceChildren(...(r.semFonte || r.semChave ? [] : [seg]), ...partes);
+    if (focoDepois) caixa.querySelector(focoDepois)?.focus();
+    if (chegou && r !== "carregando" && focado) anunciar(r.erro ? "Falhou a busca do histórico." : "Gráfico de " + nomePeriodo + " pronto.");
+  }
+  // O desenho usa a largura real (o texto não estica); se a tela muda de largura, redesenha.
+  function vigiarLargura(caixa) {
+    if (caixa.vigia || typeof ResizeObserver !== "function") return;
+    let largura = caixa.clientWidth, espera;
+    caixa.vigia = new ResizeObserver(() => {
+      clearTimeout(espera);
+      espera = setTimeout(() => { if (!caixa.isConnected) return caixa.vigia.disconnect(); if (Math.abs(caixa.clientWidth - largura) > 16) { largura = caixa.clientWidth; preencherPrecos(caixa); } }, 150);
+    });
+    caixa.vigia.observe(caixa);
+  }
+  function graficoPreco(r, ativo, moeda, nomePeriodo, largura) {
+    const NS = "http://www.w3.org/2000/svg", pts = r.pontos;
+    const sim = moeda === "BRL" ? "R$ " : "US$ ";
+    const casas = (v) => (v >= 1000 ? 0 : v >= 1 ? 2 : 4);
+    const din = (v) => sim + v.toLocaleString("pt-BR", { minimumFractionDigits: casas(v), maximumFractionDigits: casas(v) });
+    // No modo privado a linha do preço médio contaria se a posição está no lucro: não desenha.
+    const pos = POS[ativo], medio = !document.body.classList.contains("priv") && pos && pos[0] > 0 && (moedaPos[ativo] || moeda) === moeda ? pos[1] : null;
+    const vals = pts.map((p) => p[1]);
+    let y0 = Math.min(...vals, ...(medio ? [medio] : [])), y1 = Math.max(...vals, ...(medio ? [medio] : []));
+    const folga = (y1 - y0) * 0.08 || y1 * 0.02 || 1; y0 -= folga; y1 += folga;
+    const W = Math.max(280, Math.round(largura || 640)), H = 210, T = 10, B = 22, D = 58; // D: faixa dos rótulos à direita
+    const n = pts.length, X = (i) => (i / (n - 1)) * (W - D - 8) + 4, Y = (v) => T + (H - T - B) * (1 - (v - y0) / (y1 - y0));
+    const svg = document.createElementNS(NS, "svg");
+    const no = (tag, at) => { const e = document.createElementNS(NS, tag); for (const [a, v] of Object.entries(at)) e.setAttribute(a, v); return e; };
+    const ini = pts[0][1], fim = pts[n - 1][1], varia = (fim / ini - 1) * 100;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("class", "ch"); svg.setAttribute("tabindex", "0"); svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Fechamentos de " + ativo + " em " + nomePeriodo + ": de " + din(ini) + " em " + dataBr(pts[0][0]) + " a " + din(fim) + " em " + dataBr(pts[n - 1][0]) +
+      ". Use as setas para ouvir cada dia.");
+    const id = "grPreco" + Math.random().toString(36).slice(2, 7);
+    const defs = no("defs", {}), grad = no("linearGradient", { id, x1: 0, x2: 0, y1: 0, y2: 1 });
+    grad.append(no("stop", { offset: 0, "stop-color": "var(--ink)", "stop-opacity": ".14" }), no("stop", { offset: 1, "stop-color": "var(--ink)", "stop-opacity": "0" }));
+    defs.append(grad); svg.append(defs);
+    for (const f of [0.15, 0.5, 0.85]) {
+      const v = y0 + (y1 - y0) * f, y = Y(v);
+      svg.append(no("line", { x1: 0, x2: W - D, y1: y, y2: y, stroke: "var(--line)", "vector-effect": "non-scaling-stroke" }));
+      const t = no("text", { x: W - 2, y: y + 4, "text-anchor": "end", class: "money" }); t.textContent = din(v); svg.append(t);
+    }
+    const caminho = pts.map((p, i) => X(i).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(" ");
+    svg.append(no("polygon", { points: `${X(0).toFixed(1)},${H - B} ${caminho} ${X(n - 1).toFixed(1)},${H - B}`, fill: `url(#${id})` }));
+    let rotuloMedio = null, legendaMedio = null; // o rótulo entra depois da curva, por cima dela
+    if (medio) {
+      const y = Y(medio);
+      svg.append(no("line", { x1: 0, x2: W - D, y1: y, y2: y, stroke: "var(--mute)", "stroke-dasharray": "4 4", "vector-effect": "non-scaling-stroke" }));
+      // Etiqueta com fundo da cor do cartão, por cima da curva: a curva passa por trás sem cortar o texto.
+      // Vai para o canto (esquerda ou direita, acima ou abaixo da linha) por onde a curva não passa; o fundo só cobre se nenhum servir.
+      const texto = "seu preço médio " + din(medio), larg = Math.round(texto.length * 6.1) + 10;
+      const livre = ([x0, y0]) => y0 > T - 2 && y0 + 16 < H - B && pts.every((p, i) => { const px = X(i), py = Y(p[1]); return px < x0 - 3 || px > x0 + larg + 3 || py < y0 - 3 || py > y0 + 19; });
+      const lugares = [[2, y - 19], [2, y + 3], [W - D - larg - 2, y - 19], [W - D - larg - 2, y + 3]];
+      const lugar = lugares.find(livre);
+      if (lugar) {
+        const t = no("text", { x: lugar[0] + 5, y: lugar[1] + 12, class: "money", style: "fill:var(--mute)" }); t.textContent = texto;
+        rotuloMedio = t;
+      } else { // sem canto livre, o nome vai para baixo do gráfico, com a marca tracejada: nunca por cima da curva
+        legendaMedio = elem("div", { classe: "sub small money", estilo: "margin-top:6px;display:flex;align-items:center;gap:6px" },
+          elem("span", { "aria-hidden": "true", estilo: "display:inline-block;width:18px;border-top:1.5px dashed var(--mute)" }), texto);
+      }
+    }
+    svg.append(no("polyline", { points: caminho, fill: "none", stroke: "var(--ink)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+    if (rotuloMedio) svg.append(rotuloMedio);
+    // Marca do dia escolhido: linha vertical e ponto.
+    const mira = no("line", { y1: T, y2: H - B, stroke: "var(--faint)", "vector-effect": "non-scaling-stroke", visibility: "hidden" });
+    const ponto = no("circle", { r: 4.5, fill: "var(--ink)", stroke: "var(--s1)", "stroke-width": 2, visibility: "hidden" });
+    svg.append(mira, ponto);
+    const leitura = elem("p", { classe: "money", "aria-live": "polite", estilo: "font-variant-numeric:tabular-nums;margin-top:10px;min-height:1.4em" });
+    const cls = varia > 0.005 ? "up" : varia < -0.005 ? "dn" : "";
+    const padrao = () => {
+      leitura.replaceChildren(elem("b", { texto: din(fim) }), " em " + dataBr(pts[n - 1][0]) + " · ",
+        elem("span", { classe: cls, texto: (varia > 0 ? "subiu " : varia < 0 ? "caiu " : "ficou em ") + Math.abs(varia).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "% em " + nomePeriodo }));
+    };
+    let atual = -1;
+    const mostrar = (i) => {
+      atual = Math.max(0, Math.min(n - 1, i));
+      const [d, v] = pts[atual], x = X(atual);
+      for (const [a, b] of [["x1", x], ["x2", x]]) mira.setAttribute(a, b);
+      ponto.setAttribute("cx", x); ponto.setAttribute("cy", Y(v));
+      mira.setAttribute("visibility", "visible"); ponto.setAttribute("visibility", "visible");
+      const desde = (v / ini - 1) * 100;
+      leitura.replaceChildren(elem("b", { texto: din(v) }), " em " + dataBr(d) + " · " + (desde >= 0 ? "+" : "−") +
+        Math.abs(desde).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "% desde " + dataBr(pts[0][0]));
+    };
+    const esconder = () => { atual = -1; mira.setAttribute("visibility", "hidden"); ponto.setAttribute("visibility", "hidden"); padrao(); };
+    const indice = (ev) => { const b = svg.getBoundingClientRect(); const x = ((ev.clientX - b.left) / (b.width || W)) * W; return Math.round(((x - 4) / (W - D - 8)) * (n - 1)); };
+    svg.addEventListener("pointermove", (ev) => mostrar(indice(ev)));
+    svg.addEventListener("pointerdown", (ev) => mostrar(indice(ev)));
+    svg.addEventListener("pointerleave", esconder);
+    svg.addEventListener("blur", esconder);
+    svg.addEventListener("keydown", (ev) => {
+      const passo = { ArrowLeft: -1, ArrowRight: 1, PageUp: -5, PageDown: 5 }[ev.key];
+      if (passo) { ev.preventDefault(); mostrar(atual < 0 ? (passo < 0 ? n - 1 : 0) : atual + passo); }
+      else if (ev.key === "Home") { ev.preventDefault(); mostrar(0); }
+      else if (ev.key === "End") { ev.preventDefault(); mostrar(n - 1); }
+      else if (ev.key === "Escape") esconder();
+    });
+    padrao();
+    const eixo = elem("div", { classe: "sub small", estilo: "display:flex;justify-content:space-between;margin-top:2px;padding-right:58px" },
+      elem("span", { texto: dataBr(pts[0][0]) }), elem("span", { texto: dataBr(pts[Math.floor((n - 1) / 2)][0]) }), elem("span", { texto: dataBr(pts[n - 1][0]) }));
+    const tabela = elem("table", { classe: "money", estilo: "width:100%;font-size:13px;font-variant-numeric:tabular-nums;border-collapse:collapse" },
+      elem("thead", {}, elem("tr", {}, elem("th", { estilo: "text-align:left;font-weight:500", texto: "Dia" }), elem("th", { estilo: "text-align:right;font-weight:500", texto: "Fechamento" }))),
+      elem("tbody", {}, [...pts].reverse().map(([d, v]) => elem("tr", {}, elem("td", { texto: dataBr(d) }), elem("td", { estilo: "text-align:right", texto: din(v) })))));
+    const numerosDet = elem("details", { estilo: "margin-top:10px" }, elem("summary", { classe: "sub small", texto: "Ver os " + n + " fechamentos" }),
+      elem("div", { estilo: "max-height:240px;overflow:auto;overscroll-behavior:contain;margin-top:6px" }, tabela));
+    const origem = elem("p", { classe: "note", estilo: "margin-top:8px", texto: "Fechamentos diários " + ({ brapi: "da brapi, sem ajuste por proventos e desdobramentos", massive: "do Massive, em dólar, sem ajuste por proventos e desdobramentos" }[r.fonte] ?? "do CoinGecko, em dólar") +
+      ", pela sua chave. Atualiza a cada 6 horas." + (r.atribuicao ? " " + r.atribuicao + "." : "") });
+    return [elem("div", { classe: "tw-precos-graf" }, leitura, svg, eixo, legendaMedio), numerosDet, origem];
+  }
+
   // ---------- peças comuns dos quadros da carteira ----------
   // Montam DOM com textContent (nada de HTML vindo de fora) e usam as classes do app (.hd, .kv, .lbl, .banner, .field).
   function elem(tag, props, ...filhos) {
@@ -2320,6 +2513,9 @@
     { id: "coingecko-usd", nome: "CoinGecko", faz: "Cripto conferida no servidor, para os alertas chegarem com o Koiward fechado.",
       como: "Crie a sua de graça em coingecko.com, no plano Demo: 10 mil consultas por mês.", link: "https://www.coingecko.com/en/api/pricing",
       valida: /^[A-Za-z0-9_-]{10,80}$/, sem: "Sem chave, a cripto é cotada pelo seu aparelho, com o Koiward aberto." },
+    { id: "massive-eua", nome: "Massive (ex-Polygon)", faz: "Ações e ETFs dos EUA pelo fechamento do dia útil anterior, e o gráfico de até 2 anos. Sem tempo real no plano grátis.",
+      como: "Crie a sua de graça em massive.com, no plano Stocks Basic: 5 consultas por minuto, para uso individual. Os dados vêm só para você.", link: "https://massive.com/pricing",
+      valida: /^[A-Za-z0-9_-]{16,80}$/, sem: "Sem chave, as ações dos EUA ficam pelo preço de compra." },
   ];
   const FONTES_ABERTAS = [
     ["Banco Central e Ipeadata", "Dólar, CDI e IPCA. Abertas, sem chave."],
@@ -2588,7 +2784,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a

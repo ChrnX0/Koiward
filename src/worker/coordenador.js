@@ -33,6 +33,10 @@ import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from
 
 const SEG = 1000;
 const DIA = 24 * 60 * 60 * SEG;
+// Janelas do gráfico de preço. Plano grátis da brapi: até 3 meses de histórico diário (brapi.dev/pricing, lido em 15/12/2026);
+// CoinGecko Demo: até 365 dias. Janela maior que o plano volta como "fora do plano", e o app diz isso.
+const PERIODOS_PRECO = { "1m": { brapi: "1mo", intervalo: "1d", dias: 30 }, "3m": { brapi: "3mo", intervalo: "1d", dias: 90 },
+  "1a": { brapi: "1y", intervalo: "1d", dias: 365 }, "5a": { brapi: "5y", intervalo: "1wk", dias: 1825 } };
 const ATIVO = /^[A-Z0-9.\-^=_]{1,24}$/;
 const TIPOS_PROVENTO = ["dividendo", "jcp", "rendimento", "juros", "outro"];
 
@@ -208,6 +212,7 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/espelho") return this.espelho();
     if (metodo === "GET" && p === "/api/disciplina") return this.disciplina(url.searchParams.get("alvos"));
     if (metodo === "GET" && p === "/api/busca") return this.buscarAtivos(url.searchParams.get("q"));
+    if (metodo === "GET" && p === "/api/precos") return this.precosDoAtivo(url.searchParams.get("ativo"), url.searchParams.get("periodo"), url.searchParams.get("moeda"));
     if (metodo === "GET" && p === "/api/metas") return this.metas();
     if (metodo === "POST" && p === "/api/metas") return this.criarMeta(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/metas\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM metas WHERE id = ?", Number(m[1])); return { ok: true }; }
@@ -286,6 +291,8 @@ export class Coordenador {
       f.id, JSON.stringify(f), cifrada);
     this.mercado = null; // remonta o motor com a fonte nova
     this.ultimoTeste?.delete(f.id); // chave nova: o teste logo depois de guardar sempre vale
+    this.esquecerPrecos(); // chave ou plano novo: "fora do plano" e erros guardados não valem mais
+    this.memoFimDoDia = null;
     this.clientesMcp = null; // e abre de novo as conversas MCP (a chave pode ter mudado)
     this.sql.exec("DELETE FROM mcp_aprovadas WHERE fonte = ?", f.id); // salvar de novo = aprovar a definição atual
     return { ok: true, id: f.id, quarentena: !CATALOGO.has(f.id) };
@@ -322,6 +329,7 @@ export class Coordenador {
     const existia = this.sql.exec("SELECT id FROM fontes_pessoa WHERE id = ?", id).toArray().length > 0;
     this.sql.exec("DELETE FROM fontes_pessoa WHERE id = ?", id);
     this.ultimoTeste?.delete(id);
+    this.esquecerPrecos();
     this.sql.exec("DELETE FROM mcp_aprovadas WHERE fonte = ?", id);
     this.mercado = null;
     this.clientesMcp = null;
@@ -356,11 +364,18 @@ export class Coordenador {
         // Só vale para ficha do catálogo: uma ficha da pessoa não consegue pedir isso.
         const compartilhado = CATALOGO.get(fonte.id)?.compartilhado;
         if (compartilhado) return this.doCompartilhado(compartilhado);
+        // Fonte de fim do dia (atraso declarado de 1 dia ou mais): o número muda uma vez por dia,
+        // então a mesma resposta vale por 1 hora. Poupa a cota da pessoa (Massive grátis: 5 por minuto).
+        const memo = fonte.atrasoDeclaradoMs >= DIA && fonte.licenca?.escopo === "usuario" && fonte.cota?.porMinuto ? (this.memoFimDoDia ??= new Map()) : null;
+        const k = fonte.id + ":" + ativo, guardada = memo?.get(k);
+        if (guardada && this.agora() - guardada.em < 60 * 60 * SEG) return guardada.r;
         const chave = await this.chave(fonte.id);
-        return executarFicha(fonte, ativo, {
+        const r = await executarFicha(fonte, ativo, {
           chave, fetch: this.fetchExterno, agora: this.agora(),
           chamarMcp: fonte.tipo === "mcp" ? (srv, ferr, args) => this.clienteMcp(fonte, chave).chamar(srv, ferr, args) : undefined,
         });
+        memo?.set(k, { r, em: this.agora() });
+        return r;
       },
     });
     this.sql.exec("INSERT INTO buscas (ativo, ultima) VALUES (?, ?) ON CONFLICT(ativo) DO UPDATE SET ultima = excluded.ultima", ativo, this.agora());
@@ -679,6 +694,88 @@ export class Coordenador {
       return g;
     }
     throw new Error(ultimoErro ?? "sem histórico");
+  }
+
+  // ---------- gráfico de preço de um ativo ----------
+  esquecerPrecos() { this.sql.exec("DELETE FROM cache_externo WHERE chave LIKE 'precos:%'"); }
+  /**
+   * Fechamentos diários de um ativo, pela chave da própria pessoa: B3 pela brapi, cripto pelo CoinGecko.
+   * Guardado por 6 horas por ativo e período (cada busca gasta a cota da pessoa); recusa do plano, por 24 horas.
+   * Os preços ficam com a pessoa: não vão para outra conta nem para o Social.
+   */
+  precosDoAtivo(ativoBruto, periodoBruto, moedaBruta) {
+    let ativo = String(ativoBruto ?? "").trim().toUpperCase();
+    if (/^[A-Z]{4}\d{1,2}F$/.test(ativo)) ativo = ativo.slice(0, -1); // fracionário: o gráfico é o do lote
+    const periodo = String(periodoBruto ?? "3m");
+    const moeda = moedaBruta === "USD" ? "USD" : "BRL";
+    if (!PERIODOS_PRECO[periodo]) throw erro(400, "período inválido (1m, 3m, 1a ou 5a)");
+    if (!/^[A-Z0-9.]{1,12}$/.test(ativo)) throw erro(400, "código de ativo inválido");
+    const k = `precos:${ativo}:${periodo}:${moeda}`;
+    this.precosEmCurso ??= new Map();
+    if (!this.precosEmCurso.has(k)) this.precosEmCurso.set(k, this.buscarPrecos(ativo, periodo, moeda, k).finally(() => this.precosEmCurso.delete(k)));
+    return this.precosEmCurso.get(k);
+  }
+
+  async buscarPrecos(ativo, periodo, moeda, k) {
+    const b3 = /^[A-Z]{4}\d{1,2}$/.test(ativo);
+    const idGecko = CATALOGO.get("coingecko-usd")?.ativos?.[ativo + "-USD"];
+    const eua = !b3 && !idGecko && mercadoDoAtivo(ativo) === "EUA";
+    if (!b3 && !idGecko && !eua) return { ativo, periodo, pontos: [], semFonte: true };
+    const fonte = b3 ? "brapi" : eua ? "massive" : "coingecko";
+    const chave = await this.chave(b3 ? "brapi-cotacao" : eua ? "massive-eua" : "coingecko-usd").catch(() => undefined);
+    if (!chave) return { ativo, periodo, fonte, pontos: [], semChave: true };
+    const guardado = this.sql.exec("SELECT valor, buscado FROM cache_externo WHERE chave = ?", k).toArray()[0];
+    if (guardado) {
+      const g = JSON.parse(guardado.valor);
+      if (this.agora() - guardado.buscado < (g.foraDoPlano ? DIA : 6 * 60 * 60 * SEG)) return g;
+    }
+    const p = PERIODOS_PRECO[periodo];
+    // O CoinGecko Demo responde 401 (como chave recusada) a janela acima de 365 dias, e o Massive grátis guarda 2 anos: nem pergunta.
+    if ((!b3 && !eua && p.dias > 365) || (eua && p.dias > 730)) return { ativo, periodo, fonte, pontos: [], foraDoPlano: true };
+    const hojeIso = this.hojeBr(), deIso = new Date(Date.parse(hojeIso) - p.dias * DIA).toISOString().slice(0, 10);
+    const url = b3
+      ? `https://brapi.dev/api/quote/${ativo}?range=${p.brapi}&interval=${p.intervalo}&token=${encodeURIComponent(chave)}`
+      : eua ? `https://api.massive.com/v2/aggs/ticker/${encodeURIComponent(ativo)}/range/1/day/${deIso}/${hojeIso}?adjusted=false&sort=asc&limit=5000&apiKey=${encodeURIComponent(chave)}`
+      : `https://api.coingecko.com/api/v3/coins/${idGecko}/market_chart?vs_currency=${moeda.toLowerCase()}&days=${p.dias}&interval=daily`;
+    const nomeFonte = b3 ? "brapi" : eua ? "Massive" : "CoinGecko";
+    let r;
+    try {
+      r = await this.fetchExterno(url, { headers: { accept: "application/json", ...(b3 || eua ? {} : { "x-cg-demo-api-key": chave }) }, redirect: "manual", signal: AbortSignal.timeout(8000) });
+    } catch { throw erro(502, `a ${nomeFonte} não respondeu a tempo`); } // a mensagem crua poderia levar a URL com a chave
+    let g;
+    if (r.status === 401) throw erro(502, `a ${nomeFonte} recusou a sua chave`);
+    if (r.status === 400 || r.status === 403 || (!b3 && r.status === 422)) {
+      g = { ativo, periodo, fonte, pontos: [], foraDoPlano: true };
+    } else if (r.status === 429) throw erro(429, `a ${nomeFonte} pediu um intervalo: o limite do seu plano foi atingido por agora`);
+    else if (!r.ok) throw erro(502, `a ${nomeFonte} respondeu HTTP ${r.status}`);
+    else {
+      const j = await r.json().catch(() => { throw erro(502, `a ${nomeFonte} mandou uma resposta que não entendi`); });
+      const porDia = new Map();
+      if (b3) {
+        for (const x of j?.results?.[0]?.historicalDataPrice ?? []) {
+          const v = Number(x?.close);
+          if (Number.isFinite(x?.date) && v > 0) porDia.set(new Date((x.date - 3 * 3600) * 1000).toISOString().slice(0, 10), v);
+        }
+      } else if (eua) {
+        // Barra diária do Massive: "t" é o início da barra (meia-noite ou 21h da véspera em Nova York, conforme a época);
+        // somar 7 horas cai sempre dentro do dia do pregão, em UTC.
+        for (const x of j?.results ?? []) {
+          const v = Number(x?.c);
+          if (Number.isFinite(x?.t) && v > 0) porDia.set(new Date(x.t + 7 * 3600 * SEG).toISOString().slice(0, 10), v);
+        }
+      } else {
+        for (const x of j?.prices ?? []) {
+          const v = Number(x?.[1]);
+          if (Number.isFinite(x?.[0]) && v > 0) porDia.set(new Date(x[0] - 3 * 3600 * SEG).toISOString().slice(0, 10), v);
+        }
+      }
+      const pontos = [...porDia].sort((a, b) => a[0].localeCompare(b[0]));
+      g = { ativo, periodo, fonte, moeda: b3 ? "BRL" : eua ? "USD" : moeda, pontos, atribuicao: b3 || eua ? null : "Powered by CoinGecko" };
+    }
+    g.buscado = this.agora();
+    this.sql.exec("INSERT INTO cache_externo (chave, valor, buscado) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, buscado = excluded.buscado",
+      k, JSON.stringify(g), this.agora());
+    return g;
   }
 
   // ---------- agenda de proventos ----------
