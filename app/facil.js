@@ -62,6 +62,12 @@
   const ler = (k, padrao) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? padrao; } catch { return padrao; } };
   const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem espaço: segue sem lembrar */ } };
   const proximoQuadro = (f) => requestAnimationFrame(() => requestAnimationFrame(f));
+  // Foco logo depois do que está acontecendo, sem esperar um quadro (aba em segundo plano adia quadros)
+  // e só se a pessoa não foi para outro campo nesse meio tempo.
+  function focarDepois(el, opcoes) {
+    const antes = document.activeElement;
+    setTimeout(() => { if (el && document.contains(el) && document.activeElement === antes) el.focus(opcoes); }, 0);
+  }
 
   // ---------- catálogo, recentes e últimos lançamentos ----------
   let indice = null, carregando = null;
@@ -503,7 +509,9 @@
     if (ftk.value && ST.real && !pedidoNl) preencherPreco(ftk.value.toUpperCase(), true);
     let escolhido = ftk.value.toUpperCase();
     // trocar de ativo troca o preço; escolher de novo o mesmo não mexe no que a pessoa escreveu
-    autocompletar(ftk, { aoEscolher: (it) => { preencherPreco(it.t, it.t !== escolhido); escolhido = it.t; TW.prevLanc(); proximoQuadro(() => fq.focus()); } });
+    autocompletar(ftk, { aoEscolher: (it) => { preencherPreco(it.t, it.t !== escolhido); escolhido = it.t; TW.prevLanc(); focarDepois(fq); } });
+    // com mouse e teclado, a lista já aparece ao abrir (carteira e usados há pouco); no toque, só quando tocar no campo
+    setTimeout(() => { if (document.activeElement === ftk && !ftk.value && matchMedia("(pointer: fine)").matches) ftk.click(); }, 0);
     fp.addEventListener("input", () => { fp.dataset.kwAuto = "0"; dica(fp, ""); });
     // quantidade escrita como valor ("R$ 1000", "1000 reais"): vira quantidade pelo preço
     const converter = () => {
@@ -580,8 +588,8 @@
       crescer();
     }
     TW.prevLanc();
-    if (!pedidoT && !pedidoNl) proximoQuadro(() => (ST.real ? ftk : (nl || ftk)).focus({ preventScroll: true }));
-    else if (pedidoT && !pedidoNl) proximoQuadro(() => fq.focus({ preventScroll: true }));
+    if (!pedidoT && !pedidoNl) focarDepois(ST.real ? ftk : (nl || ftk), { preventScroll: true });
+    else if (pedidoT && !pedidoNl) focarDepois(fq, { preventScroll: true });
   }
 
   // ---------- folha "Novo alerta" ----------
@@ -601,7 +609,7 @@
       TW.alPrev();
     };
     if (ST.real && !pedidoAlerta) { alt.value = ""; if (alv) alv.value = ""; TW.alPrev(); }
-    autocompletar(alt, { aoEscolher: (it) => { sugerir(it.t); proximoQuadro(() => alv && alv.focus()); } });
+    autocompletar(alt, { aoEscolher: (it) => { sugerir(it.t); focarDepois(alv); } });
     if (ST.real && alt.value) sugerir(alt.value.toUpperCase());
   }
 
@@ -707,6 +715,96 @@
       document.getElementById("cr")?.after(p);
     }
   }).observe(folha || document.body, { childList: true });
+
+  // ---------- folhas do app no lugar das janelas do navegador ----------
+  // KW.formulario({ titulo, texto, campos, botao, perigo, enviar }) abre uma folha com campos;
+  // enviar(valores) roda ao salvar: se lançar erro, a folha fica aberta com o erro e os valores.
+  // Devolve o que enviar devolveu, ou null se a pessoa fechou.
+  // Campo: { id, rotulo, tipo: texto|numero|dinheiro|data|mes|ativo|escolha|lista, valor, dica, opcoes:[[valor, rótulo]],
+  //          obrigatorio, sugestoes:[texto], validar(v, todos) => mensagem }
+  let nForm = 0;
+  KW.formulario = (op) => new Promise((resolver) => {
+    const f = "kwf" + ++nForm;
+    const campoHtml = (c) => {
+      const id = `${f}-${c.id}`;
+      const v = c.valor == null ? "" : String(c.valor);
+      if (c.tipo === "escolha") {
+        return `<div class="field"><span id="${id}-r">${esc(c.rotulo)}</span><div class="seg" role="radiogroup" aria-labelledby="${id}-r" data-kwf-escolha="${esc(c.id)}">${c.opcoes.map(([val, rot]) => `<button type="button" role="radio" aria-checked="${val === v}" aria-pressed="${val === v}" data-v="${esc(val)}">${esc(rot)}</button>`).join("")}</div>${c.dica ? `<small class="kw-dica">${esc(c.dica)}</small>` : ""}</div>`;
+      }
+      if (c.tipo === "lista") {
+        return `<label class="field"><span>${esc(c.rotulo)}</span><select id="${id}">${c.opcoes.map(([val, rot]) => `<option value="${esc(val)}" ${val === v ? "selected" : ""}>${esc(rot)}</option>`).join("")}</select>${c.dica ? `<small class="kw-dica">${esc(c.dica)}</small>` : ""}</label>`;
+      }
+      const tipo = { data: "date", mes: "month" }[c.tipo] || "text";
+      const modo = c.tipo === "numero" || c.tipo === "dinheiro" ? ' inputmode="decimal"' : "";
+      const lista = c.sugestoes ? ` list="${id}-l"` : "";
+      return `<label class="field"><span>${esc(c.rotulo)}</span><input id="${id}" type="${tipo}"${modo}${lista} value="${esc(v)}" autocomplete="off" ${c.placeholder ? `placeholder="${esc(c.placeholder)}"` : ""} enterkeyhint="next">${c.sugestoes ? `<datalist id="${id}-l">${c.sugestoes.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>` : ""}${c.dica ? `<small class="kw-dica">${esc(c.dica)}</small>` : ""}</label>`;
+    };
+    const perigo = op.perigo ? ' style="background:var(--dn);color:var(--bg);border-color:var(--dn)"' : "";
+    TW.abrir(`<div class="hd"><h2 id="sht">${esc(op.titulo)}</h2><button class="ib" data-close aria-label="Fechar">✕</button></div>${op.texto ? `<p class="sub" style="margin:-2px 0 14px">${esc(op.texto)}</p>` : ""}<div data-kwf="${f}">${(op.campos || []).map(campoHtml).join("")}</div><button class="btn pri wide" type="button" data-kwf-ok="${f}"${perigo}>${esc(op.botao || "Salvar")}</button>${op.rodape ? `<p class="note" style="margin-top:8px">${esc(op.rodape)}</p>` : ""}`);
+    const P = document.getElementById("shp");
+    const caixa = P.querySelector(`[data-kwf="${f}"]`);
+    let feito = false;
+    const fim = (v) => { if (feito) return; feito = true; vigia.disconnect(); resolver(v); };
+    const vigia = new MutationObserver(() => { if (!document.contains(caixa) || !document.getElementById("sh")?.classList.contains("open")) fim(null); });
+    vigia.observe(document.getElementById("sh"), { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
+    // escolhas (botões que se comportam como rádio)
+    caixa.querySelectorAll("[data-kwf-escolha]").forEach((g) => g.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      g.querySelectorAll("button").forEach((x) => { x.setAttribute("aria-pressed", String(x === b)); x.setAttribute("aria-checked", String(x === b)); });
+      g.dispatchEvent(new Event("change", { bubbles: true }));
+    }));
+    for (const c of op.campos || []) {
+      const el = document.getElementById(`${f}-${c.id}`);
+      if (c.tipo === "ativo" && el) autocompletar(el, { aoEscolher: (it) => c.aoEscolher && c.aoEscolher(it, ler()) });
+      if (c.aoMudar) (el || caixa.querySelector(`[data-kwf-escolha="${c.id}"]`))?.addEventListener("change", () => c.aoMudar(ler()));
+    }
+    function ler() {
+      const v = {};
+      for (const c of op.campos || []) {
+        if (c.tipo === "escolha") { v[c.id] = caixa.querySelector(`[data-kwf-escolha="${c.id}"] [aria-pressed=true]`)?.dataset.v ?? ""; continue; }
+        const el = document.getElementById(`${f}-${c.id}`);
+        const bruto = el ? el.value.trim() : "";
+        v[c.id] = c.tipo === "numero" || c.tipo === "dinheiro" ? (bruto ? KB.lerNumero(bruto) : null) : c.tipo === "ativo" ? bruto.toUpperCase() : bruto;
+      }
+      return v;
+    }
+    KW.formularioAberto = { ler, definir: (id, valor) => { const el = document.getElementById(`${f}-${id}`); if (el) { el.value = valor; } } };
+    const ok = P.querySelector(`[data-kwf-ok="${f}"]`);
+    ok.addEventListener("click", async () => {
+      const v = ler();
+      for (const c of op.campos || []) {
+        const x = v[c.id];
+        let msg = "";
+        if (c.obrigatorio && (x == null || x === "")) msg = c.faltou || `Preencha ${c.rotulo.toLowerCase()}.`;
+        else if ((c.tipo === "numero" || c.tipo === "dinheiro") && x != null && !(x >= 0)) msg = `${c.rotulo}: escreva um número, como 1.234,56.`;
+        else if (c.validar) msg = c.validar(x, v) || "";
+        if (msg) { if (c.tipo === "escolha") erroNaFolha(msg); else KW.erroNoCampo(`${f}-${c.id}`, msg); return; }
+      }
+      if (!op.enviar) { TW.fechar(); fim(v); return; }
+      const texto = ok.textContent;
+      ok.disabled = true; ok.textContent = op.enviando || "Salvando…";
+      try { const r = await op.enviar(v); fim(r === undefined ? v : r); TW.fechar(); }
+      catch (e) { ok.disabled = false; ok.textContent = texto; erroNaFolha((op.erro || "O Koiward não aceitou") + ": " + e.message + ". O que você preencheu continua aqui.", "Tentar de novo", () => ok.click()); }
+    });
+  });
+
+  /** Pergunta de sim ou não numa folha do app. Devolve "ok", "outro" (segundo botão) ou null. */
+  KW.confirmar = (op) => new Promise((resolver) => {
+    const perigo = op.perigo ? ' style="background:var(--dn);color:var(--bg);border-color:var(--dn)"' : "";
+    TW.abrir(`<div class="hd"><h2 id="sht">${esc(op.titulo)}</h2><button class="ib" data-close aria-label="Fechar">✕</button></div>${op.texto ? `<p class="sub" style="margin:-2px 0 14px;white-space:pre-line">${esc(op.texto)}</p>` : ""}<div class="${op.outro ? "" : "two"}" style="display:grid;gap:8px;${op.outro ? "" : "grid-template-columns:1fr 1fr"}"><button class="btn pri" type="button" data-kwc="ok"${perigo}>${esc(op.botao || "Confirmar")}</button>${op.outro ? `<button class="btn" type="button" data-kwc="outro">${esc(op.outro)}</button>` : ""}<button class="btn${op.outro ? " q" : ""}" type="button" data-kwc="nao">${esc(op.cancelar || "Cancelar")}</button></div>`);
+    const P = document.getElementById("shp");
+    let feito = false;
+    const fim = (v) => { if (feito) return; feito = true; vigia.disconnect(); resolver(v); };
+    const marca = P.querySelector("[data-kwc]");
+    const vigia = new MutationObserver(() => { if (!document.contains(marca) || !document.getElementById("sh")?.classList.contains("open")) fim(null); });
+    vigia.observe(document.getElementById("sh"), { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
+    P.querySelectorAll("[data-kwc]").forEach((b) => b.addEventListener("click", () => { const v = b.dataset.kwc; fim(v === "nao" ? null : v); TW.fechar(); }));
+    // o que não tem volta começa no Cancelar; o resto, no botão principal
+    focarDepois(P.querySelector(op.perigo ? '[data-kwc="nao"]' : '[data-kwc="ok"]'));
+  });
+
+  /** Mostra que algo foi feito e oferece desfazer (no lugar de perguntar antes). */
+  KW.feito = (texto, desfazer) => TW.toast(texto, desfazer || null);
 
   // A lista completa chega logo depois que o app abre, sem atrasar a primeira tela.
   (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => catalogo());
