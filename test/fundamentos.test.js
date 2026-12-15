@@ -229,3 +229,14 @@ test("alocação por setor e país: setor da CVM, BDR como exterior, o resto diz
   const sem = K.alocacao({ linhas: [{ t: "PETR4", v: 10, m: "B3" }] }, null);
   assert.equal(sem.setor[0].nome, "Sem setor na CVM");
 });
+
+test("revisão: banco sem dívida/patrimônio no comparador, 'sem dado' com cotação, ETF de fora como exterior, base ausente sem citar a CVM", () => {
+  const l = K.linhasComparacao([{ t: "EXMP3", e: { ...empresa, fin: 1, div: null, cx: null }, preco: 30 }, { t: "EXMP4", e: { ...empresa, pl: -5e6 }, preco: 30 }]);
+  const linha = (r) => [...l.find((x) => x.rotulo === r).valores];
+  assert.equal(linha("Dívida líq. / patrimônio")[0], "não se aplica");
+  assert.equal(linha("P/VP")[1], "sem dado");
+  const r = K.alocacao({ linhas: [{ t: "IVVB11", v: 10, m: "B3" }, { t: "HASH11", v: 5, m: "B3" }, { t: "PETR4", v: 20, m: "B3" }] }, null, true);
+  const p = Object.fromEntries(Array.from(r.pais, (g) => [g.nome, g.valor]));
+  assert.deepEqual(p, { "Exterior, por ETF da B3": 10, "Cripto (sem país)": 5, Brasil: 20 });
+  assert.equal(r.setor.some((g) => /CVM/.test(g.nome)), false);
+});

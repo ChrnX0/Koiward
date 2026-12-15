@@ -129,7 +129,7 @@
    * cripto, ETF ou fundo, que não têm demonstrativos). Cada linha: { rotulo, valores: [texto] }.
    */
   function linhasComparacao(entradas) {
-    const cel = (f) => entradas.map(({ t, e, preco }) => (e ? f(e, indicadores(e, preco, t), t) : "—"));
+    const cel = (f) => entradas.map(({ t, e, preco }) => (e ? f(e, indicadores(e, preco, t), t, preco) : "—"));
     const G = (e, v) => grande(v, e.moeda);
     return [
       { rotulo: "Período", valores: cel((e) => periodo(e).replace("12 meses até ", "12 m até ").replace("ano fiscal até ", "ano até ")) },
@@ -137,10 +137,10 @@
       { rotulo: "Lucro", valores: cel((e) => G(e, e.luc)) },
       { rotulo: "Margem líquida", valores: cel((e, i) => pct(i.margem)) },
       { rotulo: "ROE", valores: cel((e, i) => pct(i.roe)) },
-      { rotulo: "Dívida líq. / patrimônio", valores: cel((e, i) => (e.div == null ? "sem dado" : i.divLiqPl == null ? "sem dado" : vezes(i.divLiqPl))) },
+      { rotulo: "Dívida líq. / patrimônio", valores: cel((e, i) => (e.fin ? "não se aplica" : e.div == null || i.divLiqPl == null ? "sem dado" : vezes(i.divLiqPl))) },
       { rotulo: "Lucro cresceu", valores: cel((e) => crescLucroTexto(e.cresc)) },
-      { rotulo: "P/L", valores: cel((e, i, t) => (ehUnit(t) ? "unit" : i.pl != null ? vezes(i.pl) : i.plNegativo ? "lucro negativo" : "sem cotação")) },
-      { rotulo: "P/VP", valores: cel((e, i, t) => (ehUnit(t) ? "unit" : i.pvp != null ? vezes(i.pvp) : "sem cotação")) },
+      { rotulo: "P/L", valores: cel((e, i, t, preco) => (ehUnit(t) ? "unit" : i.pl != null ? vezes(i.pl) : i.plNegativo ? "lucro negativo" : preco > 0 ? "sem dado" : "sem cotação")) },
+      { rotulo: "P/VP", valores: cel((e, i, t, preco) => (ehUnit(t) ? "unit" : i.pvp != null ? vezes(i.pvp) : preco > 0 ? "sem dado" : "sem cotação")) },
     ];
   }
 
@@ -152,13 +152,18 @@
    * `caixa` e `rendaFixa` em reais. Setor das ações da B3 pelo cadastro da CVM; o que não tem
    * setor conhecido fica num grupo que diz isso, para a soma fechar em 100%.
    */
-  function alocacao({ linhas = [], caixa = 0, rendaFixa = 0 }, base) {
+  // Mesma lista de app/dolar.js: ETFs da B3 de índices de fora e de cripto.
+  const ETF_FORA = { IVVB11: "eua", SPXI11: "eua", NASD11: "eua", WRLD11: "eua", XINA11: "eua", HASH11: "cripto", QBTC11: "cripto", BITH11: "cripto", QETH11: "cripto", ETHE11: "cripto" };
+  function alocacao({ linhas = [], caixa = 0, rendaFixa = 0 }, base, semBase) {
     const pais = new Map(), setor = new Map();
     const somar = (m, nome, v, t) => { const g = m.get(nome) || { nome, valor: 0, ativos: [] }; g.valor += v; if (t) g.ativos.push(t); m.set(nome, g); };
     for (const { t, v, m } of linhas) {
       if (!(v > 0)) continue;
       const tt = String(t || "").replace(/F$/, "");
       if (m === "B3" && BDR.test(t)) { somar(pais, "Exterior, por BDR", v, t); somar(setor, "BDRs (sem setor)", v, t); continue; }
+      if (m === "B3" && ETF_FORA[tt] === "eua") { somar(pais, "Exterior, por ETF da B3", v, t); somar(setor, "Fundos, FIIs e ETFs (sem setor)", v, t); continue; }
+      if (m === "B3" && ETF_FORA[tt] === "cripto") { somar(pais, "Cripto (sem país)", v, t); somar(setor, "Cripto", v, t); continue; }
+      if (m === "B3" && semBase) { somar(pais, "Brasil", v, t); somar(setor, "Ações e fundos da B3 (setor ainda não carregado)", v, t); continue; }
       if (m === "B3") {
         somar(pais, "Brasil", v, t);
         const c = base && base.t ? base.t[tt] : null, e = c ? base.e[c] : null;

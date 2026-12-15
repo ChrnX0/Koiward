@@ -2188,6 +2188,7 @@
     const ativo = caixa.dataset.t;
     const outros = (comparaCom[ativo] || []).filter((x) => x !== ativo).slice(0, 2);
     const focado = caixa.contains(document.activeElement) ? document.activeElement : null;
+    if (!focoDepois && focado && !focado.id && focado.closest("#tw-comp-ind")) focoDepois = "#tw-comp-ind";
     if (!focoDepois && focado) focoDepois = focado.id ? "#" + focado.id : focado.dataset?.cper ? '[data-cper="' + focado.dataset.cper + '"]' : focado.dataset?.ctira ? '[data-ctira="' + focado.dataset.ctira + '"]' : focado.tagName === "svg" ? "svg" : null;
     const partes = [];
     // Quem entra na comparação: chips com o botão de tirar, e o campo para pôr mais um.
@@ -2266,7 +2267,7 @@
     const K = window.KoiwardFund;
     const todos = (caixa.dataset.todos || "").split(",").filter(Boolean);
     if (!K || todos.length < 2) { caixa.replaceChildren(); return; }
-    const mercadoDe = (t) => (A[t] && A[t].m) || (/^[A-Z]{4}\d{1,2}$/.test(t) ? "B3" : "EUA");
+    const mercadoDe = (t) => (A[t] && A[t].m) || mercado(t); // reconhece cripto e câmbio antes de supor EUA
     const precisa = new Set(todos.map((t) => (mercadoDe(t) === "B3" ? "fund" : mercadoDe(t) === "EUA" ? "eua" : null)).filter(Boolean));
     for (const q of precisa) lerBaseFund(q);
     const titulo = elem("h3", { classe: "lbl", texto: "Números das empresas, lado a lado" });
@@ -2274,7 +2275,7 @@
     if (bases.some((b) => b === "carregando" || !b)) { caixa.replaceChildren(titulo, elem("p", { classe: "sub small", role: "status", texto: "Carregando os números das empresas…" })); return; }
     if (bases.some((b) => b.erro)) {
       caixa.replaceChildren(titulo, elem("p", { classe: "sub small", texto: "Não consegui abrir os números das empresas agora. " }),
-        botao("Tentar de novo", () => { if (fundBase && fundBase.erro) fundBase = null; if (euaBase && euaBase.erro) euaBase = null; preencherIndComp(caixa); caixa.focus(); }, "btn sm q"));
+        elem("button", { type: "button", id: "tw-comp-ind-tentar", classe: "btn sm q", texto: "Tentar de novo", onclick: () => { if (fundBase && fundBase.erro) fundBase = null; if (euaBase && euaBase.erro) euaBase = null; preencherIndComp(caixa); caixa.focus(); } }));
       return;
     }
     const entradas = todos.map((t) => {
@@ -2801,7 +2802,8 @@
     const T = window.TW.totais();
     const linhas = T.r.filter((x) => !x.ign).map((x) => ({ t: x.t, v: x.v, m: A[x.t]?.m }));
     if (linhas.some((x) => x.m === "B3")) lerBaseFund("fund");
-    const r = K.alocacao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0 }, fundBase && fundBase.e ? fundBase : null);
+    const baseOk = fundBase && fundBase.e ? fundBase : null;
+    const r = K.alocacao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0 }, baseOk, !baseOk);
     if (!(r.total > 0)) { caixa.hidden = true; return; }
     caixa.hidden = false;
     const focoAba = caixa.contains(document.activeElement) && document.activeElement.dataset?.aba;
@@ -2822,9 +2824,11 @@
           elem("i", { estilo: "width:" + Math.max(1, p * 100).toFixed(1) + "%;background:light-dark(#257de0,#338ced)" })));
     }));
     const resto = grupos.length > 12 ? elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: "E mais " + (grupos.length - 12) + " grupos pequenos." }) : null;
-    const carregando = fundBase === "carregando" && abaSetor === "setor" ? elem("p", { classe: "sub small", role: "status", texto: "Carregando os setores da CVM…" }) : null;
+    const carregando = abaSetor !== "setor" || baseOk || !linhas.some((x) => x.m === "B3") ? null
+      : fundBase && fundBase.erro ? elem("p", { classe: "sub small" }, "Não consegui abrir os setores da CVM agora. ", botao("Tentar de novo", () => { fundBase = null; preencherSetor(caixa); caixa.querySelector('[data-aba="setor"]')?.focus(); }, "btn sm q"))
+      : elem("p", { classe: "sub small", role: "status", texto: "Carregando os setores da CVM…" });
     caixa.replaceChildren(...[elem("div", { classe: "hd" }, elem("h2", { id: "tw-setor-t", texto: "Onde está o seu dinheiro" })), abas, carregando, lista, resto,
-      nota((abaSetor === "setor" ? "Setor das ações da B3 como a empresa informa à CVM. Ações dos EUA, ETFs e fundos ainda não têm setor aqui. " : "País de onde vem o ativo: BDR conta como exterior. ") + "Inclui caixa e renda fixa. Mostra a divisão; não é recomendação.")].filter(Boolean));
+      nota((abaSetor === "setor" ? "Setor das ações da B3 como a empresa informa à CVM. Ações dos EUA, ETFs e fundos ainda não têm setor aqui. " : "País de onde vem o que está por baixo do ativo: BDR e ETF da B3 de índice de fora contam como exterior. ") + (window.KoiwardRF == null ? "A renda fixa ainda não carregou e não entrou. " : "Inclui caixa e renda fixa. ") + "Mostra a divisão; não é recomendação.")].filter(Boolean));
     if (focoAba) caixa.querySelector('[data-aba="' + focoAba + '"]')?.focus();
   }
 
@@ -3477,6 +3481,7 @@
     if (antes !== window.KoiwardRF.valor) {
       window.TW.redesenharAporte?.();
       const d = document.getElementById("tw-dolar"); if (d) preencherDolar(d);
+      const se = document.getElementById("tw-setor"); if (se && !se.contains(document.activeElement)) preencherSetor(se);
       // O teste de estresse soma a renda fixa no total: refaz, sem tirar o foco de quem estiver digitando.
       const e = document.getElementById("tw-estresse");
       if (e && !e.contains(document.activeElement)) preencherEstresse(e);
