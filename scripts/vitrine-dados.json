@@ -1448,8 +1448,12 @@
 ],
 "rendaFixa": [
 {
-"nome": "CDB Banco X 110% do CDI",
+"tipo": "CDB",
 "vencimento": "2027-03-02"
+},
+{
+"tipo": "Tesouro IPCA+",
+"vencimento": "2029-05-15"
 }
 ],
 "avisos": []
@@ -1492,7 +1496,7 @@
 ],
 "acompanho": [],
 "codigoNovo": {
-"codigo": "KG-7HQM-R2XA",
+"codigo": "KG-7HQM-R2XA-P9TC",
 "expira": "2026-12-17T18:00:00.000Z"
 }
 },
