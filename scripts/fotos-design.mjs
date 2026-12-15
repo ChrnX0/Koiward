@@ -22,7 +22,7 @@ mkdirSync(saida, { recursive: true });
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- navegador ----------
-const PORTA_CDP = 9333;
+const PORTA_CDP = 9351 + Math.floor(Math.random() * 40); // porta própria: outras threads usam 9333 no mesmo Dell
 const perfil = mkdtempSync(join(tmpdir(), "palco-edge-"));
 const nav = spawn(navegador, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
   `--remote-debugging-port=${PORTA_CDP}`, `--user-data-dir=${perfil}`, "about:blank"], { stdio: "ignore" });
