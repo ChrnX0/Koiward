@@ -1,7 +1,7 @@
 // Raio-X de taxas: contas à mão.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { taxasPagas, custodiaTesouro, projecao } from "../src/motor/taxas.js";
+import { taxasPagas, custodiaTesouro, projecao, umAnoAntes } from "../src/motor/taxas.js";
 import { criarSqlDeTeste } from "./apoio/sqlite-do.js";
 import { Coordenador } from "../src/worker/koiward.js";
 
@@ -20,6 +20,20 @@ test("taxas: por ano, últimos 12 meses, dólar pela PTAX e % do valor negociado
   assert.equal(r.operacoesComTaxa, 3);
   const s = taxasPagas([l("AAPL", "2026-06-01", 10, 100, 1, "USD")], () => null, "2026-12-15");
   assert.deepEqual(s.semDolar, ["AAPL"]);
+  assert.equal(s.operacoes, 0); // sem dólar, fora da conta
+  // Sem dólar e sem taxa: fica fora sem aviso.
+  assert.deepEqual(taxasPagas([l("AAPL", "2026-06-01", 10, 100, 0, "USD")], () => null, "2026-12-15").semDolar, []);
+});
+
+test("taxas: 12 meses é a mesma data um ano antes", () => {
+  assert.equal(umAnoAntes("2026-12-15"), "2025-12-15");
+  assert.equal(umAnoAntes("2028-02-29"), "2027-02-28");
+  const r = taxasPagas([l("A", "2025-12-15", 1, 10, 1), l("B", "2025-12-16", 1, 10, 2)], () => 5, "2026-12-15");
+  assert.equal(r.ultimos12.taxas, 2);
+});
+
+test("taxas: Renda+ e Educa+ ficam fora da custódia", () => {
+  assert.equal(custodiaTesouro([{ tipo: "tesouro-renda", bruto: 30000, venceu: false }, { tipo: "tesouro-educa", bruto: 30000, venceu: false }]).anual, 0);
 });
 
 test("taxas: custódia do Tesouro com a isenção do Selic até R$ 10 mil", () => {
@@ -50,6 +64,8 @@ test("motor: /api/taxas junta lançamentos, taxa anual declarada com o valor do 
   await pedir("POST", "/api/lancamentos", { ativo: "IVVB11", tipo: "compra", quantidade: 10, preco: 300, taxas: 5, data: "2026-05-05", moeda: "BRL" });
   assert.equal((await pedir("POST", "/api/taxas/anual", { ativo: "ivvb11", pct: 0.23 })).status, 200);
   assert.equal((await pedir("POST", "/api/taxas/anual", { ativo: "IVVB11", pct: 50 })).status, 400);
+  assert.equal((await pedir("POST", "/api/taxas/anual", { ativo: "IVVB11", pct: "0.2" })).status, 400);
+  assert.equal((await pedir("GET", "/api/taxas?valores=IVVB11:")).json.anuais[0].valor, null);
   const r = (await pedir("GET", "/api/taxas?valores=IVVB11:3200,lixo")).json;
   assert.equal(r.pagas.ultimos12.taxas, 5);
   assert.deepEqual(r.anuais, [{ ativo: "IVVB11", pct: 0.23, valor: 3200 }]);

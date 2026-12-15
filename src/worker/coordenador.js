@@ -1128,11 +1128,15 @@ export class Coordenador {
     let rf = null;
     try { rf = await this.rendaFixa(); } catch { avisos.push("Não consegui ler a renda fixa agora; a custódia do Tesouro ficou de fora."); }
     const tesouro = custodiaTesouro(rf?.titulos ?? []);
+    // O valor do Tesouro vem da marcação na curva: se faltou índice lá, a custódia herda o aviso.
+    if (tesouro.anual > 0) for (const a of rf?.avisos ?? []) avisos.push("Renda fixa: " + a);
     const valorDe = new Map();
-    for (const par of String(valores ?? "").split(",").slice(0, 60)) {
+    for (const par of String(valores ?? "").split(",").slice(0, 200)) {
       const [a, v] = par.split(":");
-      const ativo = String(a ?? "").trim().toUpperCase(), num = Number(v);
-      if (ATIVO.test(ativo) && Number.isFinite(num) && num >= 0 && num < 1e13) valorDe.set(ativo, num);
+      const ativo = String(a ?? "").trim().toUpperCase(), txt = String(v ?? "").trim();
+      if (!/^\d+(\.\d+)?$/.test(txt)) continue; // "IVVB11:" ou lixo: sem valor, não zero
+      const num = Number(txt);
+      if (ATIVO.test(ativo) && num < 1e13) valorDe.set(ativo, num);
     }
     const anuais = this.sql.exec("SELECT ativo, pct FROM custos_anuais ORDER BY ativo").toArray().map((c) => ({ ...c, valor: valorDe.get(c.ativo) ?? null }));
     let cdiAnual = null;
@@ -1148,11 +1152,15 @@ export class Coordenador {
 
   /** Taxa anual que a pessoa diz que um ETF ou fundo cobra (0 apaga). */
   custoAnual(corpo) {
-    const ativo = String(corpo?.ativo ?? "").trim().toUpperCase(), pct = Number(corpo?.pct);
+    const ativo = String(corpo?.ativo ?? "").trim().toUpperCase(), pct = corpo?.pct;
     if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
-    if (!Number.isFinite(pct) || pct < 0 || pct > 5) throw erro(400, "a taxa anual vai de 0% a 5%");
+    if (typeof pct !== "number" || !Number.isFinite(pct) || pct < 0 || pct > 5) throw erro(400, "a taxa anual vai de 0% a 5%");
     if (pct === 0) this.sql.exec("DELETE FROM custos_anuais WHERE ativo = ?", ativo);
-    else this.sql.exec("INSERT INTO custos_anuais (ativo, pct) VALUES (?, ?) ON CONFLICT(ativo) DO UPDATE SET pct = excluded.pct", ativo, pct);
+    else {
+      const ja = this.sql.exec("SELECT 1 FROM custos_anuais WHERE ativo = ?", ativo).toArray().length;
+      if (!ja && this.sql.exec("SELECT COUNT(*) AS n FROM custos_anuais").one().n >= 200) throw erro(400, "limite de 200 taxas anuais");
+      this.sql.exec("INSERT INTO custos_anuais (ativo, pct) VALUES (?, ?) ON CONFLICT(ativo) DO UPDATE SET pct = excluded.pct", ativo, pct);
+    }
     return { ok: true };
   }
 
