@@ -49,7 +49,7 @@ let carteiraAtual = "todas", usuario = {}, proventos = null, historico = null;
 const ST = { real: true, r: "carteira" };
 const NOME_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const hoje = () => "2026-12-15";
-const num = (x) => parseFloat(String(x).replace(/\./g, "").replace(",", "."));
+function num(s){s=String(s).trim().replace(/\\s/g,'');if(s.includes(','))return parseFloat(s.replace(/\\./g,'').replace(',','.'));if(/^[1-9]\\d{0,2}(\\.\\d{3})+$/.test(s))return parseFloat(s.replace(/\\./g,''));return parseFloat(s)} // igual ao de app/index.html
 const carteiraDeLancar = () => "principal";
 ${funcoes}
 window.desenhar = (c) => { const m = document.getElementById("main"); m.replaceChildren();
