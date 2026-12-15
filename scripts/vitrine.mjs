@@ -33,7 +33,8 @@ function funcao(nomeCompleto) {
   return deIndex ? `const ${nome} = (() => { const brl = brlIndex; return ${corpo}; })();` : corpo;
 }
 
-const cenarios = JSON.parse(readFileSync(new URL("./vitrine-dados.json", import.meta.url), "utf8"));
+const filtro = process.argv[4]; // prefixo opcional: só os cenários cujo nome começa com ele
+const cenarios = JSON.parse(readFileSync(new URL("./vitrine-dados.json", import.meta.url), "utf8")).filter((c) => !filtro || c.nome.startsWith(filtro));
 /** Copia um trecho de dados.js entre duas linhas de comentário (inclui a primeira). */
 function trecho(de, ate) {
   const i = dados.indexOf(de), j = dados.indexOf(ate, i + 1);
@@ -85,21 +86,22 @@ ws.addEventListener("message", (m) => {
   if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); }
   if (d.method === "Runtime.exceptionThrown") erros.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
 });
-const cdp = (method, params = {}) => new Promise((r) => { const n = ++id; pend.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+// Cada chamada tem 20 s: um quadro que trava o navegador vira erro com o nome do cenário, não uma espera sem fim.
+const cdp = (method, params = {}) => new Promise((r, rej) => { const n = ++id; pend.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); setTimeout(() => { if (pend.delete(n)) rej(new Error("sem resposta em 20 s: " + method)); }, 20000); });
 await cdp("Runtime.enable"); await cdp("Page.enable");
 await cdp("Page.navigate", { url: "file:///" + arquivo.replace(/\\/g, "/") }); await espera(1200);
 for (const largura of [390, 900]) {
   await cdp("Emulation.setDeviceMetricsOverride", { width: largura, height: 900, deviceScaleFactor: 1, mobile: largura < 600 });
   for (const tema of ["light", "dark"]) {
     await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: tema }] });
-    for (const c of cenarios) {
+    for (const c of cenarios) try {
       const r = await cdp("Runtime.evaluate", { expression: `desenhar(${JSON.stringify(c)}); document.getElementById("main").scrollHeight`, returnByValue: true });
       const altura = Math.min(2400, (r.result?.result?.value ?? 900) + 32);
       await cdp("Emulation.setDeviceMetricsOverride", { width: largura, height: altura, deviceScaleFactor: 1, mobile: largura < 600 });
       await espera(150);
       const foto = await cdp("Page.captureScreenshot", { format: "png" });
       writeFileSync(join(saida, `${c.nome}-${tema}-${largura}.png`), Buffer.from(foto.result.data, "base64"));
-    }
+    } catch (e) { erros.push(c.nome + " " + tema + " " + largura + ": " + e.message); }
   }
 }
 console.log("capturas em", saida, "erros:", JSON.stringify(erros));

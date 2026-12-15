@@ -1,0 +1,24 @@
+{
+  "id": "massive-eua",
+  "nome": "Massive, ex-Polygon (chave da pessoa)",
+  "conferida": false,
+  "observacao": "Formato tirado da documentação oficial (massive.com/docs/rest/stocks/aggregates/previous-day-bar, lida em 15/12/2026); o endereço existe e pede chave (HTTP 401 sem chave, pelo Dell em 15/12), mas ainda não houve chamada real com chave. Plano grátis Stocks Basic (massive.com/pricing, lido em 15/12): 5 consultas por minuto, fim do dia, 2 anos de histórico, uso individual. Os termos para pessoa física (massive.com/legal/individuals-terms-of-service, seções 3.3 e 7) permitem usar a credencial num serviço de terceiro que processa os dados só em nome da pessoa: é o caso do Koiward com a chave de cada um.",
+  "tipo": "http",
+  "docs": "https://massive.com/docs/rest/stocks/aggregates/previous-day-bar",
+  "http": { "url": "https://api.massive.com/v2/aggs/ticker/{ativo}/prev?adjusted=false" },
+  "chave": { "onde": "query", "nome": "apiKey" },
+  "resposta": {
+    "lista": "results",
+    "campoAtivo": "T",
+    "preco": "c",
+    "hora": "t",
+    "formatoHora": "epoch_ms",
+    "moedaFixa": "USD"
+  },
+  "tipos": ["cotacao"],
+  "mercados": ["EUA"],
+  "atrasoDeclaradoMs": 518400000,
+  "licenca": { "redistribuir": false, "escopo": "usuario", "comercial": false },
+  "cota": { "porMinuto": 5 },
+  "canario": ["AAPL"]
+}

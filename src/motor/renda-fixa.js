@@ -5,7 +5,8 @@
 export const TIPOS = {
   cdb: "CDB", rdb: "RDB", lci: "LCI", lca: "LCA", lc: "Letra de Câmbio", lcd: "LCD", lh: "Letra Hipotecária",
   poupanca: "Poupança", debenture: "Debênture", cri: "CRI", cra: "CRA", lf: "Letra Financeira",
-  "tesouro-selic": "Tesouro Selic", "tesouro-ipca": "Tesouro IPCA+", "tesouro-pre": "Tesouro Prefixado", outro: "Outro",
+  "tesouro-selic": "Tesouro Selic", "tesouro-ipca": "Tesouro IPCA+", "tesouro-pre": "Tesouro Prefixado",
+  "tesouro-renda": "Tesouro Renda+", "tesouro-educa": "Tesouro Educa+", outro: "Outro",
 };
 // Produtos com garantia do FGC (lista de fgc.org.br/sobre-garantia-fgc, lida em 14/12/2026).
 export const COBERTOS_FGC = new Set(["cdb", "rdb", "lci", "lca", "lc", "lcd", "lh", "poupanca"]);
@@ -17,7 +18,7 @@ export const LIMITE_FGC = 250000;
 /** Indexador que faz sentido para cada tipo, se a pessoa não disser. */
 export function indexadorPadrao(tipo) {
   if (tipo === "tesouro-selic") return "cdi";
-  if (tipo === "tesouro-ipca") return "ipca";
+  if (tipo === "tesouro-ipca" || tipo === "tesouro-renda" || tipo === "tesouro-educa") return "ipca";
   if (tipo === "tesouro-pre") return "pre";
   if (tipo === "poupanca") return "poupanca";
   return "cdi";
