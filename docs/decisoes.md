@@ -248,3 +248,9 @@ Pedido do Paulo: "facilidade em tudo... auto completar... o sistema tem q trabal
 - Fora da faixa vira item em Precisa de você, não aviso no celular. Motivo: o motor ainda não calcula o peso da carteira; prometer aviso seria mentir.
 - Desdobramento não mexe nos alertas sozinho; só avisa. Motivo: não dá para saber se o alerta foi criado antes ou depois da data ex.
 
+## 15/12, madrugada: importar a B3 com prévia e pelo Compartilhar (rodada 8)
+
+- O arquivo compartilhado abre a prévia e espera o toque em Importar. Motivo: um arquivo que chega de fora não pode virar lançamento sozinho.
+- A guarda do arquivo vale 30 minutos, é limpa a cada envio e some ao sair da conta. Motivo: duas pessoas no mesmo aparelho não podem ver o extrato uma da outra.
+- Desfazer a importação é tudo ou nada. Motivo: apagar metade deixaria posições que não fecham.
+
