@@ -1361,7 +1361,8 @@
   // Arrastar o dedo ou o mouse (ou as setas do teclado) mostra o preço de cada dia; a tabela tem todos os números.
   const PERIODOS = [["1m", "1M", "1 mês"], ["3m", "3M", "3 meses"], ["1a", "1A", "1 ano"], ["5a", "5A", "5 anos"]];
   const precosCache = new Map(); // "ATIVO:periodo:moeda" -> resposta do motor | { erro } | "carregando"
-  let periodoPreco = "3m";
+  const periodoPor = { brapi: "3m", coingecko: "3m" }; // por fonte: o 1A do CoinGecko não vira pedido recusado na brapi
+  const fonteDe = (ativo) => (mercado(ativo) === "B3" ? "brapi" : "coingecko");
   const moedaPos = {}; // ativo -> moeda dos lançamentos (para a linha do preço médio)
   function quadroPrecos() {
     if (!usuario || !ST.real || !String(ST.r || "").startsWith("ativo-")) return;
@@ -1380,17 +1381,25 @@
     api("GET", "/api/precos?ativo=" + encodeURIComponent(ativo) + "&periodo=" + periodo + "&moeda=" + moeda)
       .then((j) => precosCache.set(k, j))
       .catch((e) => precosCache.set(k, { erro: e.message || "falha", status: e.status }))
-      .finally(() => { if (caixa.isConnected && periodoPreco === periodo) preencherPrecos(caixa, null, true); });
+      .finally(() => {
+        // A tela pode ter sido redesenhada durante a busca: vale o quadro que está na página agora.
+        const c = document.getElementById("tw-precos");
+        if (c && c.dataset.t === ativo && periodoPor[fonteDe(ativo)] === periodo) preencherPrecos(c, null, true);
+      });
   }
   function preencherPrecos(caixa, focoDepois, chegou) {
-    const ativo = caixa.dataset.t;
+    const ativo = caixa.dataset.t, fonteId = fonteDe(ativo);
+    let periodoPreco = periodoPor[fonteId];
+    // Quem estava com o foco dentro do quadro continua nele depois do redesenho (o mesmo botão, ou o gráfico).
+    const focado = caixa.contains(document.activeElement) ? document.activeElement : null;
+    if (!focoDepois && focado) focoDepois = focado.dataset?.per ? '[data-per="' + focado.dataset.per + '"]' : focado.tagName === "svg" ? "svg" : '[data-per="' + periodoPreco + '"]';
     const { k, moeda } = chavePrecos(ativo, periodoPreco);
     let r = precosCache.get(k);
     if (r === undefined) { buscarPrecos(caixa, ativo, periodoPreco); r = "carregando"; }
     const nomePeriodo = PERIODOS.find((p) => p[0] === periodoPreco)[2];
     const seg = elem("div", { classe: "seg", role: "group", "aria-label": "Período do gráfico" },
       PERIODOS.map(([id, rot, nome]) => elem("button", { type: "button", "aria-pressed": String(id === periodoPreco), "aria-label": nome, "data-per": id, texto: rot,
-        onclick: () => { if (periodoPreco === id) return; periodoPreco = id; preencherPrecos(caixa, '[data-per="' + id + '"]'); } })));
+        onclick: () => { if (periodoPreco === id) return; periodoPor[fonteId] = id; preencherPrecos(caixa, '[data-per="' + id + '"]'); } })));
     const partes = [];
     const anterior = caixa.querySelector(".tw-precos-graf");
     const fonte = mercado(ativo) === "B3" ? "brapi" : "CoinGecko";
@@ -1405,7 +1414,7 @@
         ? "A " + fonte + " recusou a sua chave. Confira a chave em Ajustes, Fontes de dados."
         : r.status === 429 ? "O limite do seu plano na " + fonte + " foi atingido por agora. Tente mais tarde." : "Não consegui buscar o histórico agora (" + r.erro + ")." }),
         elem("div", { classe: "row", estilo: "gap:8px;margin-top:8px" },
-          botao("Tentar de novo", () => { precosCache.delete(k); preencherPrecos(caixa, ".tw-precos-de-novo"); }, "btn sm tw-precos-de-novo"),
+          botao("Tentar de novo", () => { precosCache.delete(k); preencherPrecos(caixa, '[data-per="' + periodoPreco + '"]'); }, "btn sm"),
           chave ? elem("a", { href: "#dados", classe: "btn sm q", texto: "Abrir Ajustes" }) : null));
     } else if (r.semFonte) {
       partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "Ainda não há fonte grátis de histórico para " + ativo + " no Koiward. Ações e FIIs da B3 vêm pela brapi; cripto, pelo CoinGecko." }));
@@ -1417,7 +1426,7 @@
     } else if (r.foraDoPlano) {
       const ate = r.fonte === "brapi" ? ["3m", "3 meses"] : ["1a", "1 ano"];
       partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "O plano grátis " + (r.fonte === "brapi" ? "da brapi" : "do CoinGecko") + " vai até " + ate[1] + " de histórico." }),
-        botao("Ver " + ate[1], () => { periodoPreco = ate[0]; preencherPrecos(caixa, '[data-per="' + ate[0] + '"]'); }, "btn sm"));
+        botao("Ver " + ate[1], () => { periodoPor[fonteId] = ate[0]; preencherPrecos(caixa, '[data-per="' + ate[0] + '"]'); }, "btn sm"));
     } else if (!r.pontos || r.pontos.length < 2) {
       partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "A " + fonte + " não tem fechamentos de " + ativo + " em " + nomePeriodo + "." }));
     } else {
@@ -1426,7 +1435,7 @@
     }
     caixa.replaceChildren(...(r.semFonte || r.semChave ? [] : [seg]), ...partes);
     if (focoDepois) caixa.querySelector(focoDepois)?.focus();
-    if (chegou && r !== "carregando" && caixa.contains(document.activeElement)) anunciar(r.erro ? "Falhou a busca do histórico." : "Gráfico de " + nomePeriodo + " pronto.");
+    if (chegou && r !== "carregando" && focado) anunciar(r.erro ? "Falhou a busca do histórico." : "Gráfico de " + nomePeriodo + " pronto.");
   }
   // O desenho usa a largura real (o texto não estica); se a tela muda de largura, redesenha.
   function vigiarLargura(caixa) {
@@ -1443,7 +1452,8 @@
     const sim = moeda === "BRL" ? "R$ " : "US$ ";
     const casas = (v) => (v >= 1000 ? 0 : v >= 1 ? 2 : 4);
     const din = (v) => sim + v.toLocaleString("pt-BR", { minimumFractionDigits: casas(v), maximumFractionDigits: casas(v) });
-    const pos = POS[ativo], medio = pos && pos[0] > 0 && (moedaPos[ativo] || moeda) === moeda ? pos[1] : null;
+    // No modo privado a linha do preço médio contaria se a posição está no lucro: não desenha.
+    const pos = POS[ativo], medio = !document.body.classList.contains("priv") && pos && pos[0] > 0 && (moedaPos[ativo] || moeda) === moeda ? pos[1] : null;
     const vals = pts.map((p) => p[1]);
     let y0 = Math.min(...vals, ...(medio ? [medio] : [])), y1 = Math.max(...vals, ...(medio ? [medio] : []));
     const folga = (y1 - y0) * 0.08 || y1 * 0.02 || 1; y0 -= folga; y1 += folga;

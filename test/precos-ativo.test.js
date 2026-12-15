@@ -83,8 +83,33 @@ test("cripto pelo CoinGecko: chave no cabeçalho, moeda pedida, último ponto do
   assert.equal(pedidos[0].url, "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=brl&days=90&interval=daily");
   assert.equal(pedidos[0].cab["x-cg-demo-api-key"], "CG-da-ana");
   assert.deepEqual(r.pontos, [["2026-09-16", 392346], ["2026-12-14", 262934]]); // o ponto "agora" (22h34 de Brasília) substitui o da meia-noite UTC do mesmo dia
-  assert.ok(true);
   assert.equal(r.atribuicao, "Powered by CoinGecko");
   assert.equal((await pedir("GET", "/api/precos?ativo=BTC&periodo=5a")).json.foraDoPlano, true);
   assert.equal(pedidos.length, 1);
+});
+
+test("fonte que não responde vira erro sem a chave; chave nova apaga o \"fora do plano\" guardado", async () => {
+  const pedidos = [];
+  let modo = "trava";
+  const env = { SEGREDO_COFRE: "c".repeat(40), __relogio: () => Date.UTC(2026, 11, 15, 12),
+    __fetch: async (url) => {
+      pedidos.push(String(url));
+      if (modo === "trava") throw new Error("fetch failed: " + url);
+      return { ok: false, status: 403, json: async () => ({}) };
+    } };
+  const co = new Coordenador({ storage: { sql: criarSqlDeTeste(), setAlarm: async () => {}, deleteAlarm: async () => {} } }, env);
+  const pedir = async (metodo, caminho, corpo) => {
+    const r = await co.fetch(new Request(`https://interno${caminho}`, { method: metodo,
+      headers: { "x-koiward-uid": "ana", "content-type": "application/json" }, body: corpo ? JSON.stringify(corpo) : undefined }));
+    return { status: r.status, json: await r.json() };
+  };
+  await pedir("POST", "/api/fontes", { catalogo: "brapi-cotacao", chave: "segredo-da-ana" });
+  const r = await pedir("GET", "/api/precos?ativo=VALE3&periodo=3m");
+  assert.equal(r.status, 502); assert.match(r.json.erro, /não respondeu/); assert.ok(!JSON.stringify(r.json).includes("segredo-da-ana"));
+  modo = "plano";
+  assert.equal((await pedir("GET", "/api/precos?ativo=VALE3&periodo=1a")).json.foraDoPlano, true);
+  await pedir("POST", "/api/fontes", { catalogo: "brapi-cotacao", chave: "chave-do-plano-pago" });
+  const antes = pedidos.length;
+  await pedir("GET", "/api/precos?ativo=VALE3&periodo=1a");
+  assert.equal(pedidos.length, antes + 1); // perguntou de novo com a chave nova
 });

@@ -281,6 +281,7 @@ export class Coordenador {
       f.id, JSON.stringify(f), cifrada);
     this.mercado = null; // remonta o motor com a fonte nova
     this.ultimoTeste?.delete(f.id); // chave nova: o teste logo depois de guardar sempre vale
+    this.esquecerPrecos(); // chave ou plano novo: "fora do plano" e erros guardados não valem mais
     this.clientesMcp = null; // e abre de novo as conversas MCP (a chave pode ter mudado)
     this.sql.exec("DELETE FROM mcp_aprovadas WHERE fonte = ?", f.id); // salvar de novo = aprovar a definição atual
     return { ok: true, id: f.id, quarentena: !CATALOGO.has(f.id) };
@@ -317,6 +318,7 @@ export class Coordenador {
     const existia = this.sql.exec("SELECT id FROM fontes_pessoa WHERE id = ?", id).toArray().length > 0;
     this.sql.exec("DELETE FROM fontes_pessoa WHERE id = ?", id);
     this.ultimoTeste?.delete(id);
+    this.esquecerPrecos();
     this.sql.exec("DELETE FROM mcp_aprovadas WHERE fonte = ?", id);
     this.mercado = null;
     this.clientesMcp = null;
@@ -639,6 +641,7 @@ export class Coordenador {
   }
 
   // ---------- gráfico de preço de um ativo ----------
+  esquecerPrecos() { this.sql.exec("DELETE FROM cache_externo WHERE chave LIKE 'precos:%'"); }
   /**
    * Fechamentos diários de um ativo, pela chave da própria pessoa: B3 pela brapi, cripto pelo CoinGecko.
    * Guardado por 6 horas por ativo e período (cada busca gasta a cota da pessoa); recusa do plano, por 24 horas.
@@ -675,7 +678,11 @@ export class Coordenador {
     const url = b3
       ? `https://brapi.dev/api/quote/${ativo}?range=${p.brapi}&interval=${p.intervalo}&token=${encodeURIComponent(chave)}`
       : `https://api.coingecko.com/api/v3/coins/${idGecko}/market_chart?vs_currency=${moeda.toLowerCase()}&days=${p.dias}&interval=daily`;
-    const r = await this.fetchExterno(url, { headers: { accept: "application/json", ...(b3 ? {} : { "x-cg-demo-api-key": chave }) }, redirect: "manual" });
+    const nomeFonte = b3 ? "brapi" : "CoinGecko";
+    let r;
+    try {
+      r = await this.fetchExterno(url, { headers: { accept: "application/json", ...(b3 ? {} : { "x-cg-demo-api-key": chave }) }, redirect: "manual", signal: AbortSignal.timeout(8000) });
+    } catch { throw erro(502, `a ${nomeFonte} não respondeu a tempo`); } // a mensagem crua poderia levar a URL com a chave
     let g;
     if (r.status === 401) throw erro(502, `a ${b3 ? "brapi" : "CoinGecko"} recusou a sua chave`);
     if (r.status === 400 || r.status === 403 || (!b3 && r.status === 422)) {
@@ -683,7 +690,7 @@ export class Coordenador {
     } else if (r.status === 429) throw erro(429, `a ${b3 ? "brapi" : "CoinGecko"} pediu um intervalo: o limite do seu plano foi atingido por agora`);
     else if (!r.ok) throw erro(502, `a ${b3 ? "brapi" : "CoinGecko"} respondeu HTTP ${r.status}`);
     else {
-      const j = await r.json();
+      const j = await r.json().catch(() => { throw erro(502, `a ${nomeFonte} mandou uma resposta que não entendi`); });
       const porDia = new Map();
       if (b3) {
         for (const x of j?.results?.[0]?.historicalDataPrice ?? []) {
