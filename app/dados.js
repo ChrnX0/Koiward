@@ -56,6 +56,9 @@
   // motor, "nd" diz ao desenho para não mostrar variação nem minigráfico.
   function garantirAtivo(ativo, moeda) {
     if (!A[ativo]) A[ativo] = { n: ativo, m: mercado(ativo, moeda), k: "Ação", p: 0, d: 0, w: 0, s: 2 };
+    // Ativo criado antes por uma lista (pelo código só) pode ter o mercado errado: corrige enquanto não tem cotação.
+    else if (!A[ativo].real && moeda) A[ativo].m = mercado(ativo, moeda);
+    if (moeda) A[ativo].moedaPos = moeda;
     A[ativo].nd = 1;
     return A[ativo];
   }
@@ -143,7 +146,8 @@
         const a = garantirAtivo(p.ativo, p.moeda);
         // Até chegar a cotação, a posição vale o que custou (o desenho traz preços de
         // exemplo, como BTC a 96.400, que não podem entrar no patrimônio de ninguém).
-        if (!a.real) { a.p = APARELHO ? APARELHO.precoProvisorio(p) : p.precoMedio; a.d = 0; a.w = 0; a.porCusto = 1; }
+        // O preço provisório é o preço médio, na moeda dos lançamentos.
+        if (!a.real) { a.p = APARELHO ? APARELHO.precoProvisorio(p) : p.precoMedio; a.d = 0; a.w = 0; a.porCusto = 1; a.moedaCot = p.moeda; }
       }
       // O motor guarda alerta de cripto em dólar (BTC-USD); a tela mostra BTC.
       ST.rAl = (alertas || []).map((a) => ({ ...a, motor: a.ativo, ativo: a.ativo.replace(/-USD$/, "") }));
@@ -1129,8 +1133,9 @@
 
   function preencherDolar(caixa) {
     const T = window.TW.totais();
-    const linhas = T.r.filter((x) => !x.ign).map((x) => ({ t: x.t, v: x.v, m: A[x.t]?.m }));
-    const e = window.KoiwardDolar.exposicao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.liquido || 0 });
+    const linhas = T.r.filter((x) => !x.ign).map((x) => ({ t: x.t, v: x.v, m: A[x.t]?.m, moeda: A[x.t]?.moedaCot }));
+    const rf = window.KoiwardRF?.valor || 0;
+    const e = window.KoiwardDolar.exposicao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: rf });
     if (!(e.total > 0)) { caixa.hidden = true; return; }
     caixa.hidden = false;
     const pct = (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: v < 10 ? 1 : 0 }) + "%";
@@ -1138,11 +1143,11 @@
       elem("div", { classe: "hd" }, elem("h2", { id: "tw-dolar-t", texto: "Quanto anda com o dólar" })),
     ];
     if (!(e.dolar > 0)) {
-      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada da sua carteira depende do dólar hoje: está tudo em reais." }));
+      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada do que o Koiward reconhece como dólar está na sua carteira." }));
     } else {
       filhos.push(
         elem("p", { classe: "mid", estilo: "margin:6px 0 2px", texto: pct(e.pct) }),
-        elem("p", { classe: "sub small money", texto: "do patrimônio: " + brl(e.dolar) + " de " + brl(e.total) + (window.KoiwardRF?.liquido > 0 ? ", contando a renda fixa" : "") }),
+        elem("p", { classe: "sub small money", texto: "do patrimônio: " + brl(e.dolar) + " de " + brl(e.total) + (rf > 0 ? ", somando a renda fixa (" + brl(rf) + "), que o total do topo não inclui" : "") + "." }),
         elem("div", { classe: "bar", "aria-hidden": "true", estilo: "margin:12px 0 4px;background:var(--s3);overflow:hidden" },
           elem("i", { estilo: "width:" + Math.min(100, e.pct).toFixed(1) + "%;background:var(--c2, var(--sig))" })));
       for (const p of e.partes) {
@@ -1406,9 +1411,9 @@
     const ativos = visiveis.filter((t) => !t.venceu);
     const s = (k) => ativos.reduce((x, t) => x + t[k], 0);
     // O aporte por classe avisa que a renda fixa fica fora dos pesos.
-    const antes = window.KoiwardRF?.liquido;
-    window.KoiwardRF = { titulos: ativos.length, liquido: s("liquido") };
-    if (antes !== window.KoiwardRF.liquido) {
+    const antes = window.KoiwardRF?.valor;
+    window.KoiwardRF = { titulos: ativos.length, valor: s("bruto") }; // o "Hoje" do quadro da renda fixa
+    if (antes !== window.KoiwardRF.valor) {
       window.TW.redesenharAporte?.();
       const d = document.getElementById("tw-dolar"); if (d) preencherDolar(d);
     }

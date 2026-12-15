@@ -39,3 +39,13 @@ test("dólar: câmbio conta só o dólar (euro não)", () => {
   assert.equal(r.dolar, 1000);
   assert.equal(r.total, 2000);
 });
+
+test("revisão: câmbio pelo código, stablecoin pelo código, ativo cotado em dólar fora da lista", () => {
+  const r = exposicao({ linhas: [
+    { t: "EURBRL", v: 1000, m: "EUA" }, { t: "USDBRL", v: 1000, m: "EUA" }, // mercado errado vindo de uma lista
+    { t: "DAI", v: 500, m: "EUA" }, { t: "IVV", v: 2000, m: "B3", moeda: "USD" }, { t: "IVVB11", v: 3000, m: "B3", moeda: "BRL" },
+  ] });
+  assert.equal(r.dolar, 3500);
+  assert.equal(JSON.stringify(r.partes.find((p) => p.grupo === "estavel").ativos), '["USDBRL","DAI"]');
+  assert.equal(JSON.stringify(r.partes.find((p) => p.grupo === "eua").ativos), '["IVV"]');
+});

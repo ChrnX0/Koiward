@@ -3,11 +3,11 @@
 (function (raiz) {
   "use strict";
   const BDR = /^[A-Z]{4}(3[2-5]|39)F?$/; // mesmo padrão de src/motor/ir.js
-  const ESTAVEL = new Set(["USDT", "USDC"]);
+  const ESTAVEL = new Set(["USDT", "USDC", "DAI", "PYUSD", "FDUSD", "TUSD", "USDE"]);
 
   /**
    * @param {{linhas: Array<{t: string, v: number, m: string}>, caixa?: number, rendaFixa?: number}} e
-   *   linhas: posições em reais (v) com o mercado do app (m: "B3", "EUA", "Cripto"...)
+   *   linhas: posições em reais (v) com o mercado do app (m: "B3", "EUA", "Cripto"...) e a moeda da cotação (moeda)
    */
   function exposicao({ linhas = [], caixa = 0, rendaFixa = 0 }) {
     const grupos = { eua: [], bdr: [], cripto: [], estavel: [] };
@@ -17,12 +17,14 @@
       if (!(v > 0)) continue; // vendida a descoberto ou sem preço: fora da conta
       total += v;
       const t = String(x.t).toUpperCase().replace(/-USD$/, "");
-      if (x.m === "Cripto") (ESTAVEL.has(t) ? grupos.estavel : grupos.cripto).push({ t, v });
-      else if (x.m === "EUA") grupos.eua.push({ t, v });
+      if (ESTAVEL.has(t)) grupos.estavel.push({ t, v });
+      else if (x.m === "Cripto") grupos.cripto.push({ t, v });
+      else if (/^(USD|EUR)BRL$/.test(t)) { if (t.startsWith("USD")) grupos.estavel.push({ t, v }); }
       else if (x.m === "B3" && BDR.test(t)) grupos.bdr.push({ t, v });
-      else if (x.m === "Câmbio" && t.startsWith("USD")) grupos.estavel.push({ t, v });
+      // Fora da B3, ou cotado em dólar (ETF americano lançado em reais, por exemplo).
+      else if (x.m === "EUA" || x.moeda === "USD") grupos.eua.push({ t, v });
     }
-    const NOMES = { eua: "Ações e ETFs nos EUA", bdr: "BDRs na B3", cripto: "Cripto cotada em dólar", estavel: "Dólar e stablecoins" };
+    const NOMES = { eua: "Ações, ETFs e outros cotados em dólar", bdr: "BDRs na B3", cripto: "Cripto cotada em dólar", estavel: "Dólar e stablecoins" };
     const partes = Object.entries(grupos).filter(([, l]) => l.length).map(([k, l]) => ({
       grupo: k, nome: NOMES[k],
       valor: Math.round(l.reduce((s, x) => s + x.v, 0) * 100) / 100,
