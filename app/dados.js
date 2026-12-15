@@ -1906,13 +1906,13 @@
   // ---------- números da empresa e fatos relevantes (dados abertos da CVM) ----------
   // Base pública (app/fundamentos.json e app/fatos.json, montadas por scripts/montar-fundamentos.mjs).
   // Não pede login nem chave: é o que a empresa declarou à CVM. P/L e P/VP usam a cotação da tela.
-  let fundBase = null, fatosBase = null; // null | "carregando" | objeto | { erro }
+  let fundBase = null, fatosBase = null, euaBase = null; // null | "carregando" | objeto | { erro }
   function lerBaseFund(qual) {
-    const atual = qual === "fatos" ? fatosBase : fundBase;
+    const atual = qual === "fatos" ? fatosBase : qual === "eua" ? euaBase : fundBase;
     if (atual) return;
-    const marcar = (v) => { if (qual === "fatos") fatosBase = v; else fundBase = v; };
+    const marcar = (v) => { if (qual === "fatos") fatosBase = v; else if (qual === "eua") euaBase = v; else fundBase = v; };
     marcar("carregando");
-    fetch(qual === "fatos" ? "/fatos.json" : "/fundamentos.json")
+    fetch(qual === "fatos" ? "/fatos.json" : qual === "eua" ? "/fundamentos-eua.json" : "/fundamentos.json")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("status " + r.status))))
       .then((j) => marcar(j))
       .catch((e) => marcar({ erro: e.message || "falha" }))
@@ -1930,8 +1930,8 @@
     caixa.dataset.pronto = "1";
     preencherFund(caixa);
   }
-  // Só links do próprio sistema da CVM viram link; qualquer outro endereço fica como texto.
-  const ehLinkCvm = (url) => /^https:\/\/www\.rad\.cvm\.gov\.br\//.test(String(url || ""));
+  // Só links do sistema da CVM e do arquivo de relatórios da SEC viram link; qualquer outro endereço fica como texto.
+  const ehLinkCvm = (url) => /^https:\/\/www\.rad\.cvm\.gov\.br\//.test(String(url || "")) || /^https:\/\/www\.sec\.gov\/cgi-bin\/browse-edgar\?action=getcompany&CIK=\d{1,10}&type=10-K$/.test(String(url || ""));
   const linkCvm = (url, texto, rotulo) => (ehLinkCvm(url) ? elem("a", { href: url, target: "_blank", rel: "noopener noreferrer", texto, "aria-label": rotulo }) : elem("span", { texto }));
   function preencherFund(caixa) {
     // Redesenhar troca os nós: guarda o que tinha foco para devolver ao equivalente (ou à caixa).
@@ -1947,49 +1947,56 @@
     const t = caixa.dataset.t;
     const K = window.KoiwardFund;
     if (!K) { caixa.replaceChildren(elem("p", { classe: "sub small", texto: "Os números da empresa não carregaram. Recarregue a página." })); return; }
-    if (A[t] && A[t].m && A[t].m !== "B3") { caixa.closest("[data-fund]")?.setAttribute("hidden", ""); caixa.replaceChildren(); return; }
-    lerBaseFund("fund"); lerBaseFund("fatos");
-    if (fundBase === "carregando") { caixa.replaceChildren(elem("p", { classe: "sub small", role: "status", texto: "Carregando os números que a empresa declarou à CVM…" })); return; }
-    if (fundBase.erro) {
-      caixa.replaceChildren(elem("p", { classe: "sub small", texto: "Não consegui abrir os números das empresas agora. " }), botao("Tentar de novo", () => { fundBase = null; if (fatosBase && fatosBase.erro) fatosBase = null; preencherFund(caixa); }));
+    const eua = A[t] && A[t].m === "EUA";
+    if (A[t] && A[t].m && A[t].m !== "B3" && !eua) { caixa.closest("[data-fund]")?.setAttribute("hidden", ""); caixa.replaceChildren(); return; }
+    const orgao = eua ? "SEC" : "CVM";
+    if (eua) lerBaseFund("eua"); else { lerBaseFund("fund"); lerBaseFund("fatos"); }
+    const base = eua ? euaBase : fundBase;
+    if (base === "carregando") { caixa.replaceChildren(elem("p", { classe: "sub small", role: "status", texto: "Carregando os números que a empresa declarou à " + orgao + "…" })); return; }
+    if (base.erro) {
+      caixa.replaceChildren(elem("p", { classe: "sub small", texto: "Não consegui abrir os números das empresas agora. " }), botao("Tentar de novo", () => { if (eua) euaBase = null; else { fundBase = null; if (fatosBase && fatosBase.erro) fatosBase = null; } preencherFund(caixa); }));
       return;
     }
-    const cnpj = fundBase.t?.[t];
-    const e = cnpj && fundBase.e[cnpj];
+    const cnpj = eua ? null : fundBase.t?.[t];
+    const e = eua ? K.daEua(euaBase, t) : cnpj && fundBase.e[cnpj];
     if (!e) {
-      caixa.replaceChildren(elem("p", { classe: "sub small", texto: "Sem números de " + t + " na base da CVM. Fundos imobiliários, ETFs e BDRs não entregam esses demonstrativos." }));
+      caixa.replaceChildren(elem("p", { classe: "sub small", texto: eua
+        ? "Sem números de " + t + " nos dados da SEC. ETFs, fundos e empresas de fora que entregam outro formulário não entram."
+        : "Sem números de " + t + " na base da CVM. Fundos imobiliários, ETFs e BDRs não entregam esses demonstrativos." }));
       return;
     }
+    const moeda = eua ? "USD" : "BRL";
+    const G = (v) => K.grande(v, moeda);
     const a = A[t];
-    const preco = a && a.real && a.p > 0 && (a.moedaCot || "BRL") === "BRL" ? a.p : null;
+    const preco = a && a.real && a.p > 0 && (a.moedaCot || (eua ? "USD" : "BRL")) === moeda ? a.p : null;
     const i = K.indicadores(e, preco, t);
     const partes = [];
     partes.push(elem("p", { classe: "sub small", texto: e.n + (e.s ? " · " + e.s : "") }));
-    partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:12px", texto: "Resultado em " + K.periodo(e) }));
+    partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:12px", texto: "Resultado, " + K.periodo(e) }));
     partes.push(numeros([
-      ["Receita", K.grande(e.rec), null, ""],
-      ["Lucro", K.grande(e.luc), e.luc != null && e.luc < 0 ? "prejuízo" : null, ""],
+      ["Receita", G(e.rec), null, ""],
+      ["Lucro", G(e.luc), e.luc != null && e.luc < 0 ? "prejuízo" : null, ""],
       ["Margem líquida", K.pct(i.margem), null, ""],
       e.fin ? null : ["Margem operacional", K.pct(i.margemEbit), "antes de juros e impostos", ""],
       ["ROE", K.pct(i.roe), "lucro sobre o patrimônio", ""],
     ]));
-    partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Balanço em " + dataBr(e.ref) }));
+    partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: e.ref ? "Balanço em " + dataBr(e.ref) : "Balanço" }));
     partes.push(numeros([
-      ["Patrimônio", K.grande(e.pl), "dos donos da empresa", ""],
-      e.fin ? null : ["Dívida líquida", K.grande(i.divLiq), "empréstimos menos caixa", ""],
-      e.fin ? null : ["Dívida líquida / patrimônio", i.divLiqPl == null ? "sem dado" : K.vezes(i.divLiqPl), null, ""],
-      ["Ativo total", K.grande(e.at), null, ""],
+      ["Patrimônio", G(e.pl), "dos donos da empresa", ""],
+      e.fin || e.div == null ? null : ["Dívida líquida", G(i.divLiq), "empréstimos menos caixa", ""],
+      e.fin || e.div == null ? null : ["Dívida líquida / patrimônio", i.divLiqPl == null ? "sem dado" : K.vezes(i.divLiqPl), null, ""],
+      ["Ativo total", G(e.at), null, ""],
     ]));
     if (K.ehUnit(t)) partes.push(nota(t + " é uma unit (junta ações de classes diferentes num papel só), então LPA, P/L e P/VP por papel não valem aqui."));
     else if (i.lpa != null) {
       partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Por ação" }));
       partes.push(numeros([
-        ["LPA", i.lpa.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), "lucro por ação", ""],
-        ["VPA", i.vpa == null ? "sem dado" : i.vpa.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), "patrimônio por ação", ""],
-        ["P/L", i.pl != null ? K.vezes(i.pl) : i.plNegativo ? "lucro negativo" : "sem cotação", preco ? "preço " + brl(preco) : null, ""],
+        ["LPA", i.lpa.toLocaleString("pt-BR", { style: "currency", currency: moeda }), "lucro por ação", ""],
+        ["VPA", i.vpa == null ? "sem dado" : i.vpa.toLocaleString("pt-BR", { style: "currency", currency: moeda }), "patrimônio por ação", ""],
+        ["P/L", i.pl != null ? K.vezes(i.pl) : i.plNegativo ? "lucro negativo" : "sem cotação", preco ? "preço " + preco.toLocaleString("pt-BR", { style: "currency", currency: moeda }) : null, ""],
         ["P/VP", i.pvp != null ? K.vezes(i.pvp) : preco ? "sem dado" : "sem cotação", null, ""],
       ]));
-      partes.push(nota("Por ação divide o total pelas " + e.acoes.toLocaleString("pt-BR") + " ações da empresa (sem as da tesouraria), todas as classes juntas."));
+      partes.push(nota(eua ? "Por ação divide o total pela média de " + e.acoes.toLocaleString("pt-BR") + " ações do ano (" + (e.acoesDiluidas ? "diluída, " : "") + "todas as classes juntas)." : "Por ação divide o total pelas " + e.acoes.toLocaleString("pt-BR") + " ações da empresa (sem as da tesouraria), todas as classes juntas."));
     }
     if (e.cresc && (e.cresc.rec != null || e.cresc.luc != null)) {
       partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Crescimento, " + K.periodoCresc(e.cresc) }));
@@ -2000,10 +2007,11 @@
     }
     const comLink = e.doc && ehLinkCvm(e.doc.url);
     const fonte = elem("p", { classe: "note", estilo: "margin-top:12px" },
-      "Números que a empresa declarou à CVM" + (e.doc ? " (" + (e.doc.tipo === "ITR" ? "formulário trimestral" : "demonstrações anuais") + " entregue em " + dataBr(e.doc.data) + ")" : "") + ". ",
-      comLink ? linkCvm(e.doc.url, "Ver o documento na CVM", "Ver o documento de " + e.n + " no site da CVM") : null, comLink ? ". " : null,
-      "Base de dados aberta da CVM, licença ODbL. Não é recomendação de compra ou venda.");
+      "Números que a empresa declarou à " + orgao + (eua ? "" : e.doc ? " (" + (e.doc.tipo === "ITR" ? "formulário trimestral" : "demonstrações anuais") + " entregue em " + dataBr(e.doc.data) + ")" : "") + ". ",
+      comLink ? linkCvm(e.doc.url, eua ? "Ver os relatórios anuais na SEC" : "Ver o documento na CVM", (eua ? "Ver os relatórios anuais de " : "Ver o documento de ") + e.n + " no site da " + orgao) : null, comLink ? ". " : null,
+      (eua ? "Dados da SEC, domínio público." : "Base de dados aberta da CVM, licença ODbL.") + " Não é recomendação de compra ou venda.");
     partes.push(fonte);
+    if (eua) { caixa.replaceChildren(...partes); return; }
     // Fatos relevantes
     const fs = fatosBase && fatosBase.f ? fatosBase.f[cnpj] || [] : null;
     const fatos = elem("div", { id: "tw-fatos", estilo: "margin-top:18px" }, elem("h3", { classe: "lbl", texto: "Fatos relevantes" }));
