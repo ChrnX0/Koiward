@@ -42,6 +42,7 @@ const p = {
   async ir(url, { largura, altura, celular }) {
     await cdp("Emulation.setDeviceMetricsOverride", { width: largura, height: altura, deviceScaleFactor: celular ? 2 : 1, mobile: !!celular });
     await cdp("Emulation.setTouchEmulationEnabled", celular ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
+    await cdp("Emulation.setFocusEmulationEnabled", { enabled: true }); // sem janela, a página não recebe foco sozinha
     await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }, { name: "prefers-reduced-motion", value: "reduce" }] });
     await cdp("Page.navigate", { url });
     await espera(1800);
@@ -91,11 +92,14 @@ const CENAS = [
   ["01-lancar-abre", async () => { await abrirFolha("lanc"); }],
   ["02-lancar-digitando-petro", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); conferir((await texto(".kw-ac:not([hidden]) .kw-op .tk")).startsWith("PETR4"), "digitar 'petro' sugere PETR4 primeiro"); }],
   ["03-lancar-escolheu-petr4", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); await p.tecla("Enter"); await espera(700);
-    conferir(await valor("#ftk") === "PETR4", "Enter escolhe PETR4"); conferir(await valor("#fp") === "38,55", "preço vem da cotação (38,55)");
+    conferir(await valor("#ftk") === "PETR4", "Enter escolhe PETR4"); conferir(await valor("#fp") === "38,55", "preço vem da cotação (38,55)"); await espera(300);
     conferir(await p.js("return document.activeElement?.id") === "fq", "o cursor pula para a quantidade"); }],
   ["04-lancar-frase", async () => { await abrirFolha("lanc"); await focar("#nl"); await p.escrever("comprei 100 itub4 a 30,10 ontem"); await espera(400);
     conferir(await valor("#ftk") === "ITUB4" && await valor("#fq") === "100" && await valor("#fp") === "30,10", "frase preenche ativo, quantidade e preço"); }],
-  ["05-lancar-nota-colada", async () => { await abrirFolha("lanc"); await focar("#nl"); await p.escrever(NOTA); await espera(500);
+  ["05-lancar-nota-colada", async () => { await abrirFolha("lanc"); await focar("#nl");
+    // colar = o texto inteiro de uma vez (insertText com quebras de linha simula Enter tecla a tecla)
+    await p.js(`const n=document.getElementById('nl');n.value=${JSON.stringify(NOTA)};n.dispatchEvent(new Event('input',{bubbles:true}));`); await espera(600);
+    conferir(await p.js("return document.activeElement?.id") === "nl", "colar a nota não tira o foco do campo");
     const t = await p.js("return document.getElementById('kw-lote')?.textContent||''");
     conferir(t.includes("3 operações") && t.includes("PETR4") && t.includes("ITUB4") && t.includes("WEGE3"), "nota colada vira 3 operações com os códigos certos"); }],
   ["06-lancar-venda-maior", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("WEGE3"); await p.tecla("Enter");

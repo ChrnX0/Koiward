@@ -32,7 +32,7 @@
 .kw-dica{display:block;font-size:12.5px;color:var(--mute);margin-top:-2px;min-height:0}
 .kw-dica.erro{color:var(--dn)}
 .field input[aria-invalid=true],.field select[aria-invalid=true]{border-color:var(--dn);outline-color:var(--dn)}
-.kw-chips{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 12px}
+.kw-chips{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 0}
 .kw-chips .chip{min-height:32px;padding:4px 11px;font-size:13px}
 .kw-repetir{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:1px dashed var(--s3);background:none;border-radius:12px;padding:9px 12px;margin:0 0 14px;font-size:13.5px;color:var(--ink);cursor:pointer}
 .kw-repetir span{color:var(--mute);font-size:12.5px;white-space:nowrap}
@@ -499,7 +499,7 @@
     fp.placeholder = "0,00";
     for (const el of [fq, fp, taxa]) if (el) { el.setAttribute("inputmode", "decimal"); el.setAttribute("enterkeyhint", "next"); el.setAttribute("autocomplete", "off"); }
     fp.setAttribute("enterkeyhint", "done");
-    dica(fq, "Ou o valor total, como R$ 1.000: o app calcula a quantidade.");
+    dica(fq, "Ou o valor, como R$ 1.000.");
     if (ftk.value && ST.real && !pedidoNl) preencherPreco(ftk.value.toUpperCase(), true);
     let escolhido = ftk.value.toUpperCase();
     // trocar de ativo troca o preço; escolher de novo o mesmo não mexe no que a pessoa escreveu
@@ -532,7 +532,7 @@
         b.addEventListener("click", () => { fdt.value = b.dataset.kwD; marcar(); fdt.dispatchEvent(new Event("input", { bubbles: true })); });
         ch.append(b);
       }
-      fdt.closest(".field").after(ch);
+      fdt.closest(".field").append(ch); // dentro do campo: a grade de duas colunas não ganha uma célula a mais
       fdt.addEventListener("input", marcar);
       fdt.addEventListener("change", marcar);
       marcar();
