@@ -167,7 +167,7 @@
   function outroLado(it) {
     const cs = it.contrapontos || [];
     const meu = cs.find((c) => c.meu);
-    const linhas = cs.map((c) => `<div class="row" style="gap:8px;align-items:flex-start;margin-top:8px;padding-left:10px;border-left:2px solid var(--line)">${av(c.meu ? E.perfil : c.autor)}<div style="min-width:0"><div class="note">${c.meu ? "Você" : esc(c.autor?.nome?.split(" ")[0] || "Alguém")}, o outro lado${c.considerado ? ' · <span class="tag live">considerado</span>' : ""}</div><p class="small" style="margin-top:2px">${esc(c.texto)}</p>${it.meu && !c.considerado && it.res === null ? `<button class="btn sm q" style="margin-top:4px" data-kws="considerei" data-id="${it.id}" data-pid="${c.autor?.pid}">Considerei</button>` : ""}</div></div>`).join("");
+    const linhas = cs.map((c) => `<div class="row" style="gap:8px;align-items:flex-start;margin-top:8px;padding-left:10px;border-left:2px solid var(--line)">${av(c.meu ? E.perfil : c.autor)}<div style="min-width:0"><div class="note">${c.meu ? "Você" : esc(c.autor?.nome?.split(" ")[0] || "Alguém")}, o outro lado${c.considerado ? ' · <span class="tag live">considerado</span>' : ""}</div><p class="small" style="margin-top:2px">${esc(c.texto)}</p>${it.meu && !c.considerado && it.res === null ? `<button class="btn sm q" style="margin-top:4px" data-kws="considerei" data-id="${it.id}" data-pid="${c.autor?.pid}">Considerei</button>` : ""}${c.pode_tirar && (c.meu || c.autor?.pid) ? `<button class="btn sm q" style="margin-top:4px" data-kws="tirar-contraponto" data-id="${it.id}" data-pid="${c.meu ? "" : c.autor?.pid || ""}">Tirar</button>` : ""}</div></div>`).join("");
     const botao = !it.meu && it.res === null ? `<button class="btn sm" style="margin-top:8px" data-kws="contrapor" data-id="${it.id}">${meu ? "Trocar o seu outro lado" : "Escrever o outro lado"}</button>` : "";
     const vazio = !cs.length && it.meu && it.res === null ? '<p class="note" style="margin-top:6px">Ninguém escreveu o outro lado ainda. Quando alguém escrever, você vê na hora.</p>' : "";
     return linhas + vazio + botao;
@@ -249,6 +249,7 @@
     const faltam = M.de - M.aportaram;
     const comum = C.em_comum?.length
       ? `<h3 style="margin:14px 0 6px">Em comum</h3><div class="chips w">${C.em_comum.map((x) => `<span class="chip" style="cursor:default">${esc(x.ativo)} <span class="note">${x.pessoas} de ${C.com_ativos}</span></span>`).join("")}</div><p class="note" style="margin-top:6px">Quantas pessoas têm cada ativo, entre as ${C.com_ativos} que mostram o peso por ativo. Nunca quanto cada uma tem. Ter em comum não quer dizer que é bom.</p>`
+      : Array.isArray(C.em_comum) ? `<p class="note" style="margin-top:10px">Nenhum ativo aparece em 2 carteiras ou mais entre as ${C.com_ativos} que mostram o peso por ativo.</p>`
       : C.com_ativos > 0 && C.pessoas.length >= 3 ? `<p class="note" style="margin-top:10px">Os ativos em comum aparecem quando 3 pessoas mostrarem o peso por ativo. Hoje: ${C.com_ativos}.</p>` : "";
     return `<div class="surf"><h2>${nome.charAt(0).toUpperCase() + nome.slice(1)} do círculo</h2>
       <div class="row between" style="margin-top:8px"><span class="sub small">${M.aportaram} de ${M.de} já aportaram em ${nome}</span><b>${pct}%</b></div>
@@ -518,7 +519,8 @@
     }
     if (a === "editar-nome") folhaNome();
     if (a === "salvar-nome") { const n = val("kw-novonome"); if (await agir(() => api("POST", "/perfil", { nome: n }), "Nome trocado.")) TW.fechar(); }
-    if (a === "aviso") agir(() => api("POST", "/perfil", { nome: E.perfil.nome, aviso: !!el.checked }), el.checked ? "Aviso das 18h ligado." : "Aviso das 18h desligado.");
+    if (a === "aviso") agir(() => api("POST", "/perfil", { nome: E.perfil.nome, aviso: !!el.checked }), el.checked ? "Aviso das 18h ligado." : "Aviso das 18h desligado.")
+      .then((r) => { if (!r) el.checked = !el.checked; }); // falhou: volta a caixinha ao que o servidor tem
     if (a === "partilha") agir(() => api("POST", "/perfil", { nome: E.perfil.nome, partilha: { [d.k]: !E.perfil.partilha[d.k] } }));
     if (a === "novo-circulo") folhaCirculo();
     if (a === "sugestao") { const i = document.getElementById("kw-ncirc"); if (i) { i.value = d.n; i.dispatchEvent(new Event("input", { bubbles: true })); i.focus(); } }
@@ -581,6 +583,7 @@
       TW.abrir(`<div class="hd"><h2 id="sht">O outro lado</h2>${close}</div><p class="sub small" style="margin-bottom:12px">Escreva o melhor argumento contra esta tese, mesmo que você concorde com ela. Quem escreveu vê na hora; o círculo, às 18h. Nada de curtida nem placar.</p><label class="field"><span>Argumento contra</span><textarea id="kw-op" rows="3" maxlength="300" placeholder="Se os juros caírem, o desconto que justifica a compra some."></textarea></label><button class="btn pri wide" data-kws="contrapor-salvar" data-id="${d.id}">Mandar</button>`);
     }
     if (a === "contrapor-salvar") { const r = await agir(() => api("POST", `/itens/${d.id}/contraponto`, { texto: val("kw-op") }), "Mandado. Quem escreveu a tese já vê."); if (r) TW.fechar(); }
+    if (a === "tirar-contraponto" && await confirmar("Tirar este outro lado? Some para todo o círculo.", "Tirar")) agir(() => api("DELETE", `/itens/${d.id}/contraponto${d.pid ? "/" + d.pid : ""}`), "Tirado.");
     if (a === "considerei") agir(() => api("POST", `/itens/${d.id}/considerei/${d.pid}`), "Marcado como considerado.");
     if (a === "apagar" && await confirmar("Apagar? Some para todo o círculo.", "Apagar")) agir(() => api("DELETE", `/itens/${d.id}`), "Apagado.");
     if (a === "denunciar") {

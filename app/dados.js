@@ -155,6 +155,8 @@
       metas = null;
       espelho = null;
       rendaFixa = null;
+      declaracao = null;
+      agendaProv = null;
       disciplina = null;
       if (avisosCarteira && avisosCarteira.length) toast(avisosCarteira.join(" "));
       render();
@@ -722,7 +724,7 @@
     novo.type = "button"; novo.className = "btn sm"; novo.style.marginTop = "10px"; novo.textContent = "Lançar provento";
     novo.addEventListener("click", lancarProvento);
     caixa.append(novo);
-    p("Valor como caiu na conta (o JCP já vem com 15% de imposto retido). Data futura entra em \"A receber\".", "sub small");
+    p("Valor como caiu na conta (o JCP já vem com imposto retido: 15% até 2025, 17,5% desde 2026). Data futura entra em \"A receber\".", "sub small");
   }
 
   async function lancarProvento() {
@@ -883,6 +885,137 @@
     const corpo = { nome, alvo, prazo: pr[2] + "-" + pr[1].padStart(2, "0"), aporte, ...(ini ? { inicial: num(ini) } : {}) };
     try { await api("POST", "/api/metas", corpo); metas = null; render(); toast("Meta criada."); }
     catch (e) { toast("O motor não aceitou: " + e.message); }
+  }
+
+  // ---------- agenda de proventos ----------
+  // Com a chave da brapi da pessoa: o que vem por aí, o que já caiu e falta lançar, e os últimos 12 meses.
+  let agendaProv = null;
+  function quadroAgenda() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-agenda")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-agenda";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    caixa.hidden = true;
+    main.append(caixa);
+    const desenhar = () => { if (caixa.isConnected) preencherAgenda(caixa); };
+    if (agendaProv === null) {
+      agendaProv = "carregando";
+      api("GET", "/api/proventos/agenda").then((j) => { agendaProv = j; desenhar(); }).catch(() => { agendaProv = null; });
+    }
+    desenhar();
+  }
+
+  function preencherAgenda(caixa) {
+    caixa.replaceChildren();
+    const a = agendaProv;
+    if (a === "carregando" || a === null) { caixa.hidden = true; return; }
+    const nada = !a.proximos.length && !a.faltando.length && !a.doze.length;
+    if (nada && !a.semChave) { caixa.hidden = true; return; }
+    caixa.hidden = false;
+    const p = (texto, cls) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "6px"; caixa.append(e); return e; };
+    const h = document.createElement("h2"); h.textContent = "Agenda de proventos"; caixa.append(h);
+    if (a.semChave) { p("Com a sua chave da brapi (grátis, em Ajustes > Fontes), o Koiward mostra os proventos anunciados com a data-com e os que já caíram e faltam lançar.", "sub small"); return; }
+    const nomeTipo = { dividendo: "Dividendo", jcp: "JCP", rendimento: "Rendimento", outro: "Provento" };
+    if (a.proximos.length) {
+      const s = document.createElement("h3"); s.textContent = "Anunciados"; s.style.marginTop = "12px"; caixa.append(s);
+      for (const x of a.proximos) p(x.ativo + " · " + nomeTipo[x.tipo] + ": " + brl(x.liquido) + (x.tipo === "jcp" ? " líquido (" + brl(x.bruto) + " bruto)" : "") +
+        (x.pagamento ? ", paga em " + dataBr(x.pagamento) : ", sem data de pagamento") + ". Data-com " + dataBr(x.dataCom) +
+        (x.seMantiverAteADataCom ? ", vale para quem tiver as ações ao fim desse dia." : ", com as " + x.quantidade.toLocaleString("pt-BR") + " que você tinha."), "small");
+    }
+    if (a.faltando.length) {
+      const s = document.createElement("h3"); s.textContent = "Já pagos e não lançados"; s.style.marginTop = "12px"; caixa.append(s);
+      const total = a.faltando.reduce((t, x) => t + x.liquido, 0);
+      p(a.faltando.length + " pagamento" + (a.faltando.length > 1 ? "s" : "") + ", " + brl(total) + " pela quantidade que você tinha em cada data-com:", "small");
+      for (const x of a.faltando.slice(0, 8)) p(x.ativo + " · " + nomeTipo[x.tipo] + " · " + dataBr(x.pagamento) + ": " + brl(x.liquido), "sub small");
+      if (a.faltando.length > 8) p("e mais " + (a.faltando.length - 8) + ".", "sub small");
+      const b = document.createElement("button"); b.type = "button"; b.className = "btn sm"; b.style.marginTop = "8px";
+      b.textContent = "Lançar " + (a.faltando.length > 1 ? "os " + a.faltando.length : "este");
+      b.addEventListener("click", async () => {
+        if (!window.confirm("Lançar " + a.faltando.length + " provento(s), " + brl(total) + " no total? Confira depois com o extrato da corretora.")) return;
+        const lista = a.faltando.map((x) => ({ ativo: x.ativo, tipo: x.tipo === "outro" ? "outro" : x.tipo, data: x.pagamento, valor: x.liquido, quantidade: x.quantidade, moeda: "BRL" }));
+        try { await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi", carteira: "principal" }); agendaProv = null; proventos = null; historico = null; render(); toast("Proventos lançados."); }
+        catch (e) { toast("O motor não aceitou: " + e.message); }
+      });
+      caixa.append(b);
+    }
+    if (a.doze.length) {
+      const s = document.createElement("h3"); s.textContent = "Últimos 12 meses, com a posição de hoje"; s.style.marginTop = "12px"; caixa.append(s);
+      const total = a.doze.reduce((t, x) => t + x.valor, 0);
+      p("Os proventos pagos nos últimos 12 meses dariam " + brl(total) + " por ano com o que você tem hoje. É o passado, não previsão.", "small");
+      for (const x of [...a.doze].sort((u, v) => v.valor - u.valor).slice(0, 10)) p(x.ativo + ": " + brl(x.valor) + (x.sobreCusto != null ? " · " + pct(x.sobreCusto) + " sobre o que você pagou" : ""), "sub small");
+    }
+    for (const t of a.avisos || []) p(t, "sub small");
+    p("Dados da brapi, pela sua chave. O JCP sai com o imposto retido estimado (17,5% desde 2026).", "sub small");
+  }
+
+  // ---------- declaração anual ----------
+  // Rascunho de Bens e Direitos e dos rendimentos para o IRPF. Só carrega quando a pessoa abre.
+  let declaracao = null;
+  function quadroDeclaracao() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-decl")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-decl";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    main.append(caixa);
+    preencherDeclaracao(caixa);
+  }
+
+  function preencherDeclaracao(caixa) {
+    caixa.replaceChildren();
+    const p = (texto, cls, onde = caixa) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "6px"; onde.append(e); return e; };
+    const botao = (texto, fn, onde = caixa) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn sm"; b.style.marginTop = "8px"; b.style.marginRight = "6px"; b.textContent = texto; b.addEventListener("click", fn); onde.append(b); return b; };
+    const h = document.createElement("h2");
+    h.textContent = "Declaração anual (rascunho)";
+    caixa.append(h);
+    const abrir = (ano) => {
+      declaracao = "carregando"; preencherDeclaracao(caixa);
+      api("GET", "/api/declaracao" + (ano ? "?ano=" + ano : "")).then((j) => { declaracao = j; if (caixa.isConnected) preencherDeclaracao(caixa); })
+        .catch((e) => { declaracao = null; toast("O motor não aceitou: " + e.message); if (caixa.isConnected) preencherDeclaracao(caixa); });
+    };
+    if (declaracao === null) {
+      p("Bens e Direitos com o custo em 31/12, proventos separados pela ficha e saldos da renda fixa, prontos para copiar no programa da Receita.", "sub small");
+      botao("Montar o rascunho", () => abrir(null));
+      return;
+    }
+    if (declaracao === "carregando") { p("Montando…", "sub small"); return; }
+    const d = declaracao;
+    p("Ano-base " + d.ano + ", declaração de " + d.declaracaoDe + (d.previa ? ". Prévia: o ano ainda não acabou." : "."), "sub small");
+    for (const a of d.anosComLancamentos.filter((x) => x !== d.ano)) botao("Ver " + a, () => abrir(a));
+    const copiar = (texto) => { navigator.clipboard?.writeText(texto).then(() => toast("Copiado."), () => toast("Não deu para copiar.")); };
+    const secao = (titulo) => { const e = document.createElement("h3"); e.textContent = titulo; e.style.marginTop = "14px"; caixa.append(e); };
+    const item = (cabeca, linhas, discriminacao) => {
+      const bloco = document.createElement("div");
+      bloco.style.marginTop = "10px";
+      const n = document.createElement("div"); n.style.fontWeight = "600"; n.textContent = cabeca; bloco.append(n);
+      for (const l of linhas) p(l, "sub small", bloco);
+      if (discriminacao) { p("Discriminação: " + discriminacao, "small", bloco); botao("Copiar discriminação", () => copiar(discriminacao), bloco); }
+      caixa.append(bloco);
+    };
+    const situacao = (x) => "Situação em 31/12/" + (d.ano - 1) + ": " + brl(x.situacaoAnterior) + " · em 31/12/" + d.ano + ": " + brl(x.situacaoAtual);
+    if (d.bens.length) {
+      secao("Bens e Direitos: ações, fundos e cripto");
+      for (const b of d.bens) item(b.ativo + " · " + (b.grupo ? "grupo " + b.grupo + ", código " + b.codigo + " (" + b.nomeCodigo + ")" : "grupo e código: escolha no programa"),
+        [situacao(b) + (b.incompleto ? " (faltou o dólar de alguma data)" : "")], b.discriminacao);
+    }
+    if (d.rendaFixa.length) {
+      secao("Bens e Direitos: renda fixa");
+      for (const t of d.rendaFixa) item(t.nome + (t.emissor ? " · " + t.emissor : "") + " · grupo " + t.grupo + ", código " + t.codigo, [situacao(t) + " (estimado na curva)"], t.discriminacao);
+    }
+    if (d.rendimentos.length) {
+      secao("Rendimentos de proventos em " + d.ano);
+      for (const r of d.rendimentos) item(r.ficha + (r.codigo ? ", código " + r.codigo : "") + ": " + brl(r.total),
+        [r.descricao + ". " + Object.entries(r.porAtivo).map(([a, v]) => a + " " + brl(v)).join(" · ")]);
+    }
+    if (!d.bens.length && !d.rendaFixa.length && !d.rendimentos.length) p("Nada para declarar neste ano pelos seus lançamentos.", "sub small");
+    for (const a of d.avisos) p(a, "sub small");
+    p(d.aviso, "sub small");
+    botao("Fechar", () => { declaracao = null; preencherDeclaracao(caixa); });
   }
 
   // ---------- renda fixa ----------
@@ -1209,7 +1342,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
