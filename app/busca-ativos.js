@@ -90,7 +90,7 @@
     t = String(t).toUpperCase();
     if (/^(BTC|ETH|SOL|ADA|XRP|DOGE|USDT|USDC|BNB|AVAX|DOT|LINK|LTC|TRX|MATIC|POL|SHIB|TON|XLM|BCH|UNI|ATOM)(-USD)?$/.test(t)) return "Cripto";
     if (/^(USD|EUR)BRL$/.test(t)) return "Câmbio";
-    if (/^[A-Z]{4}\d{1,2}F?$/.test(t)) return "B3";
+    if (/^[A-Z][A-Z0-9]{3}\d{1,2}F?$/.test(t)) return "B3";
     return "EUA";
   }
 
@@ -294,7 +294,7 @@
     if (r.preco == null && numsSobra.length === 1 && r.quantidade != null) { r.preco = lerNumero(numsSobra[0]); }
     const resto = sobra.filter((w) => !/^\d[\d.,]*$/.test(w) && !/^(de|da|do|em|no|na|as|os|o|a|e|reais|r|us|acoes|acao|cotas|cota|minhas|meus|unidades|ao|preco|valor|eu|hj)$/.test(w));
     // ativo: um código no texto, ou o nome resolvido pela busca
-    const codigo = resto.find((w) => /^[a-z]{4}\d{1,2}f?$/.test(w)) || resto.find((w) => /^[a-z]{1,5}$/.test(w) && ajuda.indice?.porCodigo.has(w.toUpperCase()) && w.length >= 2);
+    const codigo = resto.find((w) => /^[a-z][a-z0-9]{3}\d{1,2}f?$/.test(w)) || resto.find((w) => /^[a-z]{1,5}$/.test(w) && ajuda.indice?.porCodigo.has(w.toUpperCase()) && w.length >= 2);
     if (codigo) { r.ativo = codigo.toUpperCase().replace(/F$/, ""); r.ativoTexto = codigo; }
     else if (resto.length) {
       r.ativoTexto = resto.join(" ");
@@ -376,7 +376,7 @@
   /** "PETROBRAS PN N2" vira PETR4; "FII CSHG LOG HGLG11 CI" vira HGLG11; "ITAUUNIBANCO PN EJ N1" vira ITUB4. */
   function ativoDaEspecificacao(espec, ajuda) {
     const E = espec.toUpperCase();
-    const direto = E.match(/\b([A-Z]{4}\d{1,2})\b/);
+    const direto = E.match(/\b([A-Z][A-Z0-9]{3}\d{1,2})\b/);
     if (direto) return direto[1];
     const partes = E.split(" ");
     const iClasse = partes.findIndex((p) => SUFIXO[p]);
@@ -385,7 +385,7 @@
     const ej = junto(empresa);
     if (!ej) return "";
     const cand = (ajuda.indice?.itens || []).filter((it) => it.m === "B3" && (it.nj.includes(ej) || it.tl.startsWith(ej.slice(0, 4)) && ej.length <= 5 || (ej.length >= 5 && it.nj.startsWith(ej.slice(0, Math.max(5, ej.length - 2))))));
-    const comClasse = sufixos ? cand.filter((it) => sufixos.some((s) => it.t.endsWith(s) && /^[A-Z]{4}$/.test(it.t.slice(0, it.t.length - s.length)))) : cand;
+    const comClasse = sufixos ? cand.filter((it) => sufixos.some((s) => it.t.endsWith(s) && /^[A-Z][A-Z0-9]{3}$/.test(it.t.slice(0, it.t.length - s.length)))) : cand;
     const lista = comClasse.length ? comClasse : [];
     if (!lista.length) return "";
     lista.sort((a, b) => (LIQUIDOS.has(b.t) - LIQUIDOS.has(a.t)) || (sufixos ? sufixos.findIndex((s) => a.t.endsWith(s)) - sufixos.findIndex((s) => b.t.endsWith(s)) : 0) || a.t.localeCompare(b.t));

@@ -67,11 +67,11 @@ const cad = csv(await baixar(`${CVM}/CIA_ABERTA/CAD/DADOS/cad_cia_aberta.csv`, "
 const nomeComercial = new Map();
 for (const c of cad) if (c.SIT === "ATIVO" && c.DENOM_COMERC) nomeComercial.set(c.CNPJ_CIA, c.DENOM_COMERC);
 
+// A classe sai do final do código (padrão da B3). O campo Valor_Mobiliario da CVM às vezes
+// discorda (MGLU3 aparece como preferencial classe A), e o código é o que a pessoa vê.
 const TIPO_ACAO = (vm, cod) => {
-  if (/Units/i.test(vm) || /11$/.test(cod)) return "UNT";
-  if (/Ordin/i.test(vm)) return "ON";
-  if (/Prefer/i.test(vm)) return /5$/.test(cod) ? "PNA" : /6$/.test(cod) ? "PNB" : "PN";
-  return "";
+  const fim = cod.match(/\d+$/)[0];
+  return { 3: "ON", 4: "PN", 5: "PNA", 6: "PNB", 7: "PN", 8: "PN", 11: "UNT" }[fim] || "";
 };
 const b3 = new Map(); // código -> [código, nome, tipo, data de referência]
 for (const ano of ANOS) {
@@ -79,7 +79,7 @@ for (const ano of ANOS) {
   try { zip = await baixar(`${CVM}/CIA_ABERTA/DOC/FCA/DADOS/fca_cia_aberta_${ano}.zip`, `fca_cia_aberta_${ano}.zip`); } catch { continue; }
   for (const v of csv(doZip(zip, `fca_cia_aberta_valor_mobiliario_${ano}.csv`))) {
     const cod = v.Codigo_Negociacao.trim().toUpperCase();
-    if (!/^[A-Z]{4}\d{1,2}$/.test(cod) || v.Mercado !== "Bolsa" || v.Data_Fim_Negociacao) continue;
+    if (!/^[A-Z][A-Z0-9]{3}\d{1,2}$/.test(cod) || v.Mercado !== "Bolsa" || v.Data_Fim_Negociacao) continue;
     const tipo = TIPO_ACAO(v.Valor_Mobiliario, cod);
     if (!tipo) continue;
     const velho = b3.get(cod);
@@ -124,6 +124,7 @@ const MAO = [
   ["BOVV11", "It Now Ibovespa", "ETF"], ["SPXI11", "It Now S&P 500", "ETF"], ["DIVO11", "It Now IDIV", "ETF"], ["NASD11", "Trend ETF Nasdaq 100", "ETF"],
   ["GOLD11", "Trend ETF LBMA Ouro", "ETF"], ["BITH11", "Hashdex Bitcoin", "ETF"], ["QBTC11", "QR Bitcoin", "ETF"], ["IMAB11", "It Now IMA-B", "ETF"],
   ["B5P211", "It Now IMA-B5 P2", "ETF"], ["FIXA11", "Mirae Renda Fixa Pré", "ETF"], ["XINA11", "Trend ETF MSCI China", "ETF"], ["WRLD11", "Trend ETF Mundo", "ETF"],
+  ["BPAC11", "BTG Pactual", "UNT"],
   ["USDBRL", "Dólar comercial", "CAMBIO"], ["EURBRL", "Euro comercial", "CAMBIO"],
 ];
 
