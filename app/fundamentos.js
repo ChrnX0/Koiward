@@ -35,7 +35,31 @@
 
   /** "12 meses até set/2026" ou "ano até dez/2025". */
   function periodo(e) {
-    return (e.tipo === "12m" ? "12 meses até " : "ano até ") + mesAno(e.fimDre);
+    return (e.tipo === "12m" ? "12 meses até " : e.moeda === "USD" ? "ano fiscal até " : "ano até ") + mesAno(e.fimDre);
+  }
+
+  /**
+   * Empresa dos EUA a partir de app/fundamentos-eua.json (linhas compactas; os nomes dos campos vêm
+   * no próprio arquivo). Devolve o mesmo formato das empresas da B3, em dólar, sem dívida nem caixa.
+   */
+  function daEua(base, ticker) {
+    if (!base || !Array.isArray(base.l)) return null;
+    if (!base._idx) {
+      base._idx = new Map();
+      for (const l of base.l) for (const c of l[1]) base._idx.set(c, l);
+    }
+    const l = base._idx.get(String(ticker || "").toUpperCase().replace(/\./g, "-"));
+    if (!l) return null;
+    const o = Object.fromEntries(base.campos.map((k, i) => [k, l[i]]));
+    const cik = String(o.cik);
+    return {
+      n: o.n, c: o.c, s: null, moeda: "USD", tipo: "ano", fimDre: o.fim, ref: o.ref || null,
+      rec: o.rec, luc: o.luc, ebit: o.ebit, pl: o.pl, at: o.at, div: null, cx: null, acoes: o.acoes, acoesDiluidas: o.diluida === 1,
+      cresc: o.crescRec == null && o.crescLuc == null && !o.lucSinal ? null : { ini: o.ini, fim: o.fim, iniAnt: o.iniAnt, fimAnt: o.fimAnt, rec: o.crescRec, luc: o.crescLuc, lucSinal: o.lucSinal },
+      // A lista de relatórios anuais (10-K) da empresa na SEC: o documento exato de cada número
+      // não vem nos dados que o script usa, então o link não finge apontar para ele.
+      doc: /^\d{1,10}$/.test(cik) ? { tipo: "10-K", url: "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=" + cik + "&type=10-K" } : null,
+    };
   }
   /** "jan a set/2026 contra jan a set/2025" (ou "ano até dez/2025 contra o ano anterior"). */
   function periodoCresc(c) {
@@ -46,15 +70,15 @@
   }
 
   /** R$ 497,5 bi / R$ 12,3 mi / R$ 950 mil. */
-  function grande(v) {
+  function grande(v, moeda) {
     if (v == null || !isFinite(v)) return "sem dado";
-    const s = v < 0 ? "−" : "", a = Math.abs(v);
-    const f = (x, suf) => s + "R$ " + x.toLocaleString("pt-BR", { maximumFractionDigits: x >= 100 ? 0 : 1 }) + " " + suf;
+    const s = v < 0 ? "−" : "", a = Math.abs(v), m = moeda === "USD" ? "US$ " : "R$ ";
+    const f = (x, suf) => s + m + x.toLocaleString("pt-BR", { maximumFractionDigits: x >= 100 ? 0 : 1 }) + " " + suf;
     if (a >= 1e12) return f(a / 1e12, "tri");
     if (a >= 1e9) return f(a / 1e9, "bi");
     if (a >= 1e6) return f(a / 1e6, "mi");
     if (a >= 1e3) return f(a / 1e3, "mil");
-    return s + "R$ " + a.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+    return s + m + a.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
   }
   /** 15,3% / −0,02% (perto de zero ganha mais uma casa, para não virar um "-0,0%" sem sentido). */
   const pct = (x, casas = 1) => {
@@ -99,7 +123,7 @@
   /** Setores que aparecem na base, em ordem alfabética. */
   const setores = (base) => [...new Set(Object.values(base.e || {}).map((e) => e.s).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
 
-  const api = { crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
+  const api = { daEua, crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
   if (typeof module === "object" && module.exports) module.exports = api;
   else raiz.KoiwardFund = api;
 })(typeof window !== "undefined" ? window : globalThis);
