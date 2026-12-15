@@ -50,3 +50,4 @@ Decisões da rodada "estudar e fazer o que falta", depois de comparar com Invest
 - **ETF, BDR e units sem código sugerido.** Motivo: não achei fonte que confirmasse o código; a tela pede para escolher no programa.
 - **CNPJ fora por enquanto.** Motivo: viria da chave da brapi de cada pessoa (summaryProfile), uma chamada por ativo; fica para depois. A tela lembra que o CNPJ está no informe da corretora.
 - **JCP: texto do quadro de proventos atualizado para 17,5% retido desde 2026** (LC 224/2025, lido no guia da Patrimo; não conferi a lei).
+- **Revisão independente da declaração (15/12).** Quatro erros corrigidos antes de juntar: Tesouro Prefixado que vence em 01/01 sumia do 31/12; day trade mexia no preço médio (agora usa o mesmo critério da estimativa mensal de IR); venda em dólar sem a PTAX do dia era ignorada (venda não precisa de câmbio); dividendo de BDR ia como isento (não é). Proventos de ativo terminado em 11 sem classe definida ficam em "confira a ficha".

@@ -103,3 +103,29 @@ test("motor: /api/declaracao junta lançamentos, proventos e renda fixa do ano",
   assert.equal((await pedir("GET", "/api/declaracao?ano=2030")).status, 400);
   assert.equal((await pedir("GET", "/api/declaracao")).json.ano, 2026); // dezembro: o ano corrente
 });
+
+test("correções da revisão: LTN que vence em 01/01, day trade fora do custo, venda sem dólar, BDR tributável", () => {
+  const cdi = {};
+  for (let t = Date.UTC(2023, 0, 1); t < Date.UTC(2027, 0, 1); t += 86400000) { const d = new Date(t); if (d.getUTCDay() % 6) cdi[d.toISOString().slice(0, 10)] = 0.05; }
+  const ltn = [{ nome: "LTN", tipo: "tesouro-pre", indexador: "pre", taxa: 10, aplicado: 1000, data: "2023-03-01", vencimento: "2026-01-01", isento: false }];
+  const r25 = rendaFixaNaDeclaracao(ltn, { cdi }, 2025);
+  assert.ok(r25[0].situacaoAtual > 1000);
+  const r26 = rendaFixaNaDeclaracao(ltn, { cdi }, 2026);
+  assert.equal(r26[0].situacaoAtual, 0); assert.ok(r26[0].situacaoAnterior > 1000);
+  for (const ordem of [[2, 3], [3, 2]]) {
+    const base = [{ id: 1, ativo: "PETR4", tipo: "compra", quantidade: 100, preco: 10, taxas: 0, data: "2024-05-02", moeda: "BRL" }];
+    const dt = { 2: { id: 2, ativo: "PETR4", tipo: "compra", quantidade: 100, preco: 20, taxas: 0, data: "2025-03-10", moeda: "BRL" },
+      3: { id: 3, ativo: "PETR4", tipo: "venda", quantidade: 100, preco: 21, taxas: 0, data: "2025-03-10", moeda: "BRL" } };
+    const b = bensEDireitos([...base, dt[ordem[0]], dt[ordem[1]]].map((l, i) => ({ ...l, id: i })), { ano: 2025 }).bens[0];
+    assert.equal(b.situacaoAtual, 1000);
+  }
+  const btc = bensEDireitos([
+    { id: 1, ativo: "BTC-USD", tipo: "compra", quantidade: 1, preco: 60000, taxas: 0, data: "2024-05-02", moeda: "USD" },
+    { id: 2, ativo: "BTC-USD", tipo: "venda", quantidade: 1, preco: 90000, taxas: 0, data: "2025-03-10", moeda: "USD" },
+  ], { ano: 2025, ptax: (d) => (d === "2024-05-02" ? 5 : null) }).bens[0];
+  assert.equal(btc.situacaoAtual, 0); assert.equal(btc.situacaoAnterior, 300000);
+  const rb = rendimentos([{ ativo: "AAPL34", tipo: "dividendo", data: "2026-03-10", valor: 10, moeda: "BRL" }], { ano: 2026 });
+  assert.equal(rb.rendimentos[0].codigo, null);
+  const r11 = rendimentos([{ ativo: "BOVA11", tipo: "rendimento", data: "2026-03-10", valor: 10, moeda: "BRL" }], { ano: 2026 });
+  assert.equal(r11.rendimentos[0].codigo, null);
+});

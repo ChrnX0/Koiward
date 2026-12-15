@@ -52,16 +52,29 @@ export function bensEDireitos(lancamentos, { ano, classes = {}, ptax = () => nul
   for (const [ativo, lista] of porAtivo) {
     const moeda = lista[0].moeda;
     const classe = classes[ativo] ?? classeProvavel(ativo, moeda);
+    // Mesmo critério do apurarIR: por dia, a parte casada (day trade) não mexe no custo;
+    // a sobra da compra entra pelo preço médio do dia e a sobra da venda tira custo na proporção.
     let q = 0, custo = 0, foto0 = { q: 0, custo: 0 }, falhou = false;
-    for (const l of lista) {
-      if (l.data > fim0 && foto0.marcada !== true) { foto0 = { q, custo, marcada: true }; }
-      let fx = 1;
-      if (moeda !== "BRL") {
-        fx = ptax(l.data);
-        if (!(fx > 0)) { falhou = true; avisos.add(`Sem o dólar de ${l.data} para converter ${ativo}.`); continue; }
+    const dias = new Map();
+    for (const l of lista) (dias.get(l.data) ?? dias.set(l.data, []).get(l.data)).push(l);
+    for (const [data, doDia] of dias) {
+      if (data > fim0 && foto0.marcada !== true) foto0 = { q, custo, marcada: true };
+      const compras = doDia.filter((l) => l.tipo === "compra"), vendas = doDia.filter((l) => l.tipo === "venda");
+      const qc = compras.reduce((x, l) => x + l.quantidade, 0), qv = vendas.reduce((x, l) => x + l.quantidade, 0);
+      let vc = compras.reduce((x, l) => x + l.quantidade * l.preco + (l.taxas ?? 0), 0);
+      if (qc && moeda !== "BRL") {
+        const fx = ptax(data);
+        if (!(fx > 0)) { falhou = true; avisos.add(`Sem o dólar de ${data} para converter a compra de ${ativo}.`); vc = null; }
+        else vc *= fx;
       }
-      if (l.tipo === "compra") { q += l.quantidade; custo += (l.quantidade * l.preco + (l.taxas ?? 0)) * fx; }
-      else if (l.tipo === "venda" && q > 0) { const sai = Math.min(l.quantidade, q); custo -= custo * (sai / q); q -= sai; }
+      const dq = classe === "cripto" || classe === "exterior" ? 0 : Math.min(qc, qv);
+      const qcResto = qc - dq, qvResto = qv - dq;
+      if (qcResto > 0 && vc != null) { custo += qcResto * (vc / qc); q += qcResto; }
+      if (qvResto > 0) {
+        if (qvResto > q + 1e-9) { avisos.add(`${ativo}: venda de ${data} maior que a posição; ficou de fora, confira os lançamentos.`); continue; }
+        custo -= q ? custo * (qvResto / q) : 0; q -= qvResto;
+        if (q < 1e-12) { q = 0; custo = 0; }
+      }
     }
     if (foto0.marcada !== true) foto0 = { q, custo };
     if (q < 1e-12 && foto0.q < 1e-12) continue; // não tinha em nenhum dos dois 31/12
@@ -95,7 +108,9 @@ export function rendimentos(proventos, { ano, classes = {} }) {
     if (p.moeda !== "BRL") { avisos.add(`Provento em ${p.moeda} de ${p.ativo} fica de fora (dividendo do exterior tem outra ficha).`); continue; }
     const classe = classes[p.ativo] ?? classeProvavel(p.ativo, p.moeda);
     if (p.tipo === "jcp") somar("jcp", "Rendimentos Sujeitos à Tributação Exclusiva", "10", "Juros sobre capital próprio", p.ativo, p.valor);
-    else if (classe === "fii" || (classe === "?" && p.tipo === "rendimento")) somar("fii", "Rendimentos Isentos e Não Tributáveis", "99", "Outros (rendimentos de FII)", p.ativo, p.valor);
+    else if (classe === "fii") somar("fii", "Rendimentos Isentos e Não Tributáveis", "99", "Outros (rendimentos de FII)", p.ativo, p.valor);
+    else if (classe === "bdr") { somar("bdr", "Confira a ficha (BDR é tributável)", null, "Dividendos de BDR", p.ativo, p.valor); avisos.add("Dividendo de BDR não é isento: vem do exterior e é tributável. Confira a ficha no programa da Receita."); }
+    else if (classe === "?" ) { somar("outro", "Confira a ficha", null, "Proventos de ativo sem classe definida", p.ativo, p.valor); avisos.add(`${p.ativo}: defina a classe (FII, ETF ou unit) no quadro do imposto para separar o provento na ficha certa.`); }
     else if (p.tipo === "dividendo") somar("div", "Rendimentos Isentos e Não Tributáveis", "09", "Lucros e dividendos recebidos", p.ativo, p.valor);
     else { somar("outro", "Confira a ficha", null, "Outros proventos", p.ativo, p.valor); }
   }
@@ -111,8 +126,8 @@ export function rendaFixaNaDeclaracao(titulos, ind, ano, hoje = "9999-12-31") {
   const lista = [];
   for (const t of titulos) {
     if (t.data >= corte) continue;
-    const atual = t.vencimento && t.vencimento <= corte ? 0 : avaliar(t, ind, corte).bruto;
-    const anterior = t.data >= corte0 || (t.vencimento && t.vencimento <= corte0) ? 0 : avaliar(t, ind, corte0).bruto;
+    const atual = t.vencimento && t.vencimento <= `${ano}-12-31` ? 0 : avaliar(t, ind, corte).bruto; // vence em 01/01 (LTN): ainda está na carteira em 31/12
+    const anterior = t.data >= corte0 || (t.vencimento && t.vencimento <= `${ano - 1}-12-31`) ? 0 : avaliar(t, ind, corte0).bruto;
     if (!atual && !anterior) continue;
     const codigo = t.tipo === "poupanca" ? "01" : t.isento ? "03" : "02";
     lista.push({ nome: t.nome, emissor: t.emissor, tipo: t.tipo, grupo: "04", codigo, situacaoAnterior: anterior, situacaoAtual: atual,
