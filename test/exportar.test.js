@@ -52,6 +52,6 @@ test("motor: exportar traz tudo e nenhuma chave guardada", async () => {
   assert.equal(d.posicoes[0].quantidade, 100);
   assert.ok(!JSON.stringify(d).includes("CG-segredo-da-ana"));
   const tabs = E.tabelas(d);
-  assert.deepEqual(JSON.parse(JSON.stringify(tabs.map((t) => t.nome))), ["Lançamentos", "Posições", "Proventos", "Renda fixa", "Carteiras", "Histórico", "Alertas", "Listas", "Taxas anuais", "Razões", "Modo guardião"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(tabs.map((t) => t.nome))), ["Lançamentos", "Posições", "Proventos", "Renda fixa", "Fora da bolsa", "Carteiras", "Histórico", "Alertas", "Listas", "Taxas anuais", "Razões", "Modo guardião"]);
   assert.deepEqual(JSON.parse(JSON.stringify(tabs[0].linhas[1])), ["2026-12-10", "PETR4", "compra", 100, 38, 0, "BRL", "Principal", "app"]);
 });

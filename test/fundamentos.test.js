@@ -302,3 +302,10 @@ test("próximo resultado: base velha não tira a empresa do calendário; ano em 
   const ics = K.icsComResultados("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", ev, new Date("2027-04-05T12:00:00Z"), "a1b2c3d4");
   assert.match(ics, /UID:resultado-1-2027-03-31-a1b2c3d4@koiward\.com\r\n/);
 });
+
+test("alocação: bens fora da bolsa entram como grupo próprio, sem país", () => {
+  const r = K.alocacao({ linhas: [{ t: "BTC", v: 100, m: "Cripto" }], caixa: 0, rendaFixa: 0, bens: 300 }, null, false);
+  assert.equal(r.total, 400);
+  assert.equal(r.setor[0].nome, "Bens fora da bolsa");
+  assert.equal(r.pais[0].nome, "Bens fora da bolsa (sem país)");
+});
