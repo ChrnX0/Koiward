@@ -1463,7 +1463,7 @@
 ],
 "codigoNovo": null
 },
-"chamada": "(()=>{globalThis.usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
+"chamada": "(()=>{usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
 },
 {
 "nome": "guardiao-codigo",
@@ -1496,7 +1496,7 @@
 "expira": "2026-12-17T18:00:00.000Z"
 }
 },
-"chamada": "(()=>{globalThis.usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
+"chamada": "(()=>{usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
 },
 {
 "nome": "guardiao-vazio",
@@ -1511,6 +1511,6 @@
 "acompanho": [],
 "codigoNovo": null
 },
-"chamada": "(()=>{globalThis.usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
+"chamada": "(()=>{usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
 }
 ]
