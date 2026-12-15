@@ -190,7 +190,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
-      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; resetNotas(); guardioes = null; acompanho = null; codigoNovo = null; window.KoiwardRF = null; simuladas = null;
+      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; resetNotas(); guardioes = null; acompanho = null; codigoNovo = null; window.KoiwardRF = null; simuladas = null; for (const k of Object.keys(resumoCache)) delete resumoCache[k];
       declaracao = null;
       agendaProv = null;
       disciplina = null;
@@ -638,6 +638,7 @@
     api("POST", "/api/historico", { valor, investido }).then(() => {
       // A comparação pode ter sido pedida antes de a foto chegar: pede de novo com ela.
       historico = null;
+      esquecerResumo();
       const velho = document.getElementById("tw-hist");
       if (velho) { velho.remove(); quadroHistorico(); }
     }).catch(() => { /* fica para a próxima vez que abrir */ });
@@ -930,7 +931,7 @@
     if (!(await window.KW.confirmar({ titulo: "Importar " + lista.length + " proventos?", texto: msg, botao: "Importar " + lista.length }))) return;
     const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "b3", carteira: carteiraDeLancar() });
     toast(r.importados + " proventos importados" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
-    proventos = null; historico = null;
+    proventos = null; historico = null; esquecerResumo();
     render();
   }
 
@@ -980,9 +981,9 @@
       b.addEventListener("click", async () => {
         b.disabled = true;
         try {
-          await api("DELETE", "/api/proventos/" + x.id); proventos = null; historico = null; render();
+          await api("DELETE", "/api/proventos/" + x.id); proventos = null; historico = null; esquecerResumo(); render();
           toast("Provento de " + x.ativo + " de " + dataBr(x.data) + " apagado.", async () => {
-            try { await api("POST", "/api/proventos/lote", { proventos: [{ ativo: x.ativo, tipo: x.tipo, data: x.data, valor: x.valor, moeda: x.moeda || "BRL", ...(x.quantidade ? { quantidade: x.quantidade } : {}) }], origem: x.origem || "app", carteira: x.carteira || "principal" }); proventos = null; historico = null; render(); toast("Provento de volta."); }
+            try { await api("POST", "/api/proventos/lote", { proventos: [{ ativo: x.ativo, tipo: x.tipo, data: x.data, valor: x.valor, moeda: x.moeda || "BRL", ...(x.quantidade ? { quantidade: x.quantidade } : {}) }], origem: x.origem || "app", carteira: x.carteira || "principal" }); proventos = null; historico = null; esquecerResumo(); render(); toast("Provento de volta."); }
             catch (e) { toast("Não consegui desfazer: " + e.message); }
           });
         } catch (e) { b.disabled = false; toast("O motor não aceitou: " + e.message); }
@@ -1014,12 +1015,12 @@
       enviar: async (v) => ({ ...v, moeda: moedaDoAtivo(v.ativo), res: await api("POST", "/api/proventos", { ativo: v.ativo, tipo: v.tipo, data: v.data, valor: v.valor, moeda: moedaDoAtivo(v.ativo), carteira: carteiraDeLancar() }) }),
     });
     if (!r) return;
-    proventos = null; historico = null; render();
+    proventos = null; historico = null; esquecerResumo(); render();
     const valorTxt = (r.moeda === "BRL" ? brl(r.valor) : "US$ " + Number(r.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     const id = r.res && r.res.ids && r.res.ids[0];
     if (!id) { toast("Esse provento de " + r.ativo + " já estava lançado."); return; }
     toast("Provento lançado: " + r.ativo + ", " + valorTxt + " em " + dataBr(r.data) + ".", async () => {
-      try { await api("DELETE", "/api/proventos/" + id); proventos = null; historico = null; render(); toast("Provento desfeito."); }
+      try { await api("DELETE", "/api/proventos/" + id); proventos = null; historico = null; esquecerResumo(); render(); toast("Provento desfeito."); }
       catch (e) { toast("Não consegui desfazer: " + e.message); }
     });
   }
@@ -1768,6 +1769,86 @@
       },
     });
     if (r) { await lerSimuladas("#sim-comprar-" + s.id); toast("Compra simulada em " + s.nome + "."); }
+  }
+
+  // ---------- resumo da semana e do mês (no Início) ----------
+  // Pelas fotos diárias da carteira: variação de mercado separada do dinheiro que entrou ou saiu.
+  let resumoPeriodo = "semana";
+  const resumoCache = {}; // periodo -> resposta | "carregando" | { erro }
+  function quadroResumo() {
+    if (!usuario || !ST.real || ST.r !== "inicio") return;
+    const main = document.getElementById("main");
+    const grade = main?.querySelector(".homegrid");
+    if (!main || !grade || main.querySelector("#tw-resumo")) return;
+    const caixa = elem("section", { id: "tw-resumo", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-resumo-t" });
+    grade.after(caixa);
+    preencherResumo(caixa);
+  }
+  function lerResumo(periodo) {
+    resumoCache[periodo] = "carregando";
+    api("GET", "/api/resumo?periodo=" + periodo)
+      .then((j) => { resumoCache[periodo] = j; })
+      .catch((e) => { resumoCache[periodo] = { erro: e.message }; })
+      .finally(() => { const c = document.getElementById("tw-resumo"); if (c && resumoPeriodo === periodo) { const f = c.contains(document.activeElement) && document.activeElement.id ? "#" + CSS.escape(document.activeElement.id) : null; preencherResumo(c, f, true); } });
+  }
+  // Foto nova ou provento mudou: o resumo pede de novo (e redesenha se estiver na tela).
+  function esquecerResumo() {
+    for (const k of Object.keys(resumoCache)) delete resumoCache[k];
+    const c = document.getElementById("tw-resumo");
+    if (c) preencherResumo(c, c.contains(document.activeElement) && document.activeElement.id ? "#" + CSS.escape(document.activeElement.id) : null);
+  }
+  const sinalBrl = (v) => (v > 0.004 ? "+" : v < -0.004 ? "−" : "") + brl(Math.abs(v));
+  function preencherResumo(caixa, foco, chegou) {
+    const r = resumoCache[resumoPeriodo];
+    if (r === undefined) { lerResumo(resumoPeriodo); return preencherResumo(caixa, foco); }
+    const titulo = elem("h2", { id: "tw-resumo-t", tabindex: "-1", texto: resumoPeriodo === "semana" ? "Resumo dos últimos 7 dias" : "Resumo dos últimos 30 dias" });
+    const seg = elem("div", { classe: "seg", role: "group", "aria-label": "Período do resumo", estilo: "margin-top:10px" },
+      [["semana", "7 dias"], ["mes", "30 dias"]].map(([id, rot]) => elem("button", { type: "button", id: "tw-resumo-" + id, "aria-pressed": String(id === resumoPeriodo), texto: rot,
+        onclick: () => { if (resumoPeriodo === id) return; resumoPeriodo = id; preencherResumo(caixa, "#tw-resumo-" + id); } })));
+    const partes = [elem("div", { classe: "hd" }, titulo), seg];
+    if (r === "carregando") partes.push(elem("p", { classe: "sub small", role: "status", estilo: "margin-top:12px", texto: "Carregando o resumo…" }));
+    else if (r.erro) partes.push(elem("div", { classe: "banner off", role: "alert", estilo: "margin-top:12px;align-items:center;justify-content:space-between;flex-wrap:wrap" },
+      elem("span", { texto: "Não deu para carregar o resumo agora." }),
+      elem("button", { type: "button", id: "tw-resumo-tentar", classe: "btn sm", texto: "Tentar de novo", onclick: () => { delete resumoCache[resumoPeriodo]; preencherResumo(caixa, "#tw-resumo-tentar"); } })));
+    else {
+      if (r.semFotos) partes.push(elem("p", { classe: "sub", estilo: "margin-top:12px", texto: "O resumo compara as fotos diárias da carteira, tiradas quando você abre o app. Com a foto de outro dia, ele mostra quanto foi mercado e quanto foi dinheiro que você pôs ou tirou." }));
+      else {
+        const pct = r.pct == null ? "" : " (" + (r.pct > 0 ? "+" : r.pct < 0 ? "−" : "") + Math.abs(r.pct).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%)";
+        partes.push(numeros([
+          ["Variação de mercado", sinalBrl(r.mercado), (pct ? pct.slice(2, -1) + " · " : "") + dataBr(r.de).slice(0, 5) + " a " + dataBr(r.ate).slice(0, 5), r.mercado > 0.004 ? "money up" : r.mercado < -0.004 ? "money dn" : "money"],
+          [r.aportes >= 0 ? "Você pôs" : "Você tirou", brl(Math.abs(r.aportes)), "compras menos vendas, pelo preço de cada uma"],
+          ["Carteira", brl(r.valorFim), "era " + brl(r.valorInicio)],
+        ]));
+        if (r.comecoDepois) partes.push(nota("A primeira foto do período é de " + dataBr(r.de) + ": o resumo conta a partir dela."));
+        if (r.semDolar) partes.push(nota(r.semDolar + (r.semDolar > 1 ? " operações em dólar ficaram" : " operação em dólar ficou") + " fora da conta: faltou a cotação do dólar do dia."));
+      }
+      const prov = Object.entries(r.proventos || {}).map(([m, v]) => (m === "BRL" ? brl(v) : "US$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
+      const fatos = [prov.length ? "Proventos recebidos: " + prov.join(" e ") : null,
+        r.operacoes ? r.operacoes + (r.operacoes > 1 ? " operações lançadas" : " operação lançada") : null,
+        r.alertas ? r.alertas + (r.alertas > 1 ? " alertas disparados" : " alerta disparado") : null].filter(Boolean);
+      if (fatos.length) partes.push(elem("p", { classe: "sub small" + temDinheiro(fatos.join(" ")), estilo: "margin-top:10px", texto: fatos.join(" · ") + "." }));
+      // Aviso no celular: escolha da pessoa, guardada no motor (vale para todos os aparelhos dela).
+      const freq = r.aviso?.frequencia || "desligado";
+      partes.push(elem("div", { classe: "field", estilo: "margin-top:14px" },
+        elem("span", { id: "tw-resumo-av-l", texto: "Avisar quando o resumo estiver pronto" }),
+        elem("div", { classe: "seg", role: "group", "aria-labelledby": "tw-resumo-av-l" },
+          [["desligado", "Não"], ["semanal", "Toda segunda"], ["mensal", "Todo dia 1"]].map(([id, rot]) => elem("button", { type: "button", id: "tw-resumo-av-" + id, "aria-pressed": String(id === freq), texto: rot,
+            onclick: async (ev) => {
+              if (id === freq) return;
+              ev.currentTarget.disabled = true;
+              try {
+                await api("POST", "/api/resumo/aviso", { frequencia: id });
+                for (const k of Object.keys(resumoCache)) if (resumoCache[k] && resumoCache[k].aviso) resumoCache[k].aviso = { frequencia: id };
+                preencherResumo(caixa, "#tw-resumo-av-" + id);
+                anunciar(id === "desligado" ? "Aviso do resumo desligado." : id === "semanal" ? "O aviso chega toda segunda às 8h." : "O aviso chega todo dia 1 às 8h.");
+              } catch (e) { toast("O motor não aceitou: " + e.message); preencherResumo(caixa, "#tw-resumo-av-" + freq); }
+            } })))));
+      partes.push(nota(freq === "desligado" ? "O aviso diz só que o resumo está pronto, sem valores, porque aparece na tela travada."
+        : "Às 8h de Brasília, nos aparelhos em que você aceitou avisos do Koiward. Diz só que o resumo está pronto, sem valores."));
+    }
+    caixa.replaceChildren(...partes);
+    if (foco) focar(caixa, foco);
+    if (chegou && foco) anunciar(r && r.erro ? "Falhou o resumo." : "Resumo pronto.");
   }
 
   // ---------- comparar ativos na página do ativo ----------
@@ -2880,7 +2961,7 @@
           // Um pedido só: ou entram todas as partes, ou nenhuma.
           const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi" });
           const varias = new Set(lista.map((x) => x.carteira)).size > 1;
-          agendaProv = null; proventos = null; historico = null; render();
+          agendaProv = null; proventos = null; historico = null; esquecerResumo(); render();
           toast("Proventos lançados" + (varias ? ", cada um na carteira que tinha o ativo" : "") + (r.repetidos ? ". " + r.repetidos + (r.repetidos > 1 ? " já estavam lançados" : " já estava lançado") : "") + ".");
         }
         catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
@@ -3748,7 +3829,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroResumo(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
@@ -3807,7 +3888,7 @@
       if (usuario && u && u.uid !== usuario.uid) { location.reload(); return; }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
-      else { simuladas = null; geracaoSim++; cotandoSim.clear(); conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
+      else { for (const k of Object.keys(resumoCache)) delete resumoCache[k]; simuladas = null; geracaoSim++; cotandoSim.clear(); conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
     });
   }
 
