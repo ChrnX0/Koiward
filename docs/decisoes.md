@@ -51,3 +51,18 @@ Decisões da rodada "estudar e fazer o que falta", depois de comparar com Invest
 - **CNPJ fora por enquanto.** Motivo: viria da chave da brapi de cada pessoa (summaryProfile), uma chamada por ativo; fica para depois. A tela lembra que o CNPJ está no informe da corretora.
 - **JCP: texto do quadro de proventos atualizado para 17,5% retido desde 2026** (LC 224/2025, lido no guia da Patrimo; não conferi a lei).
 - **Revisão independente da declaração (15/12).** Quatro erros corrigidos antes de juntar: Tesouro Prefixado que vence em 01/01 sumia do 31/12; day trade mexia no preço médio (agora usa o mesmo critério da estimativa mensal de IR); venda em dólar sem a PTAX do dia era ignorada (venda não precisa de câmbio); dividendo de BDR ia como isento (não é). Proventos de ativo terminado em 11 sem classe definida ficam em "confira a ficha".
+
+## 14/12/2026: revisão independente dos PRs #31 a #33
+O revisor automático do Codex estava sem limite de uso, então um revisor separado (que não viu o raciocínio de quem escreveu) leu o código. Corrigido aqui:
+- O aviso das 18h05 não é mais adiado por quem escreve entre 18h00 e 18h05: o alarme só é antecipado, nunca empurrado para o dia seguinte.
+- O aviso social não entra mais na lista de alertas de preço. Antes, a tela inicial passava a dizer "um alerta seu disparou hoje" e "precisa de você" por causa de uma novidade no círculo, o oposto da calma que o app promete. Agora ele é só o toque no celular; a novidade está nos Círculos.
+- A revisão dos 90 dias usa os mesmos filtros do feed: contraponto de quem a pessoa bloqueou, ou de quem saiu do círculo, não volta a aparecer ali.
+- "Em comum" só conta a própria pessoa se ela também mostra o peso por ativo. Antes, quem não mostrava se contava sozinho e via a lista com 2 pessoas de verdade.
+- O outro lado agora pode ser tirado por quem escreveu a tese e por quem criou o círculo, não só por quem o escreveu. Motivo: é texto de terceiro visível ao círculo inteiro, e antes a única saída para uma ofensa era expulsar a pessoa ou apagar a tese.
+- Contraponto pela API é recusado em tese que a autora deixou de compartilhar, que a pessoa denunciou ou de quem ela bloqueou. Antes das 18h, uma tese já revista não recusa mais o contraponto, porque a recusa entregaria que a revisão aconteceu.
+- O mês do círculo e a sequência de aportes usam o mês de Brasília (antes viravam o mês às 21h do último dia).
+- O texto do aviso conta por círculo (dois círculos com o mesmo nome não se somam), mostra no máximo 3 nomes curtos e "mais N".
+- O resumo para a IA (MCP) diz que os contrapontos também são texto de terceiros.
+- Se gravar o liga/desliga do aviso falhar, a caixinha volta ao estado do servidor.
+Uma segunda revisão independente, deste próprio PR, achou mais um caso, também corrigido: se a autora da tese bloqueou alguém que continua no círculo, recusar o contraponto dessa pessoa contaria a ela que foi bloqueada. Agora ele é aceito e some para a autora e para o círculo. A autora da tese só tira o outro lado de alguém até revê-la; depois da revisão, o que ela considerou fica no registro (quem criou o círculo continua podendo tirar).
+Ficou de fora, de propósito: o alarme manda os avisos um a um e grava a hora antes de mandar; se o objeto cair no meio, quem ficou para trás perde o aviso daquele dia. Com poucas pessoas, o custo de mudar é maior que o ganho. O nome do círculo, escrito pelo dono, vai para a tela de bloqueio; se o nome tiver um ticker, ele aparece. Aceito: quem escolhe o nome é o próprio grupo.
