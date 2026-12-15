@@ -1556,6 +1556,212 @@
     return [elem("div", { classe: "tw-precos-graf" }, leitura, svg, eixo, legendaMedio), numerosDet, origem];
   }
 
+  // ---------- conversa e IA da pessoa ----------
+  // A conversa roda no motor: perguntas simples são respondidas sem IA; as livres, pela IA que a pessoa ligou,
+  // com a chave dela. Todo número da resposta vem com a fonte e a hora. Nada é recomendação de compra ou venda.
+  const PROVEDORES_IA = [
+    ["gemini", "Gemini (Google)", "Tem plano grátis no Google AI Studio. No grátis, o Google pode usar o que você manda para melhorar os produtos dele."],
+    ["anthropic", "Claude (Anthropic)", "Cobra pelo uso, na sua conta da Anthropic.", "claude-haiku-5-5"],
+    ["openai", "OpenAI", "Cobra pelo uso, na sua conta da OpenAI."],
+    ["groq", "Groq", "Cobra pelo uso acima do limite grátis da Groq."],
+    ["xai", "xAI (Grok)", "Cobra pelo uso, na sua conta da xAI."],
+    ["perplexity", "Perplexity", "Cobra pelo uso, na sua conta da Perplexity."],
+  ];
+  const nomeIA = (id) => (PROVEDORES_IA.find((p) => p[0] === id) || [id, id])[1];
+  const curtoIA = (id) => nomeIA(id).replace(/\s*\(.*\)$/, ""); // "Gemini (Google)" -> "Gemini", para caber no celular
+  const paraIA = (id) => ({ gemini: "o Gemini", anthropic: "a Anthropic", openai: "a OpenAI", groq: "a Groq", xai: "a xAI", perplexity: "a Perplexity" })[id] || id;
+  let estadoIA = null; // { ia, reserva } | "carregando" | "erro"
+  function lerIA() {
+    estadoIA = "carregando";
+    api("GET", "/api/ia").then((j) => { estadoIA = j; }).catch(() => { estadoIA = "erro"; }).finally(() => {
+      // Repinta os dois quadros, onde estiverem: a leitura pode ter começado no Início e terminado em Ajustes.
+      const a = document.getElementById("tw-ia"); if (a) preencherIA(a);
+      const c = document.getElementById("tw-conversa"); if (c) preencherConversa(c);
+    });
+  }
+
+  // Ajustes > IA da conversa
+  let iaAberta = false;
+  // Rascunho do formulário (provedor, modelo por provedor e a chave colada), só na memória desta aba:
+  // a tela é redesenhada (por exemplo, ao voltar de outra aba) e o que a pessoa escreveu não pode sumir.
+  let rascunhoIA = null, focoIA = null;
+  function quadroIA() {
+    if (!usuario || !ST.real || ST.r !== "dados") return;
+    const caixa = document.getElementById("tw-ia");
+    if (!caixa || caixa.dataset.cheio) return;
+    caixa.dataset.cheio = "1";
+    if (estadoIA === null || estadoIA === "erro") lerIA();
+    preencherIA(caixa, focoIA ? "#" + focoIA : null);
+  }
+  function preencherIA(caixa, foco) {
+    if (estadoIA === "carregando" || estadoIA === null) { caixa.replaceChildren(elem("p", { classe: "sub small", role: "status", estilo: "padding:4px 0 14px", texto: "Carregando…" })); return; }
+    if (estadoIA === "erro") {
+      caixa.replaceChildren(elem("p", { classe: "sub small", estilo: "padding:4px 0 6px", texto: "Não consegui ler a sua IA agora." }),
+        botao("Tentar de novo", () => { lerIA(); preencherIA(caixa); }, "btn sm"));
+      return;
+    }
+    const ia = estadoIA.ia;
+    const abrirIA = botao(ia ? "Trocar a IA" : "Ligar uma IA", () => { iaAberta = true; preencherIA(caixa, "#tw-ia-prov"); }, ia ? "btn sm q" : "btn sm pri");
+    abrirIA.dataset.acao = "ia-abrir";
+    const linhas = [elem("div", { classe: "sw", estilo: "display:block" },
+      elem("h3", { classe: "t", estilo: "font-size:inherit;margin:0" }, elem("span", { classe: "hl " + (ia ? "ok" : "idle"), "aria-hidden": "true" }), ia ? nomeIA(ia.provedor) : "Sem IA"),
+      elem("div", { classe: "d", texto: ia ? "Modelo " + ia.modelo + ". Responde às perguntas livres no Início, com a sua chave."
+        : estadoIA.reserva ? "Sem uma IA sua, as perguntas livres do Início usam uma IA de reserva da Cloudflare, com poucas perguntas por dia. Com a sua chave, não há esse limite."
+        : "Sem IA, a conversa do Início entende perguntas simples: o preço de um ativo, a sua carteira, os seus alertas. Para perguntas livres, ligue uma IA com a sua chave." }),
+      iaAberta ? null : elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" }, abrirIA))];
+    if (iaAberta) linhas.push(formularioIA(caixa, ia));
+    linhas.push(elem("p", { classe: "note", estilo: "padding:10px 0 14px", texto: "A chave fica cifrada no seu perfil e nunca volta para a tela. Quem cobra é o provedor, na sua conta: o Koiward não paga nem vê a fatura." }));
+    caixa.replaceChildren(...linhas);
+    if (foco) focar(caixa, foco);
+  }
+  function formularioIA(caixa, ia) {
+    const prov = elem("select", { id: "tw-ia-prov", classe: "inp" }, PROVEDORES_IA.map(([id, nome]) => elem("option", { value: id, texto: nome })));
+    rascunhoIA ??= { prov: ia?.provedor || "gemini", modelos: ia ? { [ia.provedor]: ia.modelo } : {}, chave: "" };
+    prov.value = rascunhoIA.prov;
+    const modelo = elem("input", { id: "tw-ia-modelo", classe: "inp", autocomplete: "off", spellcheck: "false", autocapitalize: "off", maxlength: "80", "aria-describedby": "tw-ia-nota tw-ia-erro" });
+    const chave = elem("input", { id: "tw-ia-chave", type: "password", classe: "inp", autocomplete: "off", spellcheck: "false", autocapitalize: "off", placeholder: ia ? "Nova chave" : "Cole a chave aqui", "aria-describedby": "tw-ia-erro" });
+    const nota = elem("p", { id: "tw-ia-nota", classe: "d", estilo: "margin-top:6px" });
+    const erro = elem("p", { id: "tw-ia-erro", classe: "small", role: "alert", estilo: "color:var(--dn);margin:6px 0 0" });
+    const ajustar = () => {
+      const p = PROVEDORES_IA.find((x) => x[0] === prov.value);
+      rascunhoIA.prov = prov.value;
+      nota.textContent = p[2];
+      modelo.placeholder = p[3] ? "por exemplo, " + p[3] : "o nome do modelo, como está no site do provedor";
+      modelo.value = rascunhoIA.modelos[prov.value] ?? p[3] ?? ""; // cada provedor lembra o modelo que a pessoa escreveu
+    };
+    prov.addEventListener("change", ajustar);
+    modelo.addEventListener("input", () => { rascunhoIA.modelos[prov.value] = modelo.value; });
+    chave.value = rascunhoIA.chave;
+    chave.addEventListener("input", () => { rascunhoIA.chave = chave.value; });
+    ajustar();
+    const guardar = botao(ia ? "Trocar" : "Guardar", async (ev) => {
+      const b = ev.currentTarget;
+      erro.textContent = "";
+      for (const c of [modelo, chave]) c.removeAttribute("aria-invalid");
+      if (!/^[A-Za-z0-9._:/-]{1,80}$/.test(modelo.value.trim())) { erro.textContent = "Escreva o nome do modelo, sem espaços, como está no site do provedor."; modelo.setAttribute("aria-invalid", "true"); modelo.focus(); return; }
+      if (!/^\S{8,400}$/.test(chave.value.trim())) { erro.textContent = "Cole a chave inteira, sem espaços."; chave.setAttribute("aria-invalid", "true"); chave.focus(); return; }
+      b.disabled = true; b.textContent = "Guardando…";
+      const novo = { provedor: prov.value, modelo: modelo.value.trim() };
+      try { await api("POST", "/api/ia", { ...novo, chave: chave.value.trim() }); }
+      catch (e) {
+        b.disabled = false; b.textContent = ia ? "Trocar" : "Guardar";
+        const c = document.getElementById("tw-ia");
+        if (c && !c.contains(erro)) { preencherIA(c); c.querySelector("#tw-ia-erro").textContent = "O motor não guardou: " + e.message; }
+        else erro.textContent = "O motor não guardou: " + e.message;
+        return;
+      }
+      chave.value = ""; rascunhoIA = null; focoIA = null;
+      estadoIA = { ...(estadoIA && typeof estadoIA === "object" ? estadoIA : {}), ia: novo };
+      iaAberta = false;
+      const c = document.getElementById("tw-ia"); if (c) preencherIA(c, "[data-acao='ia-abrir']"); // o quadro pode ter sido refeito durante a espera
+      anunciar(nomeIA(prov.value) + " ligada. Faça uma pergunta no Início para testar.");
+      toast(nomeIA(prov.value) + " ligada. Faça uma pergunta no Início para testar.");
+    }, "btn sm pri");
+    chave.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); guardar.click(); } });
+    const botoes = elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" }, guardar,
+      botao("Cancelar", () => { iaAberta = false; rascunhoIA = null; focoIA = null; preencherIA(caixa, "[data-acao='ia-abrir']"); }, "btn sm q"));
+    if (ia) {
+      const tirar = botao("Tirar a IA", async (ev) => {
+        const b = ev.currentTarget;
+        if (!(await window.KW.confirmar({ titulo: "Tirar a IA da conversa?", texto: "A chave é apagada do cofre. A conversa volta a entender só perguntas simples.", botao: "Tirar a IA", perigo: true }))) return;
+        b.disabled = true;
+        try { await api("DELETE", "/api/ia"); } catch (e) { b.disabled = false; toast("Não consegui tirar: " + e.message); return; }
+        estadoIA = { ...estadoIA, ia: null }; iaAberta = false; rascunhoIA = null; focoIA = null;
+        const c = document.getElementById("tw-ia"); if (c) preencherIA(c, "[data-acao='ia-abrir']");
+        anunciar("IA tirada.");
+      }, "btn sm q");
+      tirar.style.color = "var(--dn)";
+      botoes.append(tirar);
+    }
+    const form = elem("div", { classe: "sw", estilo: "display:block" },
+      elem("label", { classe: "field", for: "tw-ia-prov", estilo: "margin-bottom:10px" }, elem("span", { texto: "Provedor" }), prov),
+      elem("label", { classe: "field", for: "tw-ia-modelo", estilo: "margin-bottom:10px" }, elem("span", { texto: "Modelo" }), modelo),
+      elem("label", { classe: "field", for: "tw-ia-chave", estilo: "margin-bottom:0" }, elem("span", { texto: "Chave" }), chave),
+      nota, erro, botoes);
+    // Lembra qual campo tinha o foco, para devolver quando a tela for refeita.
+    form.addEventListener("focusin", (ev) => { focoIA = ev.target.id || null; });
+    return form;
+  }
+
+  // Início > Pergunte sobre a sua carteira
+  const conversaHist = []; // { pergunta, texto, via } | { pergunta, erro } | { pergunta, pensando: true }, só nesta visita
+  let rascunhoPergunta = "", focoPergunta = false; // sobrevivem quando a tela é refeita
+  // Onde está o foco, visto pelo documento: tirar o campo da página (a tela refeita) não conta como sair dele.
+  document.addEventListener("focusin", (ev) => {
+    focoPergunta = ev.target?.id === "tw-conversa-campo";
+    if (!ev.target?.closest?.("#tw-ia")) focoIA = null;
+  });
+  const VIA = (via) => via === "reconhecedor" ? "Respondido sem IA, com os dados do Koiward."
+    : via === "dados" ? "A IA não respondeu direito; mostro só os números das fontes."
+    : via === "nenhum" ? "" : via === "workers-ai" ? "Respondido pela IA de reserva da Cloudflare, com os dados do Koiward."
+    : "Respondido por " + nomeIA(via) + ", com os dados do Koiward.";
+  function quadroConversa() {
+    if (!usuario || !ST.real || ST.r !== "inicio") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-conversa") || !main.querySelector(".homegrid")) return; // sem carteira, o Início é o começo
+    const caixa = elem("section", { id: "tw-conversa", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-conversa-t" });
+    main.append(caixa);
+    if (estadoIA === null || estadoIA === "erro") lerIA();
+    preencherConversa(caixa, focoPergunta ? "#tw-conversa-campo" : null);
+  }
+  function preencherConversa(caixa, foco) {
+    const campoAntes = caixa.querySelector("#tw-conversa-campo");
+    const tinhaFoco = campoAntes && document.activeElement === campoAntes;
+    const ia = estadoIA && typeof estadoIA === "object" ? estadoIA.ia : null;
+    const reserva = !ia && estadoIA && typeof estadoIA === "object" && estadoIA.reserva;
+    const pensando = conversaHist.some((x) => x.pensando);
+    const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-conversa-t", texto: "Pergunte sobre a sua carteira" }),
+      elem("span", { classe: "lbl", texto: ia ? curtoIA(ia.provedor) : reserva ? "IA de reserva" : estadoIA === "carregando" ? "" : "sem IA" }));
+    const lista = elem("div", { estilo: "display:grid;gap:12px;margin-top:6px" }); // os anúncios vão por anunciar(), numa região fixa
+    for (const x of conversaHist.slice(-6)) {
+      const r = x.pensando ? elem("p", { classe: "sub small", texto: "Pensando…" })
+        : x.erro ? elem("p", { classe: "small", estilo: "color:var(--dn)", texto: "Não consegui responder: " + x.erro })
+        : elem("div", {}, elem("p", { classe: "money", estilo: "white-space:pre-wrap;margin:0", texto: x.texto }),
+          elem("p", { classe: "sub small", estilo: "margin-top:4px", texto: VIA(x.via) }));
+      lista.append(elem("div", { estilo: "display:grid;gap:4px" }, elem("p", { estilo: "margin:0;font-weight:600", texto: x.pergunta }), r));
+    }
+    const campo = elem("input", { id: "tw-conversa-campo", type: "text", classe: "inp", maxlength: "2000", "aria-label": "Sua pergunta", enterkeyhint: "send", autocomplete: "off",
+      placeholder: ia ? "Pergunte sobre a carteira" : "Ex.: quanto está PETR4?" });
+    campo.value = rascunhoPergunta;
+    campo.addEventListener("input", () => { rascunhoPergunta = campo.value; });
+
+    const enviar = botao(pensando ? "Pensando…" : "Perguntar", () => perguntar(caixa, campo.value), "btn sm pri");
+    enviar.disabled = pensando;
+    enviar.dataset.acao = "perguntar";
+    campo.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); if (!pensando) enviar.click(); } });
+    const linhaCampo = elem("div", { estilo: "display:flex;gap:8px;align-items:center;margin-top:12px" }, elem("div", { estilo: "flex:1;min-width:0" }, campo), enviar);
+    const partes = [titulo, lista];
+    if (!conversaHist.length) {
+      const primeiro = Object.keys(POS)[0];
+      const ideias = ["Minha carteira", "Meus alertas", ...(primeiro ? ["Quanto está " + primeiro + "?"] : [])];
+      partes.push(elem("div", { classe: "chips w", estilo: "margin-top:6px" }, ideias.map((t) => elem("button", { type: "button", classe: "chip", texto: t, onclick: () => perguntar(caixa, t) }))));
+    }
+    partes.push(linhaCampo, elem("p", { classe: "note", estilo: "margin-top:10px" }, ia
+      ? "Cada número vem com a fonte e a hora. O Koiward não recomenda comprar nem vender. A pergunta e os dados que ela usa vão para " + paraIA(ia.provedor) + "."
+      : reserva ? "Perguntas simples são respondidas sem IA. As livres vão, com os dados que usam, para uma IA de reserva da Cloudflare, com poucas por dia. Para ter a sua, ligue em "
+      : "Sem IA, entendo perguntas simples. Para perguntas livres, ligue uma IA em ", ia ? null : elem("a", { href: "#dados", texto: "Ajustes" }), ia ? null : "."));
+    caixa.replaceChildren(...partes);
+    if (foco) focar(caixa, foco); else if (tinhaFoco) caixa.querySelector("#tw-conversa-campo")?.focus();
+  }
+  async function perguntar(caixa, texto) {
+    const pergunta = String(texto || "").trim().slice(0, 2000);
+    if (!pergunta || conversaHist.some((x) => x.pensando)) return;
+    const item = { pergunta, pensando: true };
+    conversaHist.push(item);
+    rascunhoPergunta = "";
+    const c0 = document.getElementById("tw-conversa");
+    if (c0) preencherConversa(c0, "#tw-conversa-campo");
+    anunciar("Pensando…");
+    try {
+      const r = await api("POST", "/api/conversa", { pergunta, idioma: "pt-BR" });
+      Object.assign(item, { pensando: false, texto: r.texto || "", via: r.via });
+    } catch (e) { Object.assign(item, { pensando: false, erro: e.message || "falha" }); }
+    const c = document.getElementById("tw-conversa");
+    if (c) preencherConversa(c);
+    // A região viva do quadro é refeita junto com ele; o anúncio vai pela região fixa do app.
+    anunciar(item.erro ? "Não consegui responder: " + item.erro : item.texto);
+  }
+
   // ---------- peças comuns dos quadros da carteira ----------
   // Montam DOM com textContent (nada de HTML vindo de fora) e usam as classes do app (.hd, .kv, .lbl, .banner, .field).
   function elem(tag, props, ...filhos) {
@@ -2792,7 +2998,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroConversa(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
@@ -2851,7 +3057,7 @@
       if (usuario && u && u.uid !== usuario.uid) { location.reload(); return; }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
-      else { ST.state = "login"; render(); mostrarFaixa(""); }
+      else { conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
     });
   }
 
