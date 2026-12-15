@@ -364,7 +364,7 @@ export class Coordenador {
           fetch: this.fetchExterno, agora: this.agora(),
         });
         if (r === "sumiu") this.sql.exec("DELETE FROM inscricoes_push WHERE endpoint = ?", l.endpoint);
-      } catch { /* o aviso continua em /api/avisos */ }
+      } catch { /* alertas de preço continuam em /api/avisos; o aviso social está nos Círculos */ }
     }
   }
 

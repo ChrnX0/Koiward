@@ -504,10 +504,14 @@ export class Social {
    */
   contrapor(uid, id, { texto } = {}) {
     const it = this.item(id, uid);
+    // Primeiro o que a pessoa não pode ver (404, como se não existisse), depois o resto.
+    // Só conta o bloqueio que ELA fez: se foi o autor que bloqueou, recusar contaria isso a ela
+    // (ela ainda vê a tese); o contraponto é gravado e some para o autor e o círculo.
+    if (it.autor !== uid && ((it.tipo === "tese" && !this.partilha(it.autor).teses)
+      || this.um("SELECT 1 AS x FROM bloqueios WHERE quem = ? AND alvo = ?", uid, it.autor)
+      || this.um("SELECT 1 AS x FROM denuncias WHERE item = ? AND uid = ?", id, uid))) throw erro(404, "não encontrado");
     if (it.tipo !== "tese") throw erro(400, "o outro lado só existe para teses");
     if (it.autor === uid) throw erro(400, "o outro lado é escrito por outra pessoa do círculo");
-    if (!this.partilha(it.autor).teses || this.bloqueado(uid, it.autor)
-      || this.um("SELECT 1 AS x FROM denuncias WHERE item = ? AND uid = ?", id, uid)) throw erro(404, "não encontrado");
     // Antes das 18h a revisão ainda não é pública: recusar entregaria que ela aconteceu.
     if (it.res !== null && it.res_vale <= this.agora()) throw erro(400, "a tese já foi revista");
     const t = limparTexto(texto, 300);
@@ -521,11 +525,12 @@ export class Social {
   /** Quem escreveu tira o seu; quem escreveu a tese ou criou o círculo tira o de qualquer um. */
   tirarContraponto(uid, id, pid) {
     let alvo = uid;
-    if (pid) {
+    if (pid && pid !== this.perfil(uid)?.pid) {
       const it = this.item(id, uid);
       const dono = this.um("SELECT dono FROM circulos WHERE id = ?", it.circulo)?.dono;
+      // O autor da tese modera só até a revisão: depois, o que ele considerou fica no registro.
+      if (dono !== uid && !(it.autor === uid && it.res === null)) throw erro(403, "só quem escreveu a tese (até revê-la) ou criou o círculo tira o outro lado de alguém");
       alvo = this.uidDe(pid);
-      if (alvo !== uid && it.autor !== uid && dono !== uid) throw erro(403, "só quem escreveu a tese ou criou o círculo tira o outro lado de alguém");
     }
     this.sql.exec("DELETE FROM contrapontos WHERE item = ? AND uid = ?", id, alvo);
     return { ok: true, estado: this.estado(uid) };
@@ -539,10 +544,12 @@ export class Social {
   }
   contrapontosDe(it, uid, pub) {
     const bloqueei = new Set(this.todos("SELECT alvo FROM bloqueios WHERE quem = ?", uid).map((l) => l.alvo));
-    const moderar = it.autor === uid || this.um("SELECT dono FROM circulos WHERE id = ?", it.circulo)?.dono === uid;
+    const moderar = (it.autor === uid && it.res == null) || this.um("SELECT dono FROM circulos WHERE id = ?", it.circulo)?.dono === uid;
+    // Quem o autor da tese bloqueou não aparece no outro lado dela, para ninguém.
+    const autorBloqueou = new Set(this.todos("SELECT alvo FROM bloqueios WHERE quem = ?", it.autor).map((l) => l.alvo));
     return this.todos("SELECT * FROM contrapontos WHERE item = ? ORDER BY criado_em", it.id)
       // Quem escreveu o contraponto e quem escreveu a tese veem na hora; o resto, às 18h.
-      .filter((c) => !bloqueei.has(c.uid) && (c.uid === uid || it.autor === uid || c.visivel_em <= this.agora()) && this.membro(it.circulo, c.uid))
+      .filter((c) => !bloqueei.has(c.uid) && !autorBloqueou.has(c.uid) && (c.uid === uid || it.autor === uid || c.visivel_em <= this.agora()) && this.membro(it.circulo, c.uid))
       .map((c) => ({ autor: pub(c.uid), meu: c.uid === uid, texto: c.texto, criado_em: c.criado_em, considerado: !!c.considerado, pode_tirar: c.uid === uid || moderar }));
   }
 
@@ -571,7 +578,7 @@ export class Social {
     return (async () => {
       const atual = typeof st.getAlarm === "function" ? await st.getAlarm() : null;
       if (atual == null || atual > quando) await st.setAlarm(quando);
-    })().catch(() => {});
+    })().catch((e) => console.error("alarme do aviso das 18h:", e?.message));
   }
 
   /**
@@ -623,7 +630,8 @@ export class Social {
       if (this.perfil(uid)?.aviso === 0) continue;
       const nomes = [...m].map(([id, k]) => [this.um("SELECT nome FROM circulos WHERE id = ?", id)?.nome ?? "círculo", k])
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR"));
-      const partes = nomes.slice(0, 3).map(([n, k]) => `${n.length > 24 ? n.slice(0, 23) + "…" : n} (${k})`);
+      const curto = (n) => { const cs = Array.from(n); return cs.length > 24 ? cs.slice(0, 23).join("") + "…" : n; }; // sem partir emoji
+      const partes = nomes.slice(0, 3).map(([n, k]) => `${curto(n)} (${k})`);
       if (nomes.length > 3) partes.push(`mais ${nomes.length - 3}`);
       const total = [...m.values()].reduce((s, k) => s + k, 0);
       out.push([uid, `${total} ${total === 1 ? "novidade" : "novidades"} nos seus círculos: ${partes.join(", ")}.`]);

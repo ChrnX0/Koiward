@@ -335,6 +335,26 @@ test("revisão independente: bloqueio some da revisão, moderação do outro lad
   assert.equal((await pedir("u-caio", "POST", `/itens/${r2.id}/contraponto`, { texto: "O real forte por muito tempo aperta a margem dela." })).status, 404);
 });
 
+test("bloqueio feito pelo autor não aparece para quem foi bloqueado; o contraponto dela some para todos", async () => {
+  const { pedir, avancar } = montar();
+  const id = await tresAmigos(pedir); // o círculo é da Ana: a Bia bloqueia, mas a Ana continua nele
+  const r = await pedir("u-bia", "POST", "/itens", { circulo: id, tipo: "tese", ativo: "TAEE11", texto: "Contrato longo corrigido pela inflação; compro para receber." });
+  avancar(6 * HORA);
+  const pidAna = (await pedir("u-ana", "GET", "/")).perfil.pid;
+  await pedir("u-bia", "POST", "/bloquear", { pid: pidAna });
+  assert.equal((await pedir("u-ana", "POST", `/itens/${r.id}/contraponto`, { texto: "Se a revisão tarifária vier pior, o dividendo cai junto." })).status, 200);
+  avancar(DIA);
+  assert.equal((await pedir("u-bia", "GET", "/")).circulos[0].itens[0].contrapontos.length, 0);
+  assert.equal((await pedir("u-caio", "GET", "/")).circulos[0].itens.find((it) => it.id === r.id).contrapontos.length, 0);
+  // Depois da revisão, a autora não tira mais o outro lado de ninguém; a dona do círculo sim.
+  await pedir("u-caio", "POST", `/itens/${r.id}/contraponto`, { texto: "Juros altos por muito tempo derrubam o preço da ação." });
+  const pidCaio = (await pedir("u-caio", "GET", "/")).perfil.pid;
+  avancar(85 * DIA);
+  assert.equal((await pedir("u-bia", "POST", `/itens/${r.id}/resultado`, { res: 1, texto: "Continua de pé." })).status, 200);
+  assert.equal((await pedir("u-bia", "DELETE", `/itens/${r.id}/contraponto/${pidCaio}`)).status, 403);
+  assert.equal((await pedir("u-ana", "DELETE", `/itens/${r.id}/contraponto/${pidCaio}`)).status, 200);
+});
+
 test("em comum: quem não mostra o peso por ativo não entra na conta, nem para si", async () => {
   const { pedir, avancar } = montar();
   await tresAmigos(pedir);
