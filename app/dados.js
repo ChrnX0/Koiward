@@ -659,7 +659,7 @@
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Marcar como pago o DARF " + d.codigo + " de " + mesNome(d.mes));
         const quando = d.vencido ? "venceu em " + dataBr(d.vence) : d.diasAte === 0 ? "vence hoje" : "vence em " + dataBr(d.vence) + (d.diasAte <= 7 ? " (" + d.diasAte + (d.diasAte > 1 ? " dias)" : " dia)") : "");
-        const l = linha("DARF " + d.codigo + " · " + d.oQue + " de " + mesNome(d.mes), quando, brl(d.valor), null, pago);
+        const l = linha("DARF " + d.codigo + " · " + mesNome(d.mes), d.oQue + " · " + quando, brl(d.valor), null, pago);
         if (d.vencido) l.querySelector(".sub")?.classList.add("dn");
         lista.append(l);
       }
