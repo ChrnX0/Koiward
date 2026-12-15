@@ -49,6 +49,7 @@ export class Coordenador {
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS dono (uid TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS fontes_pessoa (id TEXT PRIMARY KEY, ficha TEXT NOT NULL, chave TEXT);
+      CREATE TABLE IF NOT EXISTS listas (id TEXT PRIMARY KEY, nome TEXT NOT NULL, cor TEXT NOT NULL, ordem INTEGER NOT NULL, itens TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS ia_pessoa (id INTEGER PRIMARY KEY CHECK (id = 1), provedor TEXT NOT NULL, modelo TEXT NOT NULL, chave TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS posicoes (ativo TEXT PRIMARY KEY, quantidade REAL NOT NULL, preco_medio REAL NOT NULL, moeda TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS lancamentos (id INTEGER PRIMARY KEY, ativo TEXT NOT NULL, tipo TEXT NOT NULL, quantidade REAL NOT NULL,
@@ -191,6 +192,8 @@ export class Coordenador {
     if (metodo === "DELETE" && (m = p.match(/^\/api\/alertas\/([^/]+)$/))) { this.motor().alertas.apagar(decodeURIComponent(m[1])); return { ok: true }; }
     if (metodo === "GET" && p === "/api/posicoes") return this.posicoesDa(url.searchParams.get("carteira"));
     if (metodo === "GET" && p === "/api/carteiras") return { carteiras: this.listarCarteiras() };
+    if (metodo === "GET" && p === "/api/listas") return { listas: this.listarListas() };
+    if (metodo === "PUT" && p === "/api/listas") return this.guardarListas(corpo);
     if (metodo === "GET" && p === "/api/exportar") return this.exportar();
     if (metodo === "GET" && p === "/api/espelho") return this.espelho();
     if (metodo === "GET" && p === "/api/disciplina") return this.disciplina(url.searchParams.get("alvos"));
@@ -462,6 +465,34 @@ export class Coordenador {
   // --- carteira ---------------------------------------------------------------------------
 
   /** Tudo o que a pessoa guardou no Koiward, para levar embora (planilha ou CSV). Chaves e segredos ficam de fora. */
+  // --- listas de acompanhamento ----------------------------------------------------------
+  // Ativos que a pessoa segue sem ter. Guardadas aqui para aparecerem em todo aparelho dela.
+
+  listarListas() {
+    return this.sql.exec("SELECT id, nome, cor, itens FROM listas ORDER BY ordem").toArray().map((l) => ({ ...l, itens: JSON.parse(l.itens) }));
+  }
+
+  /** Troca todas as listas de uma vez (o app manda o estado inteiro depois de cada mudança). */
+  guardarListas({ listas } = {}) {
+    if (!Array.isArray(listas) || listas.length > 20) throw erro(400, "mande de 0 a 20 listas");
+    const CORES = new Set(["var(--sig)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--dn)"]);
+    const vistas = new Set();
+    const limpas = listas.map((l, i) => {
+      const id = String(l?.id ?? "");
+      if (!/^(fav|acomp|comprar|l-[a-z0-9]{4,20})$/.test(id) || vistas.has(id)) throw erro(400, "lista com id inválido ou repetido");
+      vistas.add(id);
+      const nome = String(l.nome ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 40);
+      if (!nome) throw erro(400, "lista sem nome");
+      if (!Array.isArray(l.itens) || l.itens.length > 300) throw erro(400, "cada lista vai até 300 ativos");
+      const itens = [...new Set(l.itens.map((t) => String(t).toUpperCase()))];
+      if (itens.some((t) => !/^[A-Z0-9]{1,12}(-USD)?$/.test(t))) throw erro(400, "código de ativo inválido na lista");
+      return { id, nome, cor: CORES.has(l.cor) ? l.cor : "var(--c2)", ordem: i, itens };
+    });
+    this.sql.exec("DELETE FROM listas");
+    for (const l of limpas) this.sql.exec("INSERT INTO listas (id, nome, cor, ordem, itens) VALUES (?, ?, ?, ?, ?)", l.id, l.nome, l.cor, l.ordem, JSON.stringify(l.itens));
+    return { ok: true, listas: this.listarListas() };
+  }
+
   exportar() {
     return {
       geradoEm: new Date(this.agora()).toISOString(),
@@ -472,6 +503,7 @@ export class Coordenador {
       carteiras: this.listarCarteiras(),
       historico: this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray(),
       alertas: this.listarAlertas(),
+      listas: this.listarListas(),
     };
   }
 

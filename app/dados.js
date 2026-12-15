@@ -162,6 +162,7 @@
       agendaProv = null;
       disciplina = null;
       if (avisosCarteira && avisosCarteira.length) toast(avisosCarteira.join(" "));
+      await lerListas();
       render();
       fotografar();
       cotarFaltantes();
@@ -1514,6 +1515,43 @@
       (d.faltam.length ? " Ficou de fora: " + d.faltam.map((c) => NOME_CLASSE[c]).join(", ") + "; os outros alvos foram refeitos na proporção." : ""), "sub small");
     for (const a of d.avisos || []) p(a, "sub small");
     p("Não é recomendação: mostra o efeito de escolher ativos e datas contra seguir os próprios alvos.", "sub small");
+  }
+
+  // ---------- listas de acompanhamento guardadas na conta ----------
+  // A tela guarda as listas no aparelho (salvaListas) e avisa aqui; o motor guarda a cópia da conta.
+  // Na primeira carga: se a conta já tem listas, elas valem; se não, sobem as do aparelho.
+  let listasEnviadas = null; // JSON da última versão que o motor tem
+  let listasLidas = false;
+  let enviarListasEm = null;
+  const listasJson = (v) => JSON.stringify((v || []).map((l) => ({ id: l.id, nome: l.nome, cor: l.cor, itens: l.itens || [] })));
+  ST.aoSalvarListas = (v) => {
+    if (!usuario || !ST.real || !listasLidas) return; // antes de ler a conta, não sobrescreve nada
+    const j = listasJson(v);
+    if (j === listasEnviadas) return;
+    clearTimeout(enviarListasEm);
+    enviarListasEm = setTimeout(async () => {
+      try { await api("PUT", "/api/listas", { listas: JSON.parse(j) }); listasEnviadas = j; }
+      catch (e) { toast("As listas ficaram só neste aparelho: " + e.message); }
+    }, 800);
+  };
+  async function lerListas() {
+    if (listasLidas) return;
+    let conta;
+    try { conta = (await api("GET", "/api/listas")).listas; } catch { return; } // tenta de novo na próxima carga
+    listasLidas = true;
+    // As listas do aparelho podem ser de outra pessoa que entrou antes neste aparelho: essas não sobem.
+    const DONO = "koiward-listas-dono";
+    let dono = null;
+    try { dono = localStorage.getItem(DONO); localStorage.setItem(DONO, usuario.uid); } catch { /* sem guardar */ }
+    if (dono && dono !== usuario.uid && typeof ST.aplicarListas === "function") ST.aplicarListas([]);
+    if (Array.isArray(conta) && conta.length) {
+      if (typeof ST.aplicarListas === "function") ST.aplicarListas(conta);
+      listasEnviadas = listasJson(conta);
+      render();
+    } else {
+      listasEnviadas = "[]";
+      render(); // o render chama salvaListas, que manda as do aparelho (se houver ativos nelas)
+    }
   }
 
   // ---------- fontes de dados (em Ajustes) ----------
