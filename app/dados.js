@@ -42,11 +42,21 @@
   }
 
   // A parte social (app/social.js) fala com o motor pelo mesmo login.
-  window.KoiwardApi = { api: (...a) => api(...a), logado: () => !!usuario && !!ST.real, nome: () => usuario?.displayName || "" };
+  window.KoiwardApi = { api: (...a) => api(...a), logado: () => !!usuario && !!ST.real, nome: () => usuario?.displayName || "",
+    // Para app/facil.js: cotação de um ativo (preço ou 0), carteiras e a carteira de agora, e recarregar a tela.
+    cotacao: async (t) => { const a = garantirAtivo(t); if (!a.real) { a.pede = 0; await cotar([t]); } return a.real ? a.p : 0; },
+    carteiras: () => (Array.isArray(carteiras) ? carteiras : null),
+    pedirCarteiras: () => { if (carteiras === null) { carteiras = "carregando"; return api("GET", "/api/carteiras").then((j) => { carteiras = j.carteiras; return carteiras; }).catch(() => { carteiras = null; return null; }); } return Promise.resolve(Array.isArray(carteiras) ? carteiras : null); },
+    carteiraDeLancar: () => carteiraDeLancar(),
+    recarregar: () => carregar(),
+    esquecerLancamentos: (t) => lancamentosDe.delete(t),
+  };
 
   // Bolsa provável pelo código: 4 letras + número = B3; cripto conhecida; o resto, EUA.
   const CRIPTO = new Set(["BTC", "ETH", "SOL", "ADA", "XRP", "DOGE", "USDT", "USDC"]);
   function mercado(ativo, moeda) {
+    if (moeda === "BRL" && !/^(USD|EUR)BRL$/.test(ativo)) return "B3";
+    if (window.KoiwardBusca) return window.KoiwardBusca.mercadoPeloCodigo(ativo); // conhece B3SA3, cripto e câmbio
     if (CRIPTO.has(ativo) || CRIPTO.has(ativo.replace(/-USD$/, ""))) return "Cripto";
     if (/^(USD|EUR)BRL$/.test(ativo)) return "Câmbio";
     if (moeda === "BRL" || /^[A-Z]{4}\d{1,2}F?$/.test(ativo)) return "B3";
@@ -213,18 +223,18 @@
     b.textContent = "Alertas de cripto com o app fechado";
     b.style.cssText = "margin-left:8px;font:inherit;padding:2px 10px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer";
     b.addEventListener("click", async () => {
-      const chave = (window.prompt(
-        "Os alertas de cripto com o Koiward fechado usam a sua chave grátis do CoinGecko (plano Demo). " +
-        "Crie em coingecko.com/en/api/pricing e cole aqui. Ela fica guardada cifrada e serve só para os seus alertas.") || "").trim();
-      if (!chave) return;
-      if (!/^[A-Za-z0-9_-]{10,80}$/.test(chave)) { toast("Essa chave não parece do CoinGecko."); return; }
-      b.disabled = true;
-      try {
-        await api("POST", "/api/fontes", { catalogo: "coingecko-usd", chave });
-        temChaveCripto = true;
-        toast("Pronto: os alertas de cripto também chegam com o app fechado.");
-        carregar();
-      } catch (e) { b.disabled = false; toast("Não consegui guardar a chave: " + e.message); }
+      const r = await window.KW.formulario({
+        titulo: "Alertas de cripto com o app fechado",
+        texto: "Usam a sua chave grátis do CoinGecko (plano Demo). Crie em coingecko.com, em API, e cole aqui. Ela fica guardada cifrada e serve só para os seus alertas.",
+        campos: [{ id: "chave", rotulo: "Chave do CoinGecko", tipo: "texto", obrigatorio: true, placeholder: "CG-…", faltou: "Cole a chave que o CoinGecko mostrou.",
+          validar: (v) => (/^[A-Za-z0-9_-]{10,80}$/.test(v) ? "" : "Essa chave não parece do CoinGecko: ela começa com CG- e tem letras e números.") }],
+        botao: "Guardar a chave", enviando: "Guardando…", erro: "Não consegui guardar a chave",
+        enviar: async (v) => { await api("POST", "/api/fontes", { catalogo: "coingecko-usd", chave: v.chave.trim() }); },
+      });
+      if (!r) return;
+      temChaveCripto = true;
+      toast("Pronto: os alertas de cripto também chegam com o app fechado.");
+      carregar();
     });
     conviteChave = b;
     faixaConvite.append(b);
@@ -271,24 +281,39 @@
       const corrigir = document.createElement("button");
       corrigir.type = "button"; corrigir.className = "btn sm"; corrigir.textContent = "Corrigir";
       corrigir.addEventListener("click", async () => {
-        const q = window.prompt("Quantidade (use vírgula ou ponto para decimais):", String(l.quantidade).replace(".", ","));
-        if (q === null) return;
-        const pr = window.prompt("Preço por unidade em " + (l.moeda === "BRL" ? "reais" : "dólares") + ":", String(l.preco).replace(".", ","));
-        if (pr === null) return;
-        const tx = window.prompt("Taxas da operação (corretagem e emolumentos) em " + (l.moeda === "BRL" ? "reais" : "dólares") + ":", String(l.taxas ?? 0).replace(".", ","));
-        if (tx === null) return;
-        const quantidade = num(q), preco = num(pr), taxas = tx.trim() === "" ? 0 : num(tx);
-        if (!(quantidade > 0) || !(preco > 0)) { toast("Quantidade e preço precisam ser maiores que zero."); return; }
-        if (!(taxas >= 0)) { toast("As taxas precisam ser zero ou mais."); return; }
-        try { await api("PATCH", "/api/lancamentos/" + l.id, { quantidade, preco, taxas }); toast("Lançamento corrigido."); depoisDeMudar(ativo); }
-        catch (e) { toast("O motor não aceitou: " + e.message); }
+        const fmt = (v) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 8 });
+        const contas = Array.isArray(carteiras) && carteiras.length > 1 ? carteiras : null;
+        const r = await window.KW.formulario({
+          titulo: "Corrigir lançamento de " + ativo,
+          texto: "A posição e o preço médio são refeitos com a correção.",
+          campos: [
+            { id: "tipo", rotulo: "Tipo", tipo: "escolha", valor: l.tipo, opcoes: [["compra", "Compra"], ["venda", "Venda"]] },
+            { id: "data", rotulo: "Data", tipo: "data", valor: l.data, obrigatorio: true },
+            { id: "quantidade", rotulo: "Quantidade", tipo: "numero", valor: fmt(l.quantidade), obrigatorio: true, validar: (v) => (v > 0 ? "" : "A quantidade precisa ser maior que zero.") },
+            { id: "preco", rotulo: "Preço por unidade, em " + (l.moeda === "BRL" ? "reais" : "dólares"), tipo: "dinheiro", valor: fmt(l.preco), obrigatorio: true, validar: (v) => (v > 0 ? "" : "O preço precisa ser maior que zero.") },
+            { id: "taxas", rotulo: "Taxas", tipo: "dinheiro", valor: l.taxas ? fmt(l.taxas) : "", placeholder: "0,00" },
+            ...(contas ? [{ id: "carteira", rotulo: "Carteira", tipo: "lista", valor: l.carteira || "principal", opcoes: contas.map((c) => [c.id, c.nome]) }] : []),
+          ],
+          botao: "Salvar a correção", erro: "O motor não aceitou a correção",
+          enviar: (v) => api("PATCH", "/api/lancamentos/" + l.id, { tipo: v.tipo, data: v.data, quantidade: v.quantidade, preco: v.preco, taxas: v.taxas || 0, ...(contas ? { carteira: v.carteira } : {}) }),
+        });
+        if (r) { toast("Lançamento corrigido."); depoisDeMudar(ativo); }
       });
       const apagar = document.createElement("button");
       apagar.type = "button"; apagar.className = "btn sm q"; apagar.textContent = "Apagar";
       apagar.addEventListener("click", async () => {
-        if (!window.confirm("Apagar " + texto.textContent + "? A posição é refeita sem ele. Não dá para desfazer.")) return;
-        try { await api("DELETE", "/api/lancamentos/" + l.id); toast("Lançamento apagado."); depoisDeMudar(ativo); }
-        catch (e) { toast("O motor não aceitou: " + e.message); }
+        // Apaga na hora e oferece desfazer (refaz o mesmo lançamento), em vez de perguntar antes.
+        apagar.disabled = true;
+        try {
+          const descricao = texto.textContent;
+          await api("DELETE", "/api/lancamentos/" + l.id);
+          await depoisDeMudar(ativo); // o aviso de desfazer vem depois, para nenhum outro aviso cobri-lo
+          // Volta pelo lote: o motor refaz a posição na ordem das datas e guarda a origem de antes.
+          toast("Apagado: " + descricao + ".", async () => {
+            try { await api("POST", "/api/lancamentos/lote", { lancamentos: [{ ativo: l.ativo, tipo: l.tipo, quantidade: l.quantidade, preco: l.preco, data: l.data, taxas: l.taxas || 0, moeda: l.moeda }], origem: l.origem || "app", carteira: l.carteira || "principal" }); toast("Lançamento de volta."); depoisDeMudar(ativo); }
+            catch (e) { toast("Não consegui desfazer: " + e.message); }
+          });
+        } catch (e) { apagar.disabled = false; toast("O motor não aceitou: " + e.message); }
       });
       botoes.append(corrigir, apagar);
       linha.append(texto, botoes);
@@ -414,7 +439,7 @@
     simulacoes.delete(ativo);
     const a = A[ativo];
     if (a) { a.real = 0; a.pede = 0; } // a posição mudou: recota e recalcula
-    carregar();
+    return carregar();
   }
   // ---------- imposto de renda (estimativa do motor, na página da Carteira) ----------
   let ir = null; // resposta de /api/ir, ou "carregando"
@@ -462,11 +487,17 @@
     sel.addEventListener("change", async () => {
       if (sel.value !== "+nova") { mudarCarteira(sel.value); return; }
       sel.value = carteiraAtual;
-      const nome = (window.prompt("Nome da carteira (ex.: Aposentadoria, Filhos, Day trade):") || "").trim();
-      if (!nome) return;
-      const instituicao = (window.prompt("Corretora ou banco (opcional):") || "").trim();
-      try { const c = await api("POST", "/api/carteiras", { nome, instituicao: instituicao || undefined }); carteiras = null; mudarCarteira(c.id); }
-      catch (e) { toast("O motor não aceitou: " + e.message); }
+      const c = await window.KW.formulario({
+        titulo: "Nova carteira ou conta",
+        texto: "Separe por objetivo ou por corretora. O imposto e os proventos continuam somando todas.",
+        campos: [
+          { id: "nome", rotulo: "Nome", tipo: "texto", obrigatorio: true, placeholder: "Aposentadoria", sugestoes: ["Aposentadoria", "Reserva", "Filhos", "Day trade", "Dividendos", "Exterior"], faltou: "Dê um nome à carteira." },
+          { id: "instituicao", rotulo: "Corretora ou banco (opcional)", tipo: "texto", sugestoes: ["XP", "Rico", "Clear", "BTG Pactual", "Nubank", "Inter", "Itaú", "Bradesco", "Banco do Brasil", "Caixa", "Santander", "Toro", "Genial", "Ágora", "Avenue", "C6 Bank", "Mercado Pago", "PicPay"] },
+        ],
+        botao: "Criar carteira", erro: "O motor não aceitou",
+        enviar: async (v) => ({ nome: v.nome, ...(await api("POST", "/api/carteiras", { nome: v.nome, instituicao: v.instituicao || undefined })) }),
+      });
+      if (c) { carteiras = null; mudarCarteira(c.id); toast("Carteira " + c.nome + " criada. O que você lançar agora vai para ela."); }
     });
     rotulo.append(" ", sel);
     caixa.append(rotulo);
@@ -475,17 +506,27 @@
       const ren = document.createElement("button");
       ren.type = "button"; ren.className = "btn sm"; ren.textContent = "Renomear";
       ren.addEventListener("click", async () => {
-        const nome = (window.prompt("Novo nome:", atual.nome) || "").trim();
-        if (!nome) return;
-        try { await api("PATCH", "/api/carteiras/" + atual.id, { nome }); carteiras = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+        const r = await window.KW.formulario({
+          titulo: "Renomear a carteira", campos: [{ id: "nome", rotulo: "Nome", tipo: "texto", valor: atual.nome, obrigatorio: true, faltou: "Dê um nome à carteira." }],
+          botao: "Salvar", erro: "O motor não aceitou", enviar: (v) => api("PATCH", "/api/carteiras/" + atual.id, { nome: v.nome }),
+        });
+        if (r) { carteiras = null; render(); }
       });
       caixa.append(ren);
       if (!atual.lancamentos && !atual.proventos) {
         const ap = document.createElement("button");
         ap.type = "button"; ap.className = "btn sm"; ap.textContent = "Apagar";
         ap.addEventListener("click", async () => {
-          if (!window.confirm("Apagar a carteira " + atual.nome + "? Ela está vazia.")) return;
-          try { await api("DELETE", "/api/carteiras/" + atual.id); carteiras = null; mudarCarteira("todas"); } catch (e) { toast("O motor não aceitou: " + e.message); }
+          // Vazia: apaga e oferece desfazer (cria de novo com o mesmo nome).
+          if (ap.disabled) return;
+          ap.disabled = true;
+          try {
+            await api("DELETE", "/api/carteiras/" + atual.id); carteiras = null; mudarCarteira("todas");
+            toast("Carteira " + atual.nome + " apagada.", async () => {
+              try { const c = await api("POST", "/api/carteiras", { nome: atual.nome, instituicao: atual.instituicao || undefined }); carteiras = null; mudarCarteira(c.id); }
+              catch (e) { toast("Não consegui desfazer: " + e.message); }
+            });
+          } catch (e) { ap.disabled = false; toast("O motor não aceitou: " + e.message); }
         });
         caixa.append(ap);
       }
@@ -793,7 +834,7 @@
       if (vencidos.length) caixa.append(elem("div", { classe: "banner off", estilo: "flex-direction:column;align-items:stretch" },
         elem("span", { texto: "DARF pago depois do vencimento leva multa e juros. O Sicalc, no site da Receita, emite o DARF já com os acréscimos." }),
         vencidos.length > 1 ? elem("div", {}, botao("Já paguei os " + vencidos.length + " vencidos", async (ev) => {
-          if (!window.confirm("Marcar como pagos os " + vencidos.length + " DARFs vencidos?")) return;
+          if (!(await window.KW.confirmar({ titulo: "Marcar " + vencidos.length + " DARFs vencidos como pagos?", texto: "Só marque se você já pagou. O Koiward não paga nem emite DARF.", botao: "Já paguei os " + vencidos.length }))) return;
           ev.target.disabled = true;
           try { for (const d of vencidos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render(); toast("Marcados como pagos."); }
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
@@ -862,8 +903,8 @@
     const datas = lista.map((x) => x.data).sort();
     const msg = "Achei " + lista.length + " proventos de " + dataBr(datas[0]) + " a " + dataBr(datas.at(-1)) + ", somando " + brl(total) + "." +
       (ignoradas.length ? " " + ignoradas.length + " linhas de outros eventos (desdobro, bonificação, transferências, valores ainda sem preço) ficam de fora." : "") +
-      " Os que já estiverem no Koiward não entram de novo. Importar?";
-    if (!window.confirm(msg)) return;
+      " Os que já estiverem no Koiward não entram de novo.";
+    if (!(await window.KW.confirmar({ titulo: "Importar " + lista.length + " proventos?", texto: msg, botao: "Importar " + lista.length }))) return;
     const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "b3", carteira: carteiraDeLancar() });
     toast(r.importados + " proventos importados" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
     proventos = null; historico = null;
@@ -914,9 +955,14 @@
       const b = document.createElement("button");
       b.type = "button"; b.className = "btn sm"; b.textContent = "Apagar";
       b.addEventListener("click", async () => {
-        if (!window.confirm("Apagar o provento de " + x.ativo + " de " + dataBr(x.data) + "?")) return;
-        try { await api("DELETE", "/api/proventos/" + x.id); proventos = null; historico = null; render(); }
-        catch (e) { toast("O motor não aceitou: " + e.message); }
+        b.disabled = true;
+        try {
+          await api("DELETE", "/api/proventos/" + x.id); proventos = null; historico = null; render();
+          toast("Provento de " + x.ativo + " de " + dataBr(x.data) + " apagado.", async () => {
+            try { await api("POST", "/api/proventos/lote", { proventos: [{ ativo: x.ativo, tipo: x.tipo, data: x.data, valor: x.valor, moeda: x.moeda || "BRL", ...(x.quantidade ? { quantidade: x.quantidade } : {}) }], origem: x.origem || "app", carteira: x.carteira || "principal" }); proventos = null; historico = null; render(); toast("Provento de volta."); }
+            catch (e) { toast("Não consegui desfazer: " + e.message); }
+          });
+        } catch (e) { b.disabled = false; toast("O motor não aceitou: " + e.message); }
       });
       linha.append(b);
     }
@@ -928,18 +974,31 @@
   }
 
   async function lancarProvento() {
-    const ativo = (window.prompt("Código do ativo (ex.: PETR4, HGLG11):") || "").trim().toUpperCase();
-    if (!ativo) return;
-    const t = (window.prompt("Tipo: dividendo, JCP, rendimento ou juros?", "dividendo") || "").trim().toLowerCase();
-    const tipo = { dividendo: "dividendo", jcp: "jcp", rendimento: "rendimento", juros: "juros" }[t];
-    if (!tipo) { if (t) toast("Escreva dividendo, JCP, rendimento ou juros."); return; }
-    const d = (window.prompt("Data do pagamento (dd/mm/aaaa):", dataBr(hoje())) || "").trim();
-    const data = window.KoiwardXlsx ? window.KoiwardXlsx.data(d) : null;
-    if (!data) { if (d) toast("Data no formato dd/mm/aaaa."); return; }
-    const valor = num(window.prompt("Valor recebido, em reais:") || "");
-    if (!(valor > 0)) return;
-    try { await api("POST", "/api/proventos", { ativo, tipo, data, valor, moeda: "BRL", carteira: carteiraDeLancar() }); proventos = null; historico = null; render(); toast("Provento lançado."); }
-    catch (e) { toast("O motor não aceitou: " + e.message); }
+    // FII paga "rendimento"; o resto começa em dividendo. O tipo muda sozinho ao escolher o ativo.
+    const tipoDe = (it) => (it.k === "FII" ? "rendimento" : "dividendo");
+    const moedaDoAtivo = (t) => (mercado(t) === "B3" ? "BRL" : "USD");
+    const marcar = (tipo) => window.KW.marcarEscolha && window.KW.marcarEscolha("tipo", tipo);
+    const r = await window.KW.formulario({
+      titulo: "Lançar provento",
+      texto: "Valor como caiu na conta. O JCP já vem com o imposto retido (17,5% desde 2026).",
+      campos: [
+        { id: "ativo", rotulo: "Ativo", tipo: "ativo", obrigatorio: true, placeholder: "ITUB4, HGLG11…", faltou: "Escolha o ativo que pagou.", aoEscolher: (it) => marcar(tipoDe(it)) },
+        { id: "tipo", rotulo: "Tipo", tipo: "escolha", valor: "dividendo", opcoes: [["dividendo", "Dividendo"], ["jcp", "JCP"], ["rendimento", "Rendimento"], ["juros", "Juros"]] },
+        { id: "data", rotulo: "Data do pagamento", tipo: "data", valor: hoje(), obrigatorio: true, dica: "Data futura entra em \"A receber\"." },
+        { id: "valor", rotulo: "Valor recebido", tipo: "dinheiro", obrigatorio: true, placeholder: "0,00", validar: (v) => (v > 0 ? "" : "O valor precisa ser maior que zero.") },
+      ],
+      botao: "Lançar provento", erro: "O motor não aceitou",
+      enviar: async (v) => ({ ...v, moeda: moedaDoAtivo(v.ativo), res: await api("POST", "/api/proventos", { ativo: v.ativo, tipo: v.tipo, data: v.data, valor: v.valor, moeda: moedaDoAtivo(v.ativo), carteira: carteiraDeLancar() }) }),
+    });
+    if (!r) return;
+    proventos = null; historico = null; render();
+    const valorTxt = (r.moeda === "BRL" ? brl(r.valor) : "US$ " + Number(r.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    const id = r.res && r.res.ids && r.res.ids[0];
+    if (!id) { toast("Esse provento de " + r.ativo + " já estava lançado."); return; }
+    toast("Provento lançado: " + r.ativo + ", " + valorTxt + " em " + dataBr(r.data) + ".", async () => {
+      try { await api("DELETE", "/api/proventos/" + id); proventos = null; historico = null; render(); toast("Provento desfeito."); }
+      catch (e) { toast("Não consegui desfazer: " + e.message); }
+    });
   }
 
   // ---------- importar o extrato de Negociação da B3 (arquivo .xlsx da Área do Investidor) ----------
@@ -977,11 +1036,14 @@
         const resumo = "Achei " + lancamentos.length + " operações de " + dataBr(datas[0]) + " a " + dataBr(datas.at(-1)) + ": " +
           compras + " compras e " + (lancamentos.length - compras) + " vendas." +
           (ignoradas.length ? " " + ignoradas.length + " linhas de opções, futuros ou termo ficam de fora." : "") +
-          " O extrato não traz corretagem; as que já estiverem no Koiward não entram de novo. Importar?";
-        if (!window.confirm(resumo)) return;
+          " O extrato não traz corretagem; as que já estiverem no Koiward não entram de novo.";
         const insts = [...new Set(lancamentos.map((l) => l.instituicao).filter(Boolean))];
-        const porInstituicao = insts.length > 1 && window.confirm("O extrato tem operações em " + insts.length + " corretoras (" + insts.join(", ") +
-          "). Separar uma carteira para cada corretora? (Cancelar põe tudo na carteira " + nomeDaCarteira(carteiraDeLancar()) + ".)");
+        // Uma pergunta só: importar e, se houver várias corretoras, como separar.
+        const resp = await window.KW.confirmar(insts.length > 1
+          ? { titulo: "Importar " + lancamentos.length + " operações?", texto: resumo + "\n\nO extrato tem " + insts.length + " corretoras: " + insts.join(", ") + ".", botao: "Uma carteira por corretora", outro: "Tudo em " + nomeDaCarteira(carteiraDeLancar()) }
+          : { titulo: "Importar " + lancamentos.length + " operações?", texto: resumo, botao: "Importar " + lancamentos.length });
+        if (!resp) return;
+        const porInstituicao = insts.length > 1 && resp === "ok";
         const r = await api("POST", "/api/lancamentos/lote", { lancamentos, origem: "b3", carteira: carteiraDeLancar(), porInstituicao });
         toast(r.importados + " operações importadas" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
         lancamentosDe.clear();
@@ -1242,8 +1304,18 @@
       const apagar = document.createElement("button");
       apagar.type = "button"; apagar.className = "btn sm"; apagar.style.marginTop = "6px"; apagar.textContent = "Apagar meta";
       apagar.addEventListener("click", async () => {
-        if (!window.confirm("Apagar a meta " + m.nome + "?")) return;
-        try { await api("DELETE", "/api/metas/" + m.id); metas = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+        // O motor só cria meta com prazo a partir do mês que vem: meta vencida não tem desfazer, então pergunta antes.
+        const semVolta = !(String(m.prazo) > mesDeHoje());
+        if (semVolta && !(await window.KW.confirmar({ titulo: "Apagar a meta " + m.nome + "?", texto: "O prazo dela já chegou, então não dá para desfazer depois.", botao: "Apagar", perigo: true }))) return;
+        apagar.disabled = true;
+        try {
+          await api("DELETE", "/api/metas/" + m.id); metas = null; render();
+          if (semVolta) { toast("Meta " + m.nome + " apagada."); return; }
+          toast("Meta " + m.nome + " apagada.", async () => {
+            try { await api("POST", "/api/metas", { nome: m.nome, alvo: m.alvo, prazo: m.prazo, aporte: m.aporte || 0, ...(m.inicial != null ? { inicial: m.inicial } : {}) }); metas = null; render(); toast("Meta de volta."); }
+            catch (e) { toast("Não consegui desfazer: " + e.message); }
+          });
+        } catch (e) { apagar.disabled = false; toast("O motor não aceitou: " + e.message); }
       });
       bloco.append(apagar);
       caixa.append(bloco);
@@ -1262,18 +1334,25 @@
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
   }
 
+  // Mês de agora no horário de Brasília (o motor confere o prazo nesse horário).
+  function mesDeHoje() { return new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 7); }
+
   async function novaMeta() {
-    const nome = (window.prompt("Nome da meta (ex.: Aposentadoria, Entrada do apartamento):") || "").trim();
-    if (!nome) return;
-    const alvo = num(window.prompt("Quanto quer juntar, em reais:") || "");
-    if (!(alvo > 0)) return;
-    const pr = /^(\d{1,2})\/(\d{4})$/.exec((window.prompt("Até quando (mm/aaaa):") || "").trim());
-    if (!pr) { toast("Prazo no formato mm/aaaa."); return; }
-    const aporte = num(window.prompt("Quanto vai pôr por mês, em reais:", "0") || "0") || 0;
-    const ini = (window.prompt("Quanto já tem para esta meta? Deixe vazio para usar o valor da carteira.") || "").trim();
-    const corpo = { nome, alvo, prazo: pr[2] + "-" + pr[1].padStart(2, "0"), aporte, ...(ini ? { inicial: num(ini) } : {}) };
-    try { await api("POST", "/api/metas", corpo); metas = null; render(); toast("Meta criada."); }
-    catch (e) { toast("O motor não aceitou: " + e.message); }
+    const agora = mesDeHoje();
+    const r = await window.KW.formulario({
+      titulo: "Nova meta",
+      texto: "O app simula no CDI quanto falta e quanto pôr por mês. É conta, não promessa.",
+      campos: [
+        { id: "nome", rotulo: "Nome", tipo: "texto", obrigatorio: true, placeholder: "Entrada do apartamento", sugestoes: ["Aposentadoria", "Reserva de emergência", "Entrada do apartamento", "Viagem", "Carro", "Estudos dos filhos"], faltou: "Dê um nome à meta." },
+        { id: "alvo", rotulo: "Quanto quer juntar", tipo: "dinheiro", obrigatorio: true, placeholder: "100.000", validar: (v) => (v > 0 ? "" : "O valor precisa ser maior que zero.") },
+        { id: "prazo", rotulo: "Até quando", tipo: "mes", valor: somarMeses(60), obrigatorio: true, validar: (v) => (v > agora ? "" : "Escolha um mês depois de agora.") },
+        { id: "aporte", rotulo: "Quanto vai pôr por mês", tipo: "dinheiro", placeholder: "0,00", dica: "Pode deixar vazio e ver quanto precisaria." },
+        { id: "inicial", rotulo: "Quanto já tem para ela (opcional)", tipo: "dinheiro", dica: "Vazio usa o valor da carteira." },
+      ],
+      botao: "Criar meta", erro: "O motor não aceitou",
+      enviar: (v) => api("POST", "/api/metas", { nome: v.nome, alvo: v.alvo, prazo: v.prazo, aporte: v.aporte || 0, ...(v.inicial > 0 || v.inicial === 0 ? { inicial: v.inicial } : {}) }),
+    });
+    if (r) { metas = null; render(); toast("Meta criada."); }
   }
 
   // ---------- peças comuns dos quadros da carteira ----------
@@ -1591,7 +1670,9 @@
     if (a.faltando.length) {
       const total = soma(a.faltando);
       const lancar = botao("Lançar " + (a.faltando.length > 1 ? "os " + a.faltando.length : "este"), async (ev) => {
-        if (!window.confirm("Lançar " + a.faltando.length + " provento(s), " + brl(total) + " no total? Dá para apagar um por um depois.")) return;
+        const alvo = ev.currentTarget || ev.target;
+        if (!(await window.KW.confirmar({ titulo: "Lançar " + (a.faltando.length > 1 ? a.faltando.length + " proventos" : "este provento") + ", " + brl(total) + "?", texto: "Valores líquidos, pela quantidade que você tinha em cada data-com. Dá para apagar um por um depois.", botao: "Lançar " + brl(total) }))) return;
+        ev = { target: alvo };
         ev.target.disabled = true;
         const lista = a.faltando.map((x) => ({ ativo: x.ativo, tipo: x.tipo, data: x.pagamento, valor: x.liquido, quantidade: x.quantidade, moeda: "BRL" }));
         try { await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi", carteira: "principal" }); agendaProv = null; proventos = null; historico = null; render(); toast("Proventos lançados."); }
@@ -1747,8 +1828,8 @@
         const sub = [t.emissor, /%/.test(t.nome) ? null : taxaTexto(t), t.venceu ? "venceu " + diaMes(t.vencimento) : t.vencimento ? "vence " + diaMes(t.vencimento) : "sem vencimento"].filter(Boolean).join(" · ");
         const dir2 = t.venceu ? "valor no vencimento" : t.ir || t.iof ? "líquido " + brl(t.liquido) : t.isento ? "isento de IR" : null;
         const apagar = botao("Apagar", async () => {
-          if (!window.confirm("Apagar " + quem + "?")) return;
-          try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; calendario = null; taxas = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+          if (!(await window.KW.confirmar({ titulo: "Apagar " + quem + "?", texto: "Some da carteira e do histórico. Para voltar, é preciso lançar de novo.", botao: "Apagar", perigo: true }))) return;
+          try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; calendario = null; taxas = null; render(); toast(quem + " apagado."); } catch (e) { toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Apagar " + quem);
         lista.append(linha(t.nome, sub, brl(t.bruto), dir2, editarRF ? apagar : null));
       }
@@ -2167,7 +2248,7 @@
     if (tem) {
       const tirar = botao("Tirar a chave", async (ev) => {
         const b = ev.currentTarget;
-        if (!window.confirm("Tirar a chave da " + f.nome + "? " + f.sem)) return;
+        if (!(await window.KW.confirmar({ titulo: "Tirar a chave da " + f.nome + "?", texto: f.sem + " A chave é apagada do cofre; para voltar, cole de novo.", botao: "Tirar a chave", perigo: true }))) return;
         b.disabled = true;
         try { await api("DELETE", "/api/fontes/" + f.id); }
         catch (e) { b.disabled = false; toast("Não consegui tirar: " + e.message); return; }
@@ -2259,9 +2340,10 @@
       }
       try { localStorage.clear(); } catch { /* segue */ }
       if (!semLogin) { try { await auth.mod.signOut(auth.instancia); } catch { /* segue */ } }
-      window.alert(semLogin
-        ? "Conta apagada. Os seus dados e o seu login no Koiward não existem mais."
-        : "Os seus dados foram apagados, mas o login do Google no Koiward continuou. Se entrar de novo, começa uma conta vazia. Para tirar o acesso do Koiward à sua conta Google, vá nas configurações da sua conta Google, na parte de apps de terceiros conectados.");
+      // Folha do app no lugar do alerta do navegador; qualquer saída leva ao início.
+      if (window.KW) await window.KW.confirmar(semLogin
+        ? { titulo: "Conta apagada", texto: "Os seus dados e o seu login no Koiward não existem mais.", botao: "Ir para o início", sozinho: true }
+        : { titulo: "Dados apagados", texto: "O login do Google no Koiward continuou. Se entrar de novo, começa uma conta vazia. Para tirar o acesso do Koiward à sua conta Google, vá nas configurações da conta Google, em apps de terceiros conectados.", botao: "Ir para o início", sozinho: true });
       location.replace("/");
     });
     const p2 = document.createElement("p");
@@ -2404,34 +2486,67 @@
     if (!usuario) return; // sem login, o protótipo segue sozinho, só neste aparelho
 
     if (d.saved === "Operação lançada") {
+      // A folha só fecha quando o motor aceita; se recusar, o que a pessoa digitou fica e o erro diz como resolver.
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
       const tipo = { c: "compra", v: "venda" }[(document.querySelector("[data-tp][aria-pressed=true]") || { dataset: {} }).dataset.tp || "c"];
-      const ativo = (document.getElementById("ftk").value || "").trim().toUpperCase();
-      const quantidade = num(document.getElementById("fq").value), preco = num(document.getElementById("fp").value);
-      const data = document.getElementById("fdt").value;
-      const taxasDigitadas = num(document.getElementById("ftaxas")?.value || "0");
-      const taxas = Number.isFinite(taxasDigitadas) && taxasDigitadas > 0 ? taxasDigitadas : 0;
-      if (!tipo) { ev.stopImmediatePropagation(); toast("Por enquanto, só compra e venda vão para a sua carteira."); return; }
+      const campo = (id) => document.getElementById(id);
+      const ativo = (campo("ftk").value || "").trim().toUpperCase();
+      const quantidade = num(campo("fq").value), preco = num(campo("fp").value);
+      const taxas = campo("ftaxa") && campo("ftaxa").value.trim() ? num(campo("ftaxa").value) : 0;
+      const data = campo("fdt").value;
+      const carteira = (campo("fconta") && campo("fconta").dataset.real && campo("fconta").value) || carteiraDeLancar();
+      const F = window.KW;
+      if (!tipo) { toast("Por enquanto, só compra e venda vão para a sua carteira."); return; }
+      if (!/^[A-Z0-9.\-^=_]{1,24}$/.test(ativo)) return F ? F.erroNoCampo("ftk", "Escolha o ativo na lista ou escreva o código, como PETR4.") : toast("Escolha o ativo.");
+      if (!(quantidade > 0)) return F ? F.erroNoCampo("fq", "Diga a quantidade, maior que zero.") : toast("Diga a quantidade.");
+      if (!(preco > 0)) return F ? F.erroNoCampo("fp", "Diga o preço por unidade, maior que zero.") : toast("Diga o preço.");
+      if (!(taxas >= 0)) return F ? F.erroNoCampo("ftaxa", "As taxas não podem ser negativas. Deixe vazio se não houve.") : toast("Taxas inválidas.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return F ? F.erroNoCampo("fdt", "Escolha a data da operação.") : toast("Escolha a data.");
       const a = garantirAtivo(ativo);
+      const texto = b.textContent;
+      b.disabled = true; b.textContent = "Lançando…";
       try {
-        await api("POST", "/api/lancamentos", { ativo, tipo, quantidade, preco, taxas, data, moeda: moedaDe(a), carteira: carteiraDeLancar() });
+        const r = await api("POST", "/api/lancamentos", { ativo, tipo, quantidade, preco, data, taxas, moeda: moedaDe(a), carteira });
         lancamentosDe.delete(ativo);
+        if (F) F.lancou({ ativo, tipo, quantidade, preco, data, taxas, carteira, id: r.id, moeda: moedaDe(a) });
+        else { window.TW.fechar(); toast("Lançado."); }
         carregar();
-      } catch (e) { toast("O motor não aceitou: " + e.message); }
+      } catch (e) {
+        b.disabled = false; b.textContent = texto;
+        if (F) F.erroAoLancar(e, { ativo, tipo, quantidade, carteira });
+        else toast("O motor não aceitou: " + e.message);
+      }
       return;
     }
     if (d.saved === "Alerta criado") {
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
       const lado = (document.querySelector("#alk [aria-pressed=true]") || { dataset: {} }).dataset.alk || "abaixo";
-      const ativo = (document.getElementById("alt").value || "").trim().toUpperCase();
+      let ativo = (document.getElementById("alt").value || "").trim().toUpperCase();
+      if (ativo === "USD" || ativo === "DOLAR" || ativo === "DÓLAR") ativo = "USDBRL"; // "Vigiar o dólar" escrevia USD
       const limite = num(document.getElementById("alv").value);
-      if (lado !== "abaixo" && lado !== "acima") { ev.stopImmediatePropagation(); toast("Por enquanto, o motor avisa só acima ou abaixo de um preço."); return; }
+      const F = window.KW;
+      if (lado !== "abaixo" && lado !== "acima") { toast("Por enquanto, o motor avisa só acima ou abaixo de um preço. Escolha uma dessas duas."); return; }
+      if (!ativo) return F ? F.erroNoCampo("alt", "Escolha o ativo na lista, ou USD para o dólar.") : toast("Escolha o ativo.");
+      if (!(limite > 0)) return F ? F.erroNoCampo("alv", "Diga o preço do aviso, maior que zero.") : toast("Diga o preço.");
       const ehCripto = garantirAtivo(ativo).m === "Cripto";
+      const texto = b.textContent;
+      b.disabled = true; b.textContent = "Criando…";
       try {
         // Cripto aparece em dólar no app, então o alerta também é em dólar (BTC-USD no motor).
-        await api("POST", "/api/alertas", { ativo: ehCripto && !ativo.endsWith("-USD") ? ativo + "-USD" : ativo, lado, limite });
-        if (ehCripto && !temChaveCripto) setTimeout(() => toast("Sem a sua chave do CoinGecko, este alerta só avisa com o Koiward aberto."), 1600);
-        if (ativo === "USDBRL") setTimeout(() => toast("Com o app fechado, o alerta do dólar usa a PTAX do dia útil anterior (Ipeadata)."), 1600);
+        const r = await api("POST", "/api/alertas", { ativo: ehCripto && !ativo.endsWith("-USD") ? ativo + "-USD" : ativo, lado, limite });
+        window.TW.fechar();
+        const desfazer = r && r.id ? async () => { try { await api("DELETE", "/api/alertas/" + encodeURIComponent(r.id)); toast("Alerta desfeito."); carregar(); } catch (e2) { toast("Não consegui desfazer: " + e2.message); } } : null;
+        toast("Alerta criado: " + ativo.replace(/-USD$/, "") + (lado === "acima" ? " acima de " : " abaixo de ") + limite.toLocaleString("pt-BR") + ".", desfazer);
+        if (ehCripto && !temChaveCripto) setTimeout(() => toast("Sem a sua chave do CoinGecko, este alerta só avisa com o Koiward aberto."), 4800);
+        if (ativo === "USDBRL") setTimeout(() => toast("Com o app fechado, o alerta do dólar usa a PTAX do dia útil anterior (Ipeadata)."), 4800);
         carregar();
-      } catch (e) { toast("O motor não aceitou o alerta: " + e.message); }
+      } catch (e) {
+        b.disabled = false; b.textContent = texto;
+        if (F) F.erroNaFolha("Não consegui criar o alerta: " + e.message + ".", "Tentar de novo", () => b.click());
+        else toast("O motor não aceitou o alerta: " + e.message);
+      }
       return;
     }
     if (d.alx) { // apagar um alerta real

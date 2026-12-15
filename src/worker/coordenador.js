@@ -936,8 +936,10 @@ export class Coordenador {
     if (tipo === "compra") { pm = (q * pm + quantidade * preco + taxas) / (q + quantidade); q += quantidade; }
     else { if (quantidade > q) throw erro(400, "venda maior que a posição"); q -= quantidade; } // venda não muda o preço médio
     this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira);
+    // O id volta para o app poder oferecer "Desfazer" (apaga este lançamento e refaz a posição).
+    const id = this.sql.exec("SELECT last_insert_rowid() AS id").toArray()[0]?.id;
     this.sql.exec("INSERT INTO posicoes (ativo, quantidade, preco_medio, moeda) VALUES (?, ?, ?, ?) ON CONFLICT(ativo) DO UPDATE SET quantidade = excluded.quantidade, preco_medio = excluded.preco_medio, moeda = excluded.moeda", ativo, q, pm, moeda);
-    return { ok: true, ativo, quantidade: q, precoMedio: pm };
+    return { ok: true, id, ativo, quantidade: q, precoMedio: pm };
   }
 
   listarLancamentos(ativo) {
@@ -1015,14 +1017,16 @@ export class Coordenador {
     const chave = (x) => [x.ativo, x.tipo, x.data, x.valor.toFixed(2)].join("|");
     const existentes = new Set(this.sql.exec("SELECT ativo, tipo, data, valor FROM proventos").toArray().map(chave));
     let entraram = 0, repetidos = 0;
+    const ids = []; // para o app poder desfazer exatamente o que entrou
     for (const x of novos) {
       if (existentes.has(chave(x))) { repetidos++; continue; }
       existentes.add(chave(x));
       this.sql.exec("INSERT INTO proventos (ativo, tipo, data, valor, quantidade, moeda, origem, carteira) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         x.ativo, x.tipo, x.data, x.valor, x.quantidade, x.moeda, origem, carteira);
+      ids.push(this.sql.exec("SELECT last_insert_rowid() AS id").one().id);
       entraram++;
     }
-    return { ok: true, importados: entraram, repetidos };
+    return { ok: true, importados: entraram, repetidos, ids };
   }
 
   apagarProvento(id) {
