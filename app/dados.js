@@ -1015,6 +1015,14 @@
     previa.decimalAchado = P.separadorDecimal(previa.linhas, { linhaCabecalho: previa.det.linhaCabecalho, mapa: previa.mapa }, previa.sepCampo);
     previa.decimal = previa.decimalAchado || previa.decimalEscolhido || null;
   }
+  /** "linhas 2, 3 e 4: motivo; linha 7: outro motivo." Linhas com o mesmo motivo andam juntas. */
+  function motivosAgrupados(fora) {
+    const grupos = new Map();
+    for (const x of fora) grupos.set(x.motivo, [...(grupos.get(x.motivo) || []), x.linha]);
+    const nums = (ls) => ls.length === 1 ? "linha " + ls[0] : "linhas " + (ls.length > 6 ? ls.slice(0, 5).join(", ") + " e mais " + (ls.length - 5) : ls.slice(0, -1).join(", ") + " e " + ls.at(-1));
+    const g = [...grupos].map(([motivo, ls]) => nums(ls) + ": " + motivo);
+    return g.slice(0, 4).join("; ") + (g.length > 4 ? "; e outros " + (g.length - 4) + " motivos" : "") + ".";
+  }
   function preencherPlanilha(caixa, focoDepois) {
     const P = window.KoiwardPlanilha;
     const entrada = elem("input", { type: "file", accept: ".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", hidden: true, "aria-hidden": "true" });
@@ -1091,7 +1099,7 @@
     if (fora.length) {
       partes.push(elem("div", { classe: "banner", estilo: "flex-direction:column;align-items:stretch;margin-top:14px" },
         elem("b", { texto: fora.length + (fora.length > 1 ? " linhas ficam de fora" : " linha fica de fora") }),
-        elem("span", { classe: "sub small", texto: fora.slice(0, 4).map((x) => "linha " + x.linha + ": " + x.motivo).join("; ") + (fora.length > 4 ? "; e mais " + (fora.length - 4) : "") + "." })));
+        elem("span", { classe: "sub small", texto: motivosAgrupados(fora) })));
     }
     const avisos = [];
     const doTotal = ls.filter((l) => l.precoDoTotal).length;
