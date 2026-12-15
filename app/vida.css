@@ -20,18 +20,21 @@
  --mute:light-dark(#4D5A59,#A3ADA9);
  --faint:light-dark(#5F6B69,#84918D);
  /* "saiu do normal" = âmbar; o vermelhão é só do koi (nunca em dado nem botão) */
- --sig:light-dark(#8A5800,#E8B44A);--sigbg:light-dark(#F5E6C3,#28220F);
+ --sig:light-dark(#8A5800,#FFC24D);--sigbg:light-dark(#F7E5BC,#2E2510);
  --calm:var(--mute);--calmbg:var(--s2);
 }
 /* cores que as paletas não definem: só valem no padrão Lago, para não mudar as outras 11 */
 :root:not([data-paleta]){
- --up:light-dark(#0E7553,#5CC69F);--upbg:light-dark(#DCEEE4,#0F2A20);
- --dn:light-dark(#B0432B,#EC8A75);--dnbg:light-dark(#F6E0D8,#2E1914);
- --live:light-dark(#0E7553,#5CC69F);
+ --up:light-dark(#077A52,#4FE3A3);--upbg:light-dark(#D6F0E3,#0C2E22);
+ --dn:light-dark(#B23A22,#FF7E6B);--dnbg:light-dark(#F8DDD4,#36190F);
+ --live:light-dark(#077A52,#4FE3A3);
  --delay:light-dark(#3F5E80,#93ADC6);--delaybg:light-dark(#E2EAF2,#152230);
- /* cores das classes (Ações BR, EUA, Cripto, Caixa): tons de lago */
- --c1:light-dark(#1B806F,#62BBA8);--c2:light-dark(#3A5896,#93ABDB);
- --c3:light-dark(#9A5426,#D89C6C);--c4:light-dark(#77837F,#66767A);
+ /* cores das classes, tiradas das variedades de koi: asagi (turquesa) = Ações BR, azul-lavanda = EUA,
+    ogon (ouro) = Cripto, cinza-pedra = Caixa */
+ --c1:light-dark(#0B8C7D,#2FD6C3);--c2:light-dark(#4155C7,#8C9DFF);
+ --c3:light-dark(#A35F00,#FFB547);--c4:light-dark(#6E7C82,#8A9BA3);
+ /* cor de ação: a água do lago (turquesa para azul). Texto escuro em cima no tema escuro. */
+ --acc:light-dark(#0B7F72,#2FD6C3);--acc2:light-dark(#1667A8,#49B8FF);--accink:light-dark(#FFFFFF,#03201C);
  --sh:0 1px 0 light-dark(rgb(40 30 10/.04),rgb(0 0 0/.25)),0 18px 40px -12px light-dark(rgb(40 30 10/.14),rgb(0 0 0/.55));
 }
 /* marca: tancho koi. Uma cor só, num lugar só. */
@@ -180,3 +183,104 @@ th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:60
 /* ---------- 8. koi no papel (tema claro): o corpo branco precisa de um contorno de tinta ---------- */
 [data-theme=light] .koimasc{filter:drop-shadow(0 0 .6px rgb(19 32 34/.7)) drop-shadow(0 3px 4px rgb(19 32 34/.12))}
 @media(prefers-color-scheme:light){:root:not([data-theme]) .koimasc{filter:drop-shadow(0 0 .6px rgb(19 32 34/.7)) drop-shadow(0 3px 4px rgb(19 32 34/.12))}}
+
+/* =====================================================================
+   9. Rodada 2 (15/12): cor de verdade e movimento
+   Pedido do Paulo: "falta cor... COR, falta animação, falta transição".
+   Tudo aqui vale só no padrão Lago (sem paleta escolhida), menos o movimento,
+   que vale em todas as paletas.
+   ===================================================================== */
+/* o lago tem luz: turquesa no alto, lavanda à direita, ouro no fundo, por cima da tinta */
+:root:not([data-paleta]) body{background:
+ radial-gradient(1100px 620px at 6% -10%,light-dark(rgb(11 140 125/.10),rgb(47 214 195/.13)),transparent 62%),
+ radial-gradient(900px 640px at 108% 8%,light-dark(rgb(65 85 199/.08),rgb(140 157 255/.11)),transparent 60%),
+ radial-gradient(900px 520px at 40% 118%,light-dark(rgb(163 95 0/.07),rgb(255 181 71/.07)),transparent 62%),
+ var(--bg);background-attachment:fixed}
+/* reflexo da água: duas manchas de luz que andam bem devagar atrás de tudo */
+:root:not([data-paleta]) body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;
+ background:radial-gradient(40% 30% at 30% 40%,light-dark(rgb(11 140 125/.05),rgb(47 214 195/.06)),transparent 70%),
+ radial-gradient(35% 28% at 70% 65%,light-dark(rgb(65 85 199/.05),rgb(140 157 255/.06)),transparent 70%);
+ animation:reflexo 48s ease-in-out infinite alternate}
+@keyframes reflexo{to{transform:translate3d(6%,-4%,0) rotate(8deg)}}
+:root:not([data-paleta]) .top{background:color-mix(in srgb,var(--bg) 70%,transparent)}
+:root:not([data-paleta]) .nav{background:color-mix(in srgb,var(--bg) 72%,transparent)}
+
+/* ação principal em água: degradê turquesa → azul, com brilho */
+:root:not([data-paleta]) .btn.pri{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);border-color:transparent;
+ box-shadow:0 1px 0 rgb(255 255 255/.28) inset,0 10px 26px -12px color-mix(in srgb,var(--acc) 80%,transparent)}
+@media (hover:hover){:root:not([data-paleta]) .btn.pri:hover{background:linear-gradient(135deg,color-mix(in srgb,var(--acc) 88%,#fff),color-mix(in srgb,var(--acc2) 88%,#fff));transform:translateY(-1px)}}
+@media (hover:none){:root:not([data-paleta]) .btn.pri:hover{background:linear-gradient(135deg,var(--acc),var(--acc2))}}
+:root:not([data-paleta]) .nav .fab{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);box-shadow:0 0 0 6px color-mix(in srgb,var(--acc) 16%,transparent),0 14px 30px -10px color-mix(in srgb,var(--acc) 70%,transparent)}
+:root:not([data-paleta]) .nav a[aria-current]{color:var(--acc)}
+:root:not([data-paleta]) .nav a[aria-current]::after{background:var(--acc);width:16px;height:3px;border-radius:2px}
+:root:not([data-paleta]) .seg button[aria-pressed=true],:root:not([data-paleta]) .chip[aria-pressed=true]{background:var(--acc);color:var(--accink);border-color:transparent}
+:root:not([data-paleta]) .tabs button[aria-pressed=true]{border-bottom-color:var(--acc)}
+:root:not([data-paleta]) .tog:checked{background:var(--acc)}
+:root:not([data-paleta]) .hd a,:root:not([data-paleta]) .lk{color:var(--acc)}
+:root:not([data-paleta]) :focus-visible{outline-color:var(--acc)}
+:root:not([data-paleta]) .field input:focus,:root:not([data-paleta]) .inp:focus,:root:not([data-paleta]) .field select:focus,:root:not([data-paleta]) .field textarea:focus{outline-color:var(--acc)}
+:root:not([data-paleta]) .me span{background:linear-gradient(135deg,var(--c3),var(--koi));color:#2A0E05}
+:root:not([data-paleta]) .live{border-color:color-mix(in srgb,var(--live) 35%,transparent);color:var(--live)}
+@media(min-width:960px){
+ :root:not([data-paleta]) .side a[aria-current]{color:var(--acc)}
+ :root:not([data-paleta]) .side a[aria-current]::before{background:linear-gradient(var(--acc),var(--acc2));width:3px}
+}
+
+/* patrimônio: o número com a luz da água (some com o desfoque de privacidade como antes) */
+:root:not([data-paleta]) .lago .big{background:linear-gradient(100deg,var(--ink) 30%,light-dark(#0B8C7D,#A6F4EA) 72%,light-dark(#4155C7,#B9C4FF));-webkit-background-clip:text;background-clip:text;color:transparent}
+:root:not([data-paleta]) .lago .big .vm,:root:not([data-paleta]) .lago .big .vc{opacity:.7}
+/* o koi tem a luz quente da própria mancha */
+:root:not([data-paleta]) .masc-s .koimasc,:root:not([data-paleta]) .masc-m .koimasc{filter:drop-shadow(0 6px 14px rgb(239 75 50/.22))}
+
+/* cada seção ganha a cor de um koi do lago, em rodízio */
+.surf>.hd>h2::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 10px 2px 0;background:var(--c1);box-shadow:0 0 12px color-mix(in srgb,var(--c1) 60%,transparent)}
+.blocks>.surf:nth-child(4n+2)>.hd>h2::before,.grid>.surf:nth-child(4n+2)>.hd>h2::before{background:var(--c2);box-shadow:0 0 12px color-mix(in srgb,var(--c2) 60%,transparent)}
+.blocks>.surf:nth-child(4n+3)>.hd>h2::before,.grid>.surf:nth-child(4n+3)>.hd>h2::before{background:var(--c3);box-shadow:0 0 12px color-mix(in srgb,var(--c3) 60%,transparent)}
+.blocks>.surf:nth-child(4n+4)>.hd>h2::before,.grid>.surf:nth-child(4n+4)>.hd>h2::before{background:var(--koi);box-shadow:0 0 12px color-mix(in srgb,var(--koi) 55%,transparent)}
+.surf.needs>.hd>h2::before{background:var(--sig);box-shadow:0 0 12px color-mix(in srgb,var(--sig) 60%,transparent)}
+:root:not([data-paleta]) .surf.needs{background:linear-gradient(90deg,color-mix(in srgb,var(--sig) 16%,transparent),transparent 75%)}
+
+/* avatares de ativo mais vivos (a cor vem do próprio código do ativo) */
+:root:not([data-paleta]) .av{background:light-dark(hsl(var(--h) 70% 91%),hsl(var(--h) 48% 17%));color:light-dark(hsl(var(--h) 62% 30%),hsl(var(--h) 92% 74%))}
+/* pílulas de alta e baixa com um pouco de luz */
+:root:not([data-paleta]) .pc.up{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--up) 30%,transparent)}
+:root:not([data-paleta]) .pc.dn{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dn) 30%,transparent)}
+/* esqueleto de carregamento: brilho de água em vez de cinza */
+.sk{background:linear-gradient(90deg,var(--s2) 0%,color-mix(in srgb,var(--acc,var(--c2)) 14%,var(--s2)) 50%,var(--s2) 100%);background-size:200% 100%}
+
+/* ---------- movimento ---------- */
+/* entrada da tela: as seções sobem 10px e aparecem, uma depois da outra (vida.js põe .entra e --i) */
+.entra>*,.entra .blocks>*,.entra .grid>*{animation:surge .42s var(--eo) both;animation-delay:calc(var(--i,0) * 45ms)}
+@keyframes surge{from{opacity:0;transform:translateY(10px)}}
+/* barras crescem da esquerda e o anel gira para o lugar, só na entrada */
+.entra .bar>i,.entra .zbar i,.entra .cbar i,.entra .stack3 i{animation:cresce .8s var(--eo) .18s both;transform-origin:left center}
+@keyframes cresce{from{transform:scaleX(0)}}
+.entra .donut{animation:gira .9s var(--eo) .1s both}
+@keyframes gira{from{opacity:0;transform:rotate(-40deg) scale(.92)}}
+/* linha dos gráficos se desenha (vida.js mede o caminho) */
+svg.ch path.traco{animation:desenha 1.1s var(--eo) .15s both}
+@keyframes desenha{from{stroke-dashoffset:var(--len)}}
+/* folhas: sobem como gaveta; no computador, crescem do centro */
+.sheet.open{animation:escurece .22s ease-out both}
+@keyframes escurece{from{background-color:transparent;-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0)}}
+.panel{animation:gaveta .42s var(--dr) both}
+@keyframes gaveta{from{transform:translateY(48px);opacity:.3}}
+@media(min-width:960px){.panel{animation:abre .26s var(--eo) both}@keyframes abre{from{transform:scale(.96);opacity:0}}}
+/* aviso: entra de baixo e volta por baixo */
+.toast{transition:opacity .26s var(--eo),translate .26s var(--eo)}
+@starting-style{.toast.show{opacity:0;translate:0 14px}}
+/* toque: o botão + e os ícones respondem */
+.nav .fab{transition:transform .14s var(--eo),box-shadow .2s ease}
+.nav .fab:active{transform:scale(.93)}
+.nav a svg{transition:transform .18s var(--eo)}
+.nav a:active svg{transform:scale(.88)}
+@media (hover:hover) and (pointer:fine){
+ .list .it:hover .tk,tbody tr[data-go]:hover td:first-child{color:var(--acc,var(--c2))}
+ .btn{transition:transform .14s var(--eo),background-color .18s ease,border-color .18s ease,color .18s ease}
+}
+/* koi-sombra: um koi nada devagar no fundo do patrimônio */
+.lago .sombra{position:absolute;z-index:-1;top:18%;left:0;width:64px;height:64px;color:var(--ink);opacity:.07;pointer-events:none;animation:sombra 34s linear infinite}
+.lago .sombra svg{width:100%;height:100%;transform:rotate(52deg)}
+@keyframes sombra{0%{transform:translate(-80px,30px)}25%{transform:translate(120px,0)}50%{transform:translate(320px,40px)}75%{transform:translate(520px,10px);opacity:.07}100%{transform:translate(720px,30px);opacity:0}}
+/* trocar tema ou paleta: transição suave da tela inteira (vida.js usa View Transitions onde houver) */
+::view-transition-old(root),::view-transition-new(root){animation-duration:.38s;animation-timing-function:ease}

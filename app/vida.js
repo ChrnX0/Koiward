@@ -1,19 +1,25 @@
-// Koiward: pequenos detalhes vivos da identidade "lago à noite" (v10).
+// Koiward: detalhes vivos da identidade "lago à noite" (v10).
 // 1) Separa "R$", inteiros e centavos dos números grandes (.big), para o R$ ficar pequeno e alto.
-// 2) Marca o bloco do patrimônio como um lago (.lago) e solta uma onda quando o valor muda:
-//    o movimento explica a mudança, e não aparece com "menos movimento" ligado.
-// Não mexe em dado nenhum: só lê o texto que as telas já escreveram.
+// 2) Marca o bloco do patrimônio como um lago (.lago), põe um koi-sombra nadando no fundo e solta
+//    uma onda quando o valor muda de verdade.
+// 3) Na primeira vez que o patrimônio aparece na sessão, o número conta até o valor.
+// 4) Ao trocar de tela, as seções entram uma depois da outra; barras crescem; a linha do gráfico se desenha.
+// 5) Trocar tema ou paleta vira uma transição suave da tela inteira (View Transitions, onde o navegador tem).
+// Não mexe em dado nenhum: só lê o texto que as telas já escreveram. "Menos movimento" desliga 3, 4 e 5.
 (() => {
   const RE = /^\s*(R\$|US\$|\$)\s?([\d.]+)(,\d+)?\s*$/;
-  let ultimoPatrimonio = ""; // as telas redesenham o <main> inteiro, então guardo o texto, não o elemento
   const calmo = matchMedia("(prefers-reduced-motion: reduce)");
+  const st = () => (typeof ST !== "undefined" && ST ? ST : null); // ST é "let" do index.html: não fica em window
+  const esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  let ultimoPatrimonio = ""; // as telas redesenham o <main> inteiro, então guardo o texto, não o elemento
 
   function partes(el) {
-    if (el.querySelector(".vm")) return;
+    if (el.querySelector(".vm")) return; // já separado (e a contagem mexe só dentro dele)
+    const txt = el.textContent.replace(/\s/g, "");
     const m = el.textContent.match(RE);
+    el.dataset.vtxt = txt;
     if (!m) return;
-    const esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-    el.innerHTML = `<span class="vm">${esc(m[1])}</span>${esc(m[2])}${m[3] ? `<span class="vc">${esc(m[3])}</span>` : ""}`;
+    el.innerHTML = `<span class="vm">${esc(m[1])}</span><span class="vi">${esc(m[2])}</span>${m[3] ? `<span class="vc">${esc(m[3])}</span>` : ""}`;
   }
 
   function onda(lago) {
@@ -23,23 +29,101 @@
     a.classList.remove("vai"); void a.offsetWidth; a.classList.add("vai");
   }
 
-  function passar() {
+  // Conta de 0 até o valor, uma vez por sessão (é o momento de "chegar" no app, não a cada toque).
+  function contar(el) {
+    if (calmo.matches || sessionStorage.getItem("kw-contou")) return;
+    const vi = el.querySelector(".vi");
+    if (!vi) return;
+    const alvo = Number(vi.textContent.replace(/\./g, ""));
+    if (!Number.isFinite(alvo) || alvo < 10) return;
+    sessionStorage.setItem("kw-contou", "1");
+    const fmt = (n) => Math.round(n).toLocaleString("pt-BR");
+    const t0 = performance.now(), dur = 1100;
+    const passo = (t) => {
+      if (!vi.isConnected) return;
+      const p = Math.min(1, (t - t0) / dur);
+      vi.textContent = fmt(alvo * (1 - Math.pow(2, -10 * p))); // ease-out exponencial
+      if (p < 1) requestAnimationFrame(passo); else vi.textContent = fmt(alvo);
+    };
+    requestAnimationFrame(passo);
+  }
+
+  function sombra(lago) {
+    if (lago.querySelector(":scope > .sombra") || typeof KOIMARK === "undefined") return;
+    const s = document.createElement("span");
+    s.className = "sombra"; s.setAttribute("aria-hidden", "true");
+    s.innerHTML = KOIMARK; // o mesmo koi da marca, só que como sombra na água
+    lago.prepend(s);
+  }
+
+  function passarNumeros() {
     document.querySelectorAll("main .big").forEach((el) => {
-      const txt = el.textContent.replace(/\s/g, "");
       partes(el);
       const lago = el.closest(".homegrid > div");
-      if (lago && !lago.classList.contains("lago")) lago.classList.add("lago");
       if (!lago) return;
+      if (!lago.classList.contains("lago")) { lago.classList.add("lago"); sombra(lago); contar(el); }
+      const txt = el.dataset.vtxt;
       // só no modo real: na demonstração o preço anda sem redesenhar a tela, e a onda pareceria resposta a um toque
-      const real = typeof ST !== "undefined" && ST ? !!ST.real : true; // ST é "let" do index.html: não fica em window
+      const real = st() ? !!st().real : true;
       if (real && ultimoPatrimonio && ultimoPatrimonio !== txt) onda(lago);
       ultimoPatrimonio = txt;
     });
   }
 
+  // Entrada da tela: só quando a tela mudou (ST.fresh), nunca a cada atualização de preço.
+  let fimEntrada = 0;
+  function entrada(main) {
+    const fresco = !!(st() && st().fresh) && !calmo.matches;
+    main.classList.toggle("entra", fresco);
+    if (!fresco) return;
+    let i = 0;
+    for (const el of main.querySelectorAll(":scope > *, :scope .blocks > *, :scope .grid > *")) el.style.setProperty("--i", Math.min(i++, 9));
+    clearTimeout(fimEntrada);
+    fimEntrada = setTimeout(() => main.classList.remove("entra"), 1400);
+  }
+
+  function linhas(main) {
+    if (!main.classList.contains("entra")) return;
+    main.querySelectorAll("svg.ch path:not(.traco)").forEach((p) => {
+      if (p.getAttribute("stroke-dasharray") || p.getAttribute("fill") && p.getAttribute("fill") !== "none") return;
+      let len = 0;
+      try { len = p.getTotalLength(); } catch { return; }
+      if (!len) return;
+      p.style.setProperty("--len", len);
+      p.style.strokeDasharray = len;
+      p.classList.add("traco");
+    });
+  }
+
   let pedido = 0;
-  const agendar = () => { if (!pedido) pedido = requestAnimationFrame(() => { pedido = 0; passar(); }); };
+  const passar = () => {
+    pedido = 0;
+    passarNumeros();
+    const main = document.getElementById("main");
+    if (main) linhas(main);
+  };
+  const agendar = () => { if (!pedido) pedido = requestAnimationFrame(passar); };
   new MutationObserver(agendar).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-  addEventListener("DOMContentLoaded", agendar);
+
+  const ligarMain = () => {
+    const main = document.getElementById("main");
+    if (!main || main.dataset.vida) return;
+    main.dataset.vida = "1";
+    new MutationObserver(() => entrada(main)).observe(main, { childList: true });
+  };
+  addEventListener("DOMContentLoaded", () => { ligarMain(); agendar(); });
+  ligarMain();
   agendar();
+
+  // Tema e paleta: a tela troca de cor com uma transição. Reenvia o mesmo clique dentro da transição.
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("button[data-tema],button[data-paleta]"); // o <html> também tem data-paleta
+    if (!b || e.vidaReenvio || !document.startViewTransition || calmo.matches) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    document.startViewTransition(() => {
+      const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
+      ev.vidaReenvio = true;
+      b.dispatchEvent(ev);
+    });
+  }, true);
 })();
