@@ -56,8 +56,11 @@ test("recusa o que não faz sentido, com o motivo", async () => {
     [{ ativo: "PETR4", quantidade: 1, preco: 1, moeda: "EUR" }, /moeda/],
     [{ ativo: "PETR4", quantidade: 1, preco: 1, data: "2026-12-16" }, /futuro/],
     [{ ativo: "PETR4", quantidade: 1, preco: 1, data: "2026-13-40" }, /data/],
+    [{ ativo: "PETR4", quantidade: 1, preco: 1, data: "2026-02-31" }, /data/],
+    [{ ativo: "PETR4", quantidade: 1, preco: 1, data: "1999-12-31" }, /data/],
   ];
   for (const [c, re] of casos) { const r = await pedir("POST", `/api/simuladas/${id}/itens`, c); assert.equal(r.status, 400); assert.match(r.json.erro, re); }
+  assert.match((await pedir("POST", "/api/simuladas", { nome: "Y", itens: [null] })).json.erro, /compra simulada inválida/);
   assert.equal((await pedir("POST", "/api/simuladas/999/itens", { ativo: "PETR4", quantidade: 1, preco: 1 })).status, 404);
 });
 

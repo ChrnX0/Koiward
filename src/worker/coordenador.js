@@ -1220,8 +1220,6 @@ export class Coordenador {
     this.sql.exec("DELETE FROM sim_itens WHERE id = ? AND simulada = ?", item, id);
     return { ok: true };
   }
-  /** Dia de hoje em Brasília, AAAA-MM-DD (data no futuro não vale). */
-  hojeBr() { return new Date(this.agora() - 3 * 3600e3).toISOString().slice(0, 10); }
 
   // ---------- carteiras ----------
   listarCarteiras() {
@@ -2011,7 +2009,8 @@ function nomeSimulada(nome) {
   return n;
 }
 /** Uma compra de mentira: código como o motor aceita, quantidade e preço positivos, moeda BRL ou USD, data até hoje. */
-function itemSimulado(i = {}, hoje) {
+function itemSimulado(i, hoje) {
+  if (!i || typeof i !== "object") throw erro(400, "compra simulada inválida");
   const ativo = String(i.ativo ?? "").trim().toUpperCase().replace(/-USD$/, "");
   if (!/^[A-Z0-9.]{1,12}$/.test(ativo)) throw erro(400, "código de ativo inválido");
   const quantidade = Number(i.quantidade), preco = Number(i.preco);
@@ -2020,7 +2019,8 @@ function itemSimulado(i = {}, hoje) {
   const moeda = String(i.moeda ?? "BRL").toUpperCase();
   if (moeda !== "BRL" && moeda !== "USD") throw erro(400, "moeda precisa ser BRL ou USD");
   const data = String(i.data ?? hoje);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data + "T00:00:00Z"))) throw erro(400, "data inválida");
+  // A data volta igual de um Date: barra 31/02 (o Date.parse aceitaria e passaria para março).
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data)) || new Date(data).toISOString().slice(0, 10) !== data || data < "2000-01-01") throw erro(400, "data inválida");
   if (data > hoje) throw erro(400, "a data não pode ser no futuro");
   return { ativo, quantidade, preco, moeda, data };
 }
