@@ -162,6 +162,6 @@ th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:60
 .nologin .masc-l::before{content:"";position:absolute;inset:-60px -110px;z-index:-1;border-radius:50%;
  background:repeating-radial-gradient(ellipse at center,transparent 0 22px,var(--onda) 23px 24px,transparent 25px 36px);
  -webkit-mask:radial-gradient(closest-side,#000 40%,transparent);mask:radial-gradient(closest-side,#000 40%,transparent)}
-.nologin .brand{font-size:56px!important;letter-spacing:-.05em}
+.nologin .brand{font-size:54px!important;letter-spacing:-.03em}
 .nologin .brand .koimark{display:none}
 .nologin .btn{border-radius:99px}
