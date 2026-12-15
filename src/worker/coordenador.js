@@ -23,7 +23,7 @@ import { simular, acumulada, mesesAte } from "../motor/metas.js";
 import { risco } from "../motor/risco.js";
 import { pendentes as darfsPendentes, isencaoDoMes, lembretes as lembretesDarf } from "../motor/darf.js";
 import { eventosDaBrapi, agenda as agendaDoAtivo } from "../motor/agenda-proventos.js";
-import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao } from "../motor/declaracao.js";
+import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao, custoEmReais } from "../motor/declaracao.js";
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
 import { simularVenda } from "../motor/simular-venda.js";
@@ -212,7 +212,7 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/alertas") return { alertas: this.listarAlertas() };
     if (metodo === "POST" && p === "/api/alertas") return this.criarAlerta(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/alertas\/([^/]+)$/))) { this.motor().alertas.apagar(decodeURIComponent(m[1])); return { ok: true }; }
-    if (metodo === "GET" && p === "/api/posicoes") return this.posicoesDa(url.searchParams.get("carteira"));
+    if (metodo === "GET" && p === "/api/posicoes") return this.posicoesComCusto(url.searchParams.get("carteira"));
     if (metodo === "GET" && p === "/api/carteiras") return { carteiras: this.listarCarteiras() };
     if (metodo === "GET" && p === "/api/listas") return { listas: this.listarListas(), versao: this.versaoListas() };
     if (metodo === "PUT" && p === "/api/listas") return this.guardarListas(corpo);
@@ -1233,6 +1233,26 @@ export class Coordenador {
     }
     posicoes.sort((a, b) => (a.ativo < b.ativo ? -1 : 1));
     return { posicoes, avisos };
+  }
+
+  /**
+   * Posições + custo em reais das posições em dólar, pelo dólar (PTAX) de cada compra,
+   * pelo mesmo cálculo de Bens e Direitos. Sem o dólar de alguma data, o ativo fica de
+   * fora de custoReais e o app usa o dólar de hoje (e diz isso).
+   */
+  async posicoesComCusto(carteira) {
+    const r = this.posicoesDa(carteira);
+    const emDolar = new Map(r.posicoes.filter((x) => x.moeda !== "BRL").map((x) => [x.ativo, x.quantidade]));
+    if (!emDolar.size) return { ...r, custoReais: {} };
+    const todas = !carteira || carteira === "todas";
+    const cid = todas ? null : this.carteiraValida(carteira);
+    const porAtivo = new Map();
+    for (const l of this.listarLancamentos()) {
+      if (!emDolar.has(l.ativo) || (cid && l.carteira !== cid)) continue;
+      (porAtivo.get(l.ativo) ?? porAtivo.set(l.ativo, []).get(l.ativo)).push(l);
+    }
+    const ptax = await this.ptaxDas([...porAtivo.values()].flat());
+    return { ...r, custoReais: custoEmReais(porAtivo, emDolar, ptax) };
   }
 
   listarPosicoes() {

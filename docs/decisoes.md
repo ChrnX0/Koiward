@@ -199,3 +199,8 @@ Pedido do Paulo: "facilidade em tudo... auto completar... o sistema tem q trabal
   - **Segunda revisão (15/12):** 4 achados, corrigidos: busca de cotação a cada letra digitada; conferência de moeda que passava quando a cotação falhava; preço digitado guardado sem o arredondamento mostrado; texto do Desfazer para um alerta só.
   - **Revisão independente (15/12):** 6 achados, corrigidos antes de juntar: moeda do preço médio só conferida para cripto; prévia, aviso e limite com arredondamentos diferentes abaixo de 1; "esperando a cotação" para sempre em código fora das listas; o aviso extra da cripto cobria o Desfazer; desfazer pela metade sem atualizar a lista; "tudo ou nada" sem conferir se a limpeza deu certo.
   - **Os tipos que o motor não vigia** ("Cair na semana", zona de compra, "mexer mais que o normal") não aparecem no app de verdade; continuam só no modo de demonstração.
+
+## Custo em reais das posições em dólar (15/12)
+- **O erro:** o app calculava o custo de VOO, BTC e outras posições em dólar com um dólar fixo de R$ 5,10, que era só do desenho de exemplo. O resultado em reais saía errado para todo mundo.
+- **A correção:** o motor manda junto das posições (`/api/posicoes`) o `custoReais` de cada posição em dólar, pelo dólar (PTAX) do dia de cada compra. É a mesma conta de Bens e Direitos da declaração, sem day trade (como no exterior e em cripto); taxas entram na compra e venda tira custo na proporção. Cada carteira tem o seu.
+- **Sem o dólar de alguma data** (PTAX fora do ar ou data sem cotação), o ativo fica de fora de `custoReais` e o app usa o dólar de hoje. O custo então não mostra o ganho ou a perda com o câmbio, mas não inventa um número. O R$ 5,10 ficou só no modo de demonstração.

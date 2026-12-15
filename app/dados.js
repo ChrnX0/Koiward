@@ -148,7 +148,7 @@
 
   async function carregar() {
     try {
-      const [{ posicoes, avisos: avisosCarteira }, { alertas }, { avisos }, { fontes }] = await Promise.all([
+      const [{ posicoes, avisos: avisosCarteira, custoReais }, { alertas }, { avisos }, { fontes }] = await Promise.all([
         api("GET", "/api/posicoes?carteira=" + encodeURIComponent(carteiraAtual)), api("GET", "/api/alertas"), api("GET", "/api/avisos"),
         api("GET", "/api/fontes").catch(() => ({ fontes: null })),
       ]);
@@ -159,6 +159,8 @@
       if (typeof ST.ativarReal === "function") ST.ativarReal(); // tira tudo que é exemplo
       ir = null; // lançamentos podem ter mudado: o imposto é recalculado na próxima vez
       for (const k of Object.keys(POS)) delete POS[k];
+      // Custo em reais das posições em dólar, pelo dólar de cada compra (o motor calcula).
+      ST.custoBRL = custoReais && typeof custoReais === "object" ? custoReais : {};
       for (const p of posicoes) {
         POS[p.ativo] = [p.quantidade, p.precoMedio];
         moedaPos[p.ativo] = p.moeda;

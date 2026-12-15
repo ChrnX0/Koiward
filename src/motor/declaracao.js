@@ -95,6 +95,22 @@ export function bensEDireitos(lancamentos, { ano, classes = {}, ptax = () => nul
   return { bens, avisos: [...avisos] };
 }
 
+/**
+ * Custo em reais de cada posição em dólar, hoje: preço médio com o dólar de cada compra
+ * (o mesmo cálculo de Bens e Direitos, sem day trade, como no exterior e em cripto).
+ * porAtivo: Map ativo -> lançamentos; quantidades: Map ativo -> quantidade da posição.
+ * Só devolve o ativo quando tem o dólar de todas as compras e a quantidade bate.
+ */
+export function custoEmReais(porAtivo, quantidades, ptax) {
+  const out = {};
+  for (const [ativo, ls] of porAtivo) {
+    const { bens } = bensEDireitos(ls, { ano: 9999, classes: { [ativo]: "exterior" }, ptax });
+    const b = bens[0], q = quantidades.get(ativo);
+    if (b && !b.incompleto && b.situacaoAtual > 0 && Math.abs(b.quantidade - q) < 1e-6 * Math.max(1, q)) out[ativo] = b.situacaoAtual;
+  }
+  return out;
+}
+
 /** Proventos recebidos no ano, separados pela ficha da declaração. */
 export function rendimentos(proventos, { ano, classes = {} }) {
   const fichas = new Map();
