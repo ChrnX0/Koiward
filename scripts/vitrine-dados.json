@@ -1,23 +1,757 @@
-[{"nome":"risco","funcoes":["quadroRisco"],"chamada":"quadroRisco({desde:'2026-06-02',ate:'2026-12-15',fotos:96,intervalosEfetivos:88.4,volatilidade:18.42,piorQueda:{pct:-12.37,pico:'2026-08-14',vale:'2026-10-03'},abaixoDoPico:-3.15,retornoAnual:21.6,cdiAnual:14.9,sharpe:0.36,piorIntervalo:{pct:-4.1,de:'2026-10-02',ate:'2026-10-03'}})"},
-{"nome":"rf-cheia","trechos":[["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"globais":{"formRF":false,"rendaFixa":{"titulos":[{"id":1,"nome":"CDB 110% CDI","tipo":"cdb","emissor":"Banco Inter","indexador":"cdi","taxa":110,"aplicado":200000,"data":"2026-01-02","vencimento":"2028-01-03","isento":false,"carteira":"principal","bruto":226384.12,"liquido":221107.3,"ir":5276.82,"iof":0,"venceu":false},{"id":2,"nome":"LCI 95% CDI","tipo":"lci","emissor":"Inter","indexador":"cdi","taxa":95,"aplicado":100000,"data":"2026-03-02","vencimento":null,"isento":true,"carteira":"principal","bruto":109845.5,"liquido":109845.5,"ir":0,"iof":0,"venceu":false},{"id":3,"nome":"Tesouro IPCA+","tipo":"tesouro-ipca","emissor":"Tesouro Nacional","indexador":"ipca","taxa":7.2,"aplicado":50000,"data":"2026-02-02","vencimento":"2035-05-15","isento":false,"carteira":"principal","bruto":55210.77,"liquido":54168.6,"ir":1042.17,"iof":0,"venceu":false}],"fgc":{"grupos":[{"emissor":"Banco Inter","total":336229.62,"titulos":2,"descoberto":86229.62},{"emissor":"Banco XP","total":80000,"titulos":1,"descoberto":0}],"garantido":330000,"limitePorInstituicao":250000,"tetoGlobal":1000000,"passaDoTetoGlobal":false},"avisos":["IPCA dos meses sem divulgação estimado pelo último"]}},"chamada":"(()=>{const c=document.querySelector('.surf'); preencherRendaFixa(c);})()"},
-{"nome":"rf-vazia-form","trechos":[["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"globais":{"formRF":true,"rendaFixa":{"titulos":[],"totais":null,"fgc":null,"avisos":[]}},"chamada":"(()=>{const c=document.querySelector('.surf'); preencherRendaFixa(c);})()"},
-{"nome":"agenda","trechos":[["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"globais":{"agendaProv":{"proximos":[{"ativo":"PETR4","tipo":"jcp","dataCom":"2026-12-21","pagamento":"2027-03-22","quantidade":200,"valorPorUnidade":0.5937,"bruto":118.73,"liquido":97.95,"seMantiverAteADataCom":true},{"ativo":"HGLG11","tipo":"rendimento","dataCom":"2026-12-01","pagamento":"2026-12-16","quantidade":50,"valorPorUnidade":1.1,"bruto":55,"liquido":55,"seMantiverAteADataCom":false}],"faltando":[{"ativo":"VALE3","tipo":"dividendo","dataCom":"2026-08-11","pagamento":"2026-09-03","quantidade":100,"valorPorUnidade":2.14,"bruto":214,"liquido":214},{"ativo":"ITUB4","tipo":"jcp","dataCom":"2026-10-31","pagamento":"2026-12-01","quantidade":300,"valorPorUnidade":0.0189,"bruto":5.67,"liquido":4.68}],"doze":[{"ativo":"PETR4","valor":1180.4,"sobreCusto":18.15},{"ativo":"HGLG11","valor":660,"sobreCusto":8.21},{"ativo":"VALE3","valor":412,"sobreCusto":6.6}],"avisos":[]}},"chamada":"(()=>{const c=document.querySelector('.surf'); preencherAgenda(c);})()"},
-{"nome":"agenda-sem-chave","trechos":[["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"globais":{"agendaProv":{"proximos":[],"faltando":[],"doze":[],"avisos":[],"semChave":true}},"chamada":"(()=>{const c=document.querySelector('.surf'); preencherAgenda(c);})()"},
-{"nome":"declaracao","trechos":[["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"globais":{"declaracao":{"ano":2026,"declaracaoDe":2027,"anosComLancamentos":[2025,2026],"previa":true,"bens":[{"ativo":"PETR4","classe":"acao","grupo":"03","codigo":"01","nomeCodigo":"Ações","quantidade":200,"situacaoAnterior":3010,"situacaoAtual":7020,"discriminacao":"200 ações PETR4, custo médio de R$ 35,10 por unidade. Custódia: XP."},{"ativo":"BTC","classe":"cripto","grupo":"08","codigo":"01","nomeCodigo":"Criptoativo Bitcoin","quantidade":0.5,"situacaoAnterior":0,"situacaoAtual":150000,"discriminacao":"0,5 unidades de BTC, custo médio de R$ 300.000,00 por unidade, comprado em dólar e convertido pelo dólar de cada data."}],"rendaFixa":[{"nome":"CDB 110% CDI","emissor":"Banco Inter","grupo":"04","codigo":"02","situacaoAnterior":0,"situacaoAtual":226384.12,"discriminacao":"CDB 110% CDI emitido por Banco Inter, aplicado em 02/01/2026, vencimento 03/01/2028."}],"rendimentos":[{"ficha":"Rendimentos Isentos e Não Tributáveis","codigo":"09","descricao":"Lucros e dividendos recebidos","total":214,"porAtivo":{"VALE3":214}},{"ficha":"Rendimentos Sujeitos à Tributação Exclusiva","codigo":"10","descricao":"Juros sobre capital próprio","total":85,"porAtivo":{"PETR4":85}}],"avisos":["JCP: o valor é o que você lançou (líquido, como caiu na conta). Confira no informe da corretora o valor que ela informa para o código 10."],"aviso":"Rascunho do Koiward a partir dos seus lançamentos. Confira com os informes da corretora e do banco antes de declarar. Os CNPJs estão nos informes."}},"chamada":"(()=>{const c=document.querySelector('.surf'); preencherDeclaracao(c);})()"},
-{"nome":"ir","trechos":[["  function quadroIR() {","  // ---------- proventos: dividendos"],["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"globais":{"ir":{"darfs":[{"mes":"2026-10","codigo":"6015","valor":1498,"vence":"2026-11-30","oQue":"ações, FIIs e day trade","vencido":true,"diasAte":-15},{"mes":"2026-11","codigo":"4600","valor":2210.4,"vence":"2026-12-31","oQue":"cripto","vencido":false,"diasAte":16}],"isencaoDoMes":{"mes":"2026-12","acoes":{"vendido":7000,"limite":20000},"cripto":{"vendido":41200,"limite":35000}},"semClasse":["BOVA11"],"meses":[{"mes":"2026-10","acoes":{"vendas":40000,"isento":false},"daytrade":{"ganho":0},"fii":{"ganho":0},"cripto":{"vendas":0,"isento":true,"darf4600":{"valor":0}},"darf6015":{"valor":1498,"vence":"2026-11-30","acumulaParaOProximo":0}},{"mes":"2026-11","acoes":{"vendas":12000,"isento":true},"daytrade":{"ganho":0},"fii":{"ganho":350},"cripto":{"vendas":52000,"isento":false,"darf4600":{"valor":2210.4}},"darf6015":{"valor":0,"vence":"2026-12-31","acumulaParaOProximo":7}}],"prejuizos":{"comum":820.5,"daytrade":0,"fii":0},"exterior":[],"avisos":["Vencimento do DARF sem contar feriados."],"aviso":"Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF."}},"chamada":"(()=>{const c=document.querySelector('.surf'); preencherIR(c);})()"},
-{"nome":"aporte","funcoes":["index:sugAporte"],"chamada":"(()=>{for(const k in CLS)CLS[k].alvo={\"A\\u00e7\\u00f5es BR\": 40, \"EUA\": 40, \"Cripto\": 10, \"Caixa\": 10}[k];ST.real=true;ST.cfg={alvos:1};ST.aporte=5000;window.KoiwardRF={\"titulos\": 2};const T={byc:{\"A\\u00e7\\u00f5es BR\": 62000, \"EUA\": 78000, \"Cripto\": 4100, \"Caixa\": 12000}};return '<h2>Aportar sem vender</h2><label class=\"field\" style=\"margin-top:12px\"><span>Quanto vai aportar, em reais</span><input inputmode=\"numeric\" value=\"5000\"></label><div id=\"sug\">'+sugAporte(T)+'</div><p class=\"note\" style=\"margin-top:10px\">Só compras, então não gera imposto de venda. Diz quanto pôr em cada classe; quais ativos comprar é escolha sua.</p>'})()"},
-{"nome":"aporte-chega","funcoes":["index:sugAporte"],"chamada":"(()=>{for(const k in CLS)CLS[k].alvo={\"A\\u00e7\\u00f5es BR\": 40, \"EUA\": 40, \"Cripto\": 10, \"Caixa\": 10}[k];ST.real=true;ST.cfg={alvos:1};ST.aporte=15000;window.KoiwardRF={\"titulos\": 0};const T={byc:{\"A\\u00e7\\u00f5es BR\": 30000, \"EUA\": 40000, \"Cripto\": 9000, \"Caixa\": 10000}};return '<h2>Aportar sem vender</h2><label class=\"field\" style=\"margin-top:12px\"><span>Quanto vai aportar, em reais</span><input inputmode=\"numeric\" value=\"15000\"></label><div id=\"sug\">'+sugAporte(T)+'</div><p class=\"note\" style=\"margin-top:10px\">Só compras, então não gera imposto de venda. Diz quanto pôr em cada classe; quais ativos comprar é escolha sua.</p>'})()"},
-{"nome":"aporte-sem-alvos","funcoes":["index:sugAporte"],"chamada":"(()=>{for(const k in CLS)CLS[k].alvo={\"A\\u00e7\\u00f5es BR\": 40, \"EUA\": 40, \"Cripto\": 10, \"Caixa\": 10}[k];ST.real=true;ST.cfg={alvos:null};ST.aporte=3000;window.KoiwardRF={\"titulos\": 0};const T={byc:{\"A\\u00e7\\u00f5es BR\": 30000, \"EUA\": 40000, \"Cripto\": 9000, \"Caixa\": 10000}};return '<h2>Aportar sem vender</h2><label class=\"field\" style=\"margin-top:12px\"><span>Quanto vai aportar, em reais</span><input inputmode=\"numeric\" value=\"3000\"></label><div id=\"sug\">'+sugAporte(T)+'</div><p class=\"note\" style=\"margin-top:10px\">Só compras, então não gera imposto de venda. Diz quanto pôr em cada classe; quais ativos comprar é escolha sua.</p>'})()"},
-{"nome":"aporte-zero-cripto","funcoes":["index:sugAporte"],"chamada":"(()=>{for(const k in CLS)CLS[k].alvo={\"A\\u00e7\\u00f5es BR\": 50, \"EUA\": 40, \"Cripto\": 0, \"Caixa\": 10}[k];ST.real=true;ST.cfg={alvos:1};ST.aporte=3000;window.KoiwardRF={\"titulos\": 0};const T={byc:{\"A\\u00e7\\u00f5es BR\": 30000, \"EUA\": 40000, \"Cripto\": 9000, \"Caixa\": 10000}};return '<h2>Aportar sem vender</h2><label class=\"field\" style=\"margin-top:12px\"><span>Quanto vai aportar, em reais</span><input inputmode=\"numeric\" value=\"3000\"></label><div id=\"sug\">'+sugAporte(T)+'</div><p class=\"note\" style=\"margin-top:10px\">Só compras, então não gera imposto de venda. Diz quanto pôr em cada classe; quais ativos comprar é escolha sua.</p>'})()"},
-{"nome":"aporte-vazia","funcoes":["index:sugAporte"],"chamada":"(()=>{for(const k in CLS)CLS[k].alvo={\"A\\u00e7\\u00f5es BR\": 40, \"EUA\": 40, \"Cripto\": 10, \"Caixa\": 10}[k];ST.real=true;ST.cfg={alvos:1};ST.aporte=1000;window.KoiwardRF={\"titulos\": 0};const T={byc:{\"A\\u00e7\\u00f5es BR\": 0, \"EUA\": 0, \"Cripto\": 0, \"Caixa\": 0}};return '<h2>Aportar sem vender</h2><label class=\"field\" style=\"margin-top:12px\"><span>Quanto vai aportar, em reais</span><input inputmode=\"numeric\" value=\"1000\"></label><div id=\"sug\">'+sugAporte(T)+'</div><p class=\"note\" style=\"margin-top:10px\">Só compras, então não gera imposto de venda. Diz quanto pôr em cada classe; quais ativos comprar é escolha sua.</p>'})()"},
-{"nome":"sim-estoura","trechos":[["  // ---------- antes de vender","  function depoisDeMudar(ativo) {"],["  function quadroIR() {","  // ---------- proventos: dividendos"],["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"chamada":"(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"500\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 500</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"38,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas, em reais</span><input value=\\\"4,90\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"PETR4\", \"classe\": \"acao\", \"moeda\": \"BRL\", \"data\": \"2026-12-15\", \"cambio\": null, \"posicao\": 500, \"daytrade\": false, \"prejuizoUsado\": 0, \"prejuizoGerado\": 0, \"avisos\": [], \"impostoAnual\": 0, \"quantidade\": 500, \"preco\": 38, \"bruto\": 19000, \"taxas\": 4.9, \"irrfRetido\": 0.95, \"recebe\": 18994.15, \"custo\": 15000, \"ganho\": 3995.1, \"impostoMensal\": 749.27, \"darfAMais\": 748.32, \"vence\": \"2027-01-29\", \"liquido\": 18245.83, \"isencao\": {\"limite\": 20000, \"antes\": 6000, \"depois\": 25000, \"dentro\": false, \"estoura\": true, \"cabe\": 14000, \"quantidadeQueCabe\": 368.42}, \"proximoMes\": {\"data\": \"2027-01-01\", \"imposto\": 0, \"economia\": 749.27}, \"darfDoMes\": {\"antes\": 0, \"depois\": 748.32, \"acumulaDepois\": 0}, \"daytradeQtd\": 0});return d})()"},
-{"nome":"sim-isento","trechos":[["  // ---------- antes de vender","  function depoisDeMudar(ativo) {"],["  function quadroIR() {","  // ---------- proventos: dividendos"],["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"chamada":"(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"200\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 200</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"38,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas, em reais</span><input value=\\\"0\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"PETR4\", \"classe\": \"acao\", \"moeda\": \"BRL\", \"data\": \"2026-12-15\", \"cambio\": null, \"posicao\": 500, \"daytrade\": false, \"prejuizoUsado\": 0, \"prejuizoGerado\": 0, \"avisos\": [], \"impostoAnual\": 0, \"quantidade\": 200, \"preco\": 38, \"bruto\": 7600, \"taxas\": 0, \"irrfRetido\": 0, \"recebe\": 7600, \"custo\": 6000, \"ganho\": 1600, \"impostoMensal\": 0, \"darfAMais\": 0, \"vence\": \"2027-01-29\", \"liquido\": 7600, \"isencao\": {\"limite\": 20000, \"antes\": 0, \"depois\": 7600, \"dentro\": true, \"estoura\": false, \"cabe\": 20000, \"quantidadeQueCabe\": 526.31}, \"proximoMes\": null, \"darfDoMes\": {\"antes\": 0, \"depois\": 0, \"acumulaDepois\": 0}, \"daytradeQtd\": 0});return d})()"},
-{"nome":"sim-prejuizo","trechos":[["  // ---------- antes de vender","  function depoisDeMudar(ativo) {"],["  function quadroIR() {","  // ---------- proventos: dividendos"],["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"chamada":"(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"10.000\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 10.000</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"6,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas, em reais</span><input value=\\\"0\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"MGLU3\", \"classe\": \"acao\", \"moeda\": \"BRL\", \"data\": \"2026-12-15\", \"cambio\": null, \"posicao\": 500, \"daytrade\": false, \"prejuizoUsado\": 0, \"prejuizoGerado\": 40000, \"avisos\": [], \"impostoAnual\": 0, \"quantidade\": 10000, \"preco\": 6, \"bruto\": 60000, \"taxas\": 0, \"irrfRetido\": 3, \"recebe\": 59997, \"custo\": 100000, \"ganho\": -40000, \"impostoMensal\": 3, \"darfAMais\": 0, \"vence\": \"2027-01-29\", \"liquido\": 59997, \"isencao\": {\"limite\": 20000, \"antes\": 0, \"depois\": 60000, \"dentro\": false, \"estoura\": false, \"cabe\": 20000, \"quantidadeQueCabe\": 3333}, \"proximoMes\": null, \"darfDoMes\": {\"antes\": 0, \"depois\": 0, \"acumulaDepois\": 3}, \"daytradeQtd\": 0});return d})()"},
-{"nome":"sim-exterior","trechos":[["  // ---------- antes de vender","  function depoisDeMudar(ativo) {"],["  function quadroIR() {","  // ---------- proventos: dividendos"],["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"chamada":"(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"10\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 10</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"150,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas, em reais</span><input value=\\\"0\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"AAPL\", \"classe\": \"exterior\", \"moeda\": \"USD\", \"data\": \"2026-12-15\", \"cambio\": 5, \"posicao\": 500, \"daytrade\": false, \"prejuizoUsado\": 0, \"prejuizoGerado\": 0, \"avisos\": [\"Opera\\u00e7\\u00f5es em d\\u00f3lar convertidas pela PTAX de venda do dia (Banco Central, via Ipeadata). Confira a convers\\u00e3o que a Receita pede para o seu caso.\"], \"impostoAnual\": 375, \"quantidade\": 10, \"preco\": 150, \"bruto\": 7500, \"taxas\": 0, \"irrfRetido\": 0, \"recebe\": 7500, \"custo\": 5000, \"ganho\": 2500, \"impostoMensal\": 0, \"darfAMais\": 0, \"vence\": null, \"liquido\": 7125, \"isencao\": null, \"proximoMes\": null, \"darfDoMes\": {\"antes\": 0, \"depois\": 0, \"acumulaDepois\": 0}, \"daytradeQtd\": 0});return d})()"},
-{"nome":"sim-daytrade","trechos":[["  // ---------- antes de vender","  function depoisDeMudar(ativo) {"],["  function quadroIR() {","  // ---------- proventos: dividendos"],["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"chamada":"(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"200\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 200</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"38,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas, em reais</span><input value=\\\"0\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"PETR4\", \"classe\": \"acao\", \"moeda\": \"BRL\", \"data\": \"2026-12-15\", \"cambio\": null, \"posicao\": 500, \"daytrade\": true, \"prejuizoUsado\": 0, \"prejuizoGerado\": 0, \"avisos\": [\"Day trade: supomos compra e venda do mesmo dia na mesma corretora.\"], \"impostoAnual\": 0, \"quantidade\": 500, \"preco\": 31, \"bruto\": 15500, \"taxas\": 0, \"irrfRetido\": 1, \"recebe\": 7600, \"custo\": 15000, \"ganho\": 500, \"impostoMensal\": 20, \"darfAMais\": 19, \"vence\": \"2027-01-29\", \"liquido\": 15480, \"isencao\": {\"limite\": 20000, \"antes\": 0, \"depois\": 12400, \"dentro\": true, \"estoura\": false, \"cabe\": 20000, \"quantidadeQueCabe\": 645.16}, \"proximoMes\": null, \"darfDoMes\": {\"antes\": 0, \"depois\": 19, \"acumulaDepois\": 0}, \"daytradeQtd\": 100});return d})()"},
-{"nome":"fontes-nada","trechos":[["  // ---------- peças comuns","  // ---------- espelho das decisões"],["// ---------- fontes de dados (em Ajustes)","// ---------- apagar a conta inteira"]],"globais":{"fontesMotor":[],"testes":{},"fonteAberta":null},"chamada":"(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"},
-{"nome":"fontes-ok","trechos":[["  // ---------- peças comuns","  // ---------- espelho das decisões"],["// ---------- fontes de dados (em Ajustes)","// ---------- apagar a conta inteira"]],"globais":{"fontesMotor":[{"id":"brapi-cotacao","temChave":true,"estado":"fechado"}],"testes":{"brapi-cotacao":{"ok":true,"texto":"Funcionando: PETR4 a R$ 39,55, de 14/12, 18:00."}},"fonteAberta":"coingecko-usd"},"chamada":"(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"},
-{"nome":"fontes-erro","trechos":[["  // ---------- peças comuns","  // ---------- espelho das decisões"],["// ---------- fontes de dados (em Ajustes)","// ---------- apagar a conta inteira"]],"globais":{"fontesMotor":"erro","testes":{},"fonteAberta":null},"chamada":"(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"},
-{"nome":"fontes-recusada","trechos":[["  // ---------- peças comuns","  // ---------- espelho das decisões"],["// ---------- fontes de dados (em Ajustes)","// ---------- apagar a conta inteira"]],"globais":{"fontesMotor":[{"id":"brapi-cotacao","temChave":true,"estado":"fechado"},{"id":"coingecko-usd","temChave":true,"estado":"aberto"}],"testes":{"brapi-cotacao":{"ok":false,"texto":"brapi recusou a chave. Confira se copiou a chave inteira."}},"fonteAberta":"brapi-cotacao"},"chamada":"(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"},
-{"nome":"cal","trechos":[["  // ---------- calendário único","  // ---------- agenda de proventos ----------"],["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"globais":{"calendario":{"eventos":[{"data":"2026-11-30","tipo":"darf","atrasado":true,"valor":120.4,"titulo":"DARF 6015 de outubro de 2026","detalhe":"O Sicalc da Receita calcula multa e juros.","chave":"darf-2026-10-6015"},{"data":"2026-12-22","tipo":"data-com","valor":null,"titulo":"Data-com de PETR4","detalhe":"Dividendo anunciado: o provento fica com quem tem PETR4 ao fim do pregão deste dia.","chave":"com-PETR4-2026-12-22"},{"data":"2026-12-30","tipo":"provento","valor":85,"titulo":"JCP de ITSA4 cai na conta","detalhe":"Por 1.000 ITSA4 que você tinha na data-com; valor líquido estimado.","chave":"pag-ITSA4-jcp-2026-12-30-01"},{"data":"2026-12-31","tipo":"darf","atrasado":false,"valor":3750,"titulo":"DARF 4600 de novembro de 2026","detalhe":"Imposto de cripto, pelos seus lançamentos.","chave":"darf-2026-11-4600"},{"data":"2026-12-31","tipo":"data-com","valor":null,"titulo":"Data-com de HGLG11","detalhe":"Rendimento anunciado: o provento fica com quem tem HGLG11 ao fim do pregão deste dia.","chave":"com-HGLG11-2026-12-31"},{"data":"2027-01-11","tipo":"renda-fixa","valor":null,"titulo":"CDB Banco Inter 110% vence","detalhe":"Vale hoje R$ 10.512,37 líquido. O dinheiro volta para a conta da corretora ou do banco.","chave":"rf-1-2027-01-11"},{"data":"2027-01-14","tipo":"provento","valor":33,"titulo":"Rendimento de HGLG11 cai na conta","detalhe":"Se você ainda tiver 30 HGLG11 na data-com; valor líquido estimado.","chave":"pag-HGLG11-rendimento-2027-01-14-11"},{"data":"2027-01-20","tipo":"provento","valor":612.5,"titulo":"Dividendo de PETR4 cai na conta","detalhe":"Se você ainda tiver 500 PETR4 na data-com; valor líquido estimado.","chave":"pag-PETR4-dividendo-2027-01-20-14"},{"data":"2027-03-01","tipo":"renda-fixa","valor":null,"titulo":"Tesouro Prefixado vence","detalhe":"Vale hoje R$ 4.870,20 líquido. O dinheiro volta para a conta da corretora ou do banco.","chave":"rf-4-2027-03-01"}],"notas":["A Receita ainda não publicou o prazo da declaração do IR 2027. Em 2026, foi de 23/03/2026 a 29/05/2026.","Com a sua chave grátis da brapi, as datas-com e os pagamentos de proventos das suas ações e FIIs entram aqui."],"ate":"2027-04-13","ics":"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Koiward//Calendario//PT-BR\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:Koiward\r\nBEGIN:VEVENT\r\nUID:darf-2026-10-6015@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261130\r\nDTEND;VALUE=DATE:20261201\r\nSUMMARY:DARF 6015 de outubro de 2026 (R$ 120\\,40)\r\nDESCRIPTION:O Sicalc da Receita calcula multa e juros.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:DARF 6015 de outubro de 2026\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:com-PETR4-2026-12-22@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261222\r\nDTEND;VALUE=DATE:20261223\r\nSUMMARY:Data-com de PETR4\r\nDESCRIPTION:Dividendo anunciado: o provento fica com quem tem PETR4 ao fim \r\n do pregão deste dia.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Data-com de PETR4\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:pag-ITSA4-jcp-2026-12-30-01@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261230\r\nDTEND;VALUE=DATE:20261231\r\nSUMMARY:JCP de ITSA4 cai na conta (R$ 85\\,00)\r\nDESCRIPTION:Por 1.000 ITSA4 que você tinha na data-com\\; valor líquido es\r\n timado.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:JCP de ITSA4 cai na conta\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:darf-2026-11-4600@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101\r\nSUMMARY:DARF 4600 de novembro de 2026 (R$ 3.750\\,00)\r\nDESCRIPTION:Imposto de cripto\\, pelos seus lançamentos.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:DARF 4600 de novembro de 2026\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:com-HGLG11-2026-12-31@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101\r\nSUMMARY:Data-com de HGLG11\r\nDESCRIPTION:Rendimento anunciado: o provento fica com quem tem HGLG11 ao fi\r\n m do pregão deste dia.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Data-com de HGLG11\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:rf-1-2027-01-11@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20270111\r\nDTEND;VALUE=DATE:20270112\r\nSUMMARY:CDB Banco Inter 110% vence\r\nDESCRIPTION:Vale hoje R$ 10.512\\,37 líquido. O dinheiro volta para a conta\r\n  da corretora ou do banco.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:CDB Banco Inter 110% vence\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:pag-HGLG11-rendimento-2027-01-14-11@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20270114\r\nDTEND;VALUE=DATE:20270115\r\nSUMMARY:Rendimento de HGLG11 cai na conta (R$ 33\\,00)\r\nDESCRIPTION:Se você ainda tiver 30 HGLG11 na data-com\\; valor líquido est\r\n imado.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Rendimento de HGLG11 cai na conta\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:pag-PETR4-dividendo-2027-01-20-14@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20270120\r\nDTEND;VALUE=DATE:20270121\r\nSUMMARY:Dividendo de PETR4 cai na conta (R$ 612\\,50)\r\nDESCRIPTION:Se você ainda tiver 500 PETR4 na data-com\\; valor líquido est\r\n imado.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Dividendo de PETR4 cai na conta\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:rf-4-2027-03-01@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20270301\r\nDTEND;VALUE=DATE:20270302\r\nSUMMARY:Tesouro Prefixado vence\r\nDESCRIPTION:Vale hoje R$ 4.870\\,20 líquido. O dinheiro volta para a conta \r\n da corretora ou do banco.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Tesouro Prefixado vence\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"}},"chamada":"(()=>{const c=document.createElement(\"div\");preencherCalendario(c);return c})()"},
-{"nome":"cal-vazio","trechos":[["  // ---------- calendário único","  // ---------- agenda de proventos ----------"],["  // ---------- peças comuns","  // ---------- espelho das decisões"]],"globais":{"calendario":{"eventos":[],"notas":["A Receita ainda não publicou o prazo da declaração do IR 2027. Em 2026, foi de 23/03/2026 a 29/05/2026."],"ate":"2027-04-14","ics":""}},"chamada":"(()=>{const c=document.createElement(\"div\");preencherCalendario(c);return c})()"}]
+[
+{
+"nome": "risco",
+"funcoes": [
+"quadroRisco"
+],
+"chamada": "quadroRisco({desde:'2026-06-02',ate:'2026-12-15',fotos:96,intervalosEfetivos:88.4,volatilidade:18.42,piorQueda:{pct:-12.37,pico:'2026-08-14',vale:'2026-10-03'},abaixoDoPico:-3.15,retornoAnual:21.6,cdiAnual:14.9,sharpe:0.36,piorIntervalo:{pct:-4.1,de:'2026-10-02',ate:'2026-10-03'}})"
+},
+{
+"nome": "rf-cheia",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"formRF": false,
+"rendaFixa": {
+"titulos": [
+{
+"id": 1,
+"nome": "CDB 110% CDI",
+"tipo": "cdb",
+"emissor": "Banco Inter",
+"indexador": "cdi",
+"taxa": 110,
+"aplicado": 200000,
+"data": "2026-01-02",
+"vencimento": "2028-01-03",
+"isento": false,
+"carteira": "principal",
+"bruto": 226384.12,
+"liquido": 221107.3,
+"ir": 5276.82,
+"iof": 0,
+"venceu": false
+},
+{
+"id": 2,
+"nome": "LCI 95% CDI",
+"tipo": "lci",
+"emissor": "Inter",
+"indexador": "cdi",
+"taxa": 95,
+"aplicado": 100000,
+"data": "2026-03-02",
+"vencimento": null,
+"isento": true,
+"carteira": "principal",
+"bruto": 109845.5,
+"liquido": 109845.5,
+"ir": 0,
+"iof": 0,
+"venceu": false
+},
+{
+"id": 3,
+"nome": "Tesouro IPCA+",
+"tipo": "tesouro-ipca",
+"emissor": "Tesouro Nacional",
+"indexador": "ipca",
+"taxa": 7.2,
+"aplicado": 50000,
+"data": "2026-02-02",
+"vencimento": "2035-05-15",
+"isento": false,
+"carteira": "principal",
+"bruto": 55210.77,
+"liquido": 54168.6,
+"ir": 1042.17,
+"iof": 0,
+"venceu": false
+}
+],
+"fgc": {
+"grupos": [
+{
+"emissor": "Banco Inter",
+"total": 336229.62,
+"titulos": 2,
+"descoberto": 86229.62
+},
+{
+"emissor": "Banco XP",
+"total": 80000,
+"titulos": 1,
+"descoberto": 0
+}
+],
+"garantido": 330000,
+"limitePorInstituicao": 250000,
+"tetoGlobal": 1000000,
+"passaDoTetoGlobal": false
+},
+"avisos": [
+"IPCA dos meses sem divulgação estimado pelo último"
+]
+}
+},
+"chamada": "(()=>{const c=document.querySelector('.surf'); preencherRendaFixa(c);})()"
+},
+{
+"nome": "rf-vazia-form",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"formRF": true,
+"rendaFixa": {
+"titulos": [],
+"totais": null,
+"fgc": null,
+"avisos": []
+}
+},
+"chamada": "(()=>{const c=document.querySelector('.surf'); preencherRendaFixa(c);})()"
+},
+{
+"nome": "agenda",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"agendaProv": {
+"proximos": [
+{
+"ativo": "PETR4",
+"tipo": "jcp",
+"dataCom": "2026-12-21",
+"pagamento": "2027-03-22",
+"quantidade": 200,
+"valorPorUnidade": 0.5937,
+"bruto": 118.73,
+"liquido": 97.95,
+"seMantiverAteADataCom": true
+},
+{
+"ativo": "HGLG11",
+"tipo": "rendimento",
+"dataCom": "2026-12-01",
+"pagamento": "2026-12-16",
+"quantidade": 50,
+"valorPorUnidade": 1.1,
+"bruto": 55,
+"liquido": 55,
+"seMantiverAteADataCom": false
+}
+],
+"faltando": [
+{
+"ativo": "VALE3",
+"tipo": "dividendo",
+"dataCom": "2026-08-11",
+"pagamento": "2026-09-03",
+"quantidade": 100,
+"valorPorUnidade": 2.14,
+"bruto": 214,
+"liquido": 214
+},
+{
+"ativo": "ITUB4",
+"tipo": "jcp",
+"dataCom": "2026-10-31",
+"pagamento": "2026-12-01",
+"quantidade": 300,
+"valorPorUnidade": 0.0189,
+"bruto": 5.67,
+"liquido": 4.68
+}
+],
+"doze": [
+{
+"ativo": "PETR4",
+"valor": 1180.4,
+"sobreCusto": 18.15
+},
+{
+"ativo": "HGLG11",
+"valor": 660,
+"sobreCusto": 8.21
+},
+{
+"ativo": "VALE3",
+"valor": 412,
+"sobreCusto": 6.6
+}
+],
+"avisos": []
+}
+},
+"chamada": "(()=>{const c=document.querySelector('.surf'); preencherAgenda(c);})()"
+},
+{
+"nome": "agenda-sem-chave",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"agendaProv": {
+"proximos": [],
+"faltando": [],
+"doze": [],
+"avisos": [],
+"semChave": true
+}
+},
+"chamada": "(()=>{const c=document.querySelector('.surf'); preencherAgenda(c);})()"
+},
+{
+"nome": "declaracao",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"declaracao": {
+"ano": 2026,
+"declaracaoDe": 2027,
+"anosComLancamentos": [
+2025,
+2026
+],
+"previa": true,
+"bens": [
+{
+"ativo": "PETR4",
+"classe": "acao",
+"grupo": "03",
+"codigo": "01",
+"nomeCodigo": "Ações",
+"quantidade": 200,
+"situacaoAnterior": 3010,
+"situacaoAtual": 7020,
+"discriminacao": "200 ações PETR4, custo médio de R$ 35,10 por unidade. Custódia: XP."
+},
+{
+"ativo": "BTC",
+"classe": "cripto",
+"grupo": "08",
+"codigo": "01",
+"nomeCodigo": "Criptoativo Bitcoin",
+"quantidade": 0.5,
+"situacaoAnterior": 0,
+"situacaoAtual": 150000,
+"discriminacao": "0,5 unidades de BTC, custo médio de R$ 300.000,00 por unidade, comprado em dólar e convertido pelo dólar de cada data."
+}
+],
+"rendaFixa": [
+{
+"nome": "CDB 110% CDI",
+"emissor": "Banco Inter",
+"grupo": "04",
+"codigo": "02",
+"situacaoAnterior": 0,
+"situacaoAtual": 226384.12,
+"discriminacao": "CDB 110% CDI emitido por Banco Inter, aplicado em 02/01/2026, vencimento 03/01/2028."
+}
+],
+"rendimentos": [
+{
+"ficha": "Rendimentos Isentos e Não Tributáveis",
+"codigo": "09",
+"descricao": "Lucros e dividendos recebidos",
+"total": 214,
+"porAtivo": {
+"VALE3": 214
+}
+},
+{
+"ficha": "Rendimentos Sujeitos à Tributação Exclusiva",
+"codigo": "10",
+"descricao": "Juros sobre capital próprio",
+"total": 85,
+"porAtivo": {
+"PETR4": 85
+}
+}
+],
+"avisos": [
+"JCP: o valor é o que você lançou (líquido, como caiu na conta). Confira no informe da corretora o valor que ela informa para o código 10."
+],
+"aviso": "Rascunho do Koiward a partir dos seus lançamentos. Confira com os informes da corretora e do banco antes de declarar. Os CNPJs estão nos informes."
+}
+},
+"chamada": "(()=>{const c=document.querySelector('.surf'); preencherDeclaracao(c);})()"
+},
+{
+"nome": "ir",
+"trechos": [
+[
+"  function quadroIR() {",
+"  // ---------- proventos: dividendos"
+],
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"ir": {
+"darfs": [
+{
+"mes": "2026-10",
+"codigo": "6015",
+"valor": 1498,
+"vence": "2026-11-30",
+"oQue": "ações, FIIs e day trade",
+"vencido": true,
+"diasAte": -15
+},
+{
+"mes": "2026-11",
+"codigo": "4600",
+"valor": 2210.4,
+"vence": "2026-12-31",
+"oQue": "cripto",
+"vencido": false,
+"diasAte": 16
+}
+],
+"isencaoDoMes": {
+"mes": "2026-12",
+"acoes": {
+"vendido": 7000,
+"limite": 20000
+},
+"cripto": {
+"vendido": 41200,
+"limite": 35000
+}
+},
+"semClasse": [
+"BOVA11"
+],
+"meses": [
+{
+"mes": "2026-10",
+"acoes": {
+"vendas": 40000,
+"isento": false
+},
+"daytrade": {
+"ganho": 0
+},
+"fii": {
+"ganho": 0
+},
+"cripto": {
+"vendas": 0,
+"isento": true,
+"darf4600": {
+"valor": 0
+}
+},
+"darf6015": {
+"valor": 1498,
+"vence": "2026-11-30",
+"acumulaParaOProximo": 0
+}
+},
+{
+"mes": "2026-11",
+"acoes": {
+"vendas": 12000,
+"isento": true
+},
+"daytrade": {
+"ganho": 0
+},
+"fii": {
+"ganho": 350
+},
+"cripto": {
+"vendas": 52000,
+"isento": false,
+"darf4600": {
+"valor": 2210.4
+}
+},
+"darf6015": {
+"valor": 0,
+"vence": "2026-12-31",
+"acumulaParaOProximo": 7
+}
+}
+],
+"prejuizos": {
+"comum": 820.5,
+"daytrade": 0,
+"fii": 0
+},
+"exterior": [],
+"avisos": [
+"Vencimento do DARF sem contar feriados."
+],
+"aviso": "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF."
+}
+},
+"chamada": "(()=>{const c=document.querySelector('.surf'); preencherIR(c);})()"
+},
+{
+"nome": "aporte",
+"funcoes": [
+"index:sugAporte"
+],
+"chamada": "(()=>{for(const k in CLS)CLS[k].alvo={\"A\\u00e7\\u00f5es BR\": 40, \"EUA\": 40, \"Cripto\": 10, \"Caixa\": 10}[k];ST.real=true;ST.cfg={alvos:1};ST.aporte=5000;window.KoiwardRF={\"titulos\": 2};const T={byc:{\"A\\u00e7\\u00f5es BR\": 62000, \"EUA\": 78000, \"Cripto\": 4100, \"Caixa\": 12000}};return '<h2>Aportar sem vender</h2><label class=\"field\" style=\"margin-top:12px\"><span>Quanto vai aportar, em reais</span><input inputmode=\"numeric\" value=\"5000\"></label><div id=\"sug\">'+sugAporte(T)+'</div><p class=\"note\" style=\"margin-top:10px\">Só compras, então não gera imposto de venda. Diz quanto pôr em cada classe; quais ativos comprar é escolha sua.</p>'})()"
+},
+{
+"nome": "aporte-chega",
+"funcoes": [
+"index:sugAporte"
+],
+"chamada": "(()=>{for(const k in CLS)CLS[k].alvo={\"A\\u00e7\\u00f5es BR\": 40, \"EUA\": 40, \"Cripto\": 10, \"Caixa\": 10}[k];ST.real=true;ST.cfg={alvos:1};ST.aporte=15000;window.KoiwardRF={\"titulos\": 0};const T={byc:{\"A\\u00e7\\u00f5es BR\": 30000, \"EUA\": 40000, \"Cripto\": 9000, \"Caixa\": 10000}};return '<h2>Aportar sem vender</h2><label class=\"field\" style=\"margin-top:12px\"><span>Quanto vai aportar, em reais</span><input inputmode=\"numeric\" value=\"15000\"></label><div id=\"sug\">'+sugAporte(T)+'</div><p class=\"note\" style=\"margin-top:10px\">Só compras, então não gera imposto de venda. Diz quanto pôr em cada classe; quais ativos comprar é escolha sua.</p>'})()"
+},
+{
+"nome": "aporte-sem-alvos",
+"funcoes": [
+"index:sugAporte"
+],
+"chamada": "(()=>{for(const k in CLS)CLS[k].alvo={\"A\\u00e7\\u00f5es BR\": 40, \"EUA\": 40, \"Cripto\": 10, \"Caixa\": 10}[k];ST.real=true;ST.cfg={alvos:null};ST.aporte=3000;window.KoiwardRF={\"titulos\": 0};const T={byc:{\"A\\u00e7\\u00f5es BR\": 30000, \"EUA\": 40000, \"Cripto\": 9000, \"Caixa\": 10000}};return '<h2>Aportar sem vender</h2><label class=\"field\" style=\"margin-top:12px\"><span>Quanto vai aportar, em reais</span><input inputmode=\"numeric\" value=\"3000\"></label><div id=\"sug\">'+sugAporte(T)+'</div><p class=\"note\" style=\"margin-top:10px\">Só compras, então não gera imposto de venda. Diz quanto pôr em cada classe; quais ativos comprar é escolha sua.</p>'})()"
+},
+{
+"nome": "aporte-zero-cripto",
+"funcoes": [
+"index:sugAporte"
+],
+"chamada": "(()=>{for(const k in CLS)CLS[k].alvo={\"A\\u00e7\\u00f5es BR\": 50, \"EUA\": 40, \"Cripto\": 0, \"Caixa\": 10}[k];ST.real=true;ST.cfg={alvos:1};ST.aporte=3000;window.KoiwardRF={\"titulos\": 0};const T={byc:{\"A\\u00e7\\u00f5es BR\": 30000, \"EUA\": 40000, \"Cripto\": 9000, \"Caixa\": 10000}};return '<h2>Aportar sem vender</h2><label class=\"field\" style=\"margin-top:12px\"><span>Quanto vai aportar, em reais</span><input inputmode=\"numeric\" value=\"3000\"></label><div id=\"sug\">'+sugAporte(T)+'</div><p class=\"note\" style=\"margin-top:10px\">Só compras, então não gera imposto de venda. Diz quanto pôr em cada classe; quais ativos comprar é escolha sua.</p>'})()"
+},
+{
+"nome": "aporte-vazia",
+"funcoes": [
+"index:sugAporte"
+],
+"chamada": "(()=>{for(const k in CLS)CLS[k].alvo={\"A\\u00e7\\u00f5es BR\": 40, \"EUA\": 40, \"Cripto\": 10, \"Caixa\": 10}[k];ST.real=true;ST.cfg={alvos:1};ST.aporte=1000;window.KoiwardRF={\"titulos\": 0};const T={byc:{\"A\\u00e7\\u00f5es BR\": 0, \"EUA\": 0, \"Cripto\": 0, \"Caixa\": 0}};return '<h2>Aportar sem vender</h2><label class=\"field\" style=\"margin-top:12px\"><span>Quanto vai aportar, em reais</span><input inputmode=\"numeric\" value=\"1000\"></label><div id=\"sug\">'+sugAporte(T)+'</div><p class=\"note\" style=\"margin-top:10px\">Só compras, então não gera imposto de venda. Diz quanto pôr em cada classe; quais ativos comprar é escolha sua.</p>'})()"
+},
+{
+"nome": "sim-estoura",
+"trechos": [
+[
+"  // ---------- antes de vender",
+"  function depoisDeMudar(ativo) {"
+],
+[
+"  function quadroIR() {",
+"  // ---------- proventos: dividendos"
+],
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"chamada": "(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"500\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 500</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"38,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas, em reais</span><input value=\\\"4,90\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"PETR4\", \"classe\": \"acao\", \"moeda\": \"BRL\", \"data\": \"2026-12-15\", \"cambio\": null, \"posicao\": 500, \"daytrade\": false, \"prejuizoUsado\": 0, \"prejuizoGerado\": 0, \"avisos\": [], \"impostoAnual\": 0, \"quantidade\": 500, \"preco\": 38, \"bruto\": 19000, \"taxas\": 4.9, \"irrfRetido\": 0.95, \"recebe\": 18994.15, \"custo\": 15000, \"ganho\": 3995.1, \"impostoMensal\": 749.27, \"darfAMais\": 748.32, \"vence\": \"2027-01-29\", \"liquido\": 18245.83, \"isencao\": {\"limite\": 20000, \"antes\": 6000, \"depois\": 25000, \"dentro\": false, \"estoura\": true, \"cabe\": 14000, \"quantidadeQueCabe\": 368.42}, \"proximoMes\": {\"data\": \"2027-01-01\", \"imposto\": 0, \"economia\": 749.27}, \"darfDoMes\": {\"antes\": 0, \"depois\": 748.32, \"acumulaDepois\": 0}, \"daytradeQtd\": 0});return d})()"
+},
+{
+"nome": "sim-isento",
+"trechos": [
+[
+"  // ---------- antes de vender",
+"  function depoisDeMudar(ativo) {"
+],
+[
+"  function quadroIR() {",
+"  // ---------- proventos: dividendos"
+],
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"chamada": "(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"200\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 200</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"38,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas, em reais</span><input value=\\\"0\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"PETR4\", \"classe\": \"acao\", \"moeda\": \"BRL\", \"data\": \"2026-12-15\", \"cambio\": null, \"posicao\": 500, \"daytrade\": false, \"prejuizoUsado\": 0, \"prejuizoGerado\": 0, \"avisos\": [], \"impostoAnual\": 0, \"quantidade\": 200, \"preco\": 38, \"bruto\": 7600, \"taxas\": 0, \"irrfRetido\": 0, \"recebe\": 7600, \"custo\": 6000, \"ganho\": 1600, \"impostoMensal\": 0, \"darfAMais\": 0, \"vence\": \"2027-01-29\", \"liquido\": 7600, \"isencao\": {\"limite\": 20000, \"antes\": 0, \"depois\": 7600, \"dentro\": true, \"estoura\": false, \"cabe\": 20000, \"quantidadeQueCabe\": 526.31}, \"proximoMes\": null, \"darfDoMes\": {\"antes\": 0, \"depois\": 0, \"acumulaDepois\": 0}, \"daytradeQtd\": 0});return d})()"
+},
+{
+"nome": "sim-prejuizo",
+"trechos": [
+[
+"  // ---------- antes de vender",
+"  function depoisDeMudar(ativo) {"
+],
+[
+"  function quadroIR() {",
+"  // ---------- proventos: dividendos"
+],
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"chamada": "(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"10.000\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 10.000</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"6,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas, em reais</span><input value=\\\"0\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"MGLU3\", \"classe\": \"acao\", \"moeda\": \"BRL\", \"data\": \"2026-12-15\", \"cambio\": null, \"posicao\": 500, \"daytrade\": false, \"prejuizoUsado\": 0, \"prejuizoGerado\": 40000, \"avisos\": [], \"impostoAnual\": 0, \"quantidade\": 10000, \"preco\": 6, \"bruto\": 60000, \"taxas\": 0, \"irrfRetido\": 3, \"recebe\": 59997, \"custo\": 100000, \"ganho\": -40000, \"impostoMensal\": 3, \"darfAMais\": 0, \"vence\": \"2027-01-29\", \"liquido\": 59997, \"isencao\": {\"limite\": 20000, \"antes\": 0, \"depois\": 60000, \"dentro\": false, \"estoura\": false, \"cabe\": 20000, \"quantidadeQueCabe\": 3333}, \"proximoMes\": null, \"darfDoMes\": {\"antes\": 0, \"depois\": 0, \"acumulaDepois\": 3}, \"daytradeQtd\": 0});return d})()"
+},
+{
+"nome": "sim-exterior",
+"trechos": [
+[
+"  // ---------- antes de vender",
+"  function depoisDeMudar(ativo) {"
+],
+[
+"  function quadroIR() {",
+"  // ---------- proventos: dividendos"
+],
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"chamada": "(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"10\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 10</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"150,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas, em reais</span><input value=\\\"0\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"AAPL\", \"classe\": \"exterior\", \"moeda\": \"USD\", \"data\": \"2026-12-15\", \"cambio\": 5, \"posicao\": 500, \"daytrade\": false, \"prejuizoUsado\": 0, \"prejuizoGerado\": 0, \"avisos\": [\"Opera\\u00e7\\u00f5es em d\\u00f3lar convertidas pela PTAX de venda do dia (Banco Central, via Ipeadata). Confira a convers\\u00e3o que a Receita pede para o seu caso.\"], \"impostoAnual\": 375, \"quantidade\": 10, \"preco\": 150, \"bruto\": 7500, \"taxas\": 0, \"irrfRetido\": 0, \"recebe\": 7500, \"custo\": 5000, \"ganho\": 2500, \"impostoMensal\": 0, \"darfAMais\": 0, \"vence\": null, \"liquido\": 7125, \"isencao\": null, \"proximoMes\": null, \"darfDoMes\": {\"antes\": 0, \"depois\": 0, \"acumulaDepois\": 0}, \"daytradeQtd\": 0});return d})()"
+},
+{
+"nome": "sim-daytrade",
+"trechos": [
+[
+"  // ---------- antes de vender",
+"  function depoisDeMudar(ativo) {"
+],
+[
+"  function quadroIR() {",
+"  // ---------- proventos: dividendos"
+],
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"chamada": "(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"200\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 200</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"38,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas, em reais</span><input value=\\\"0\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"PETR4\", \"classe\": \"acao\", \"moeda\": \"BRL\", \"data\": \"2026-12-15\", \"cambio\": null, \"posicao\": 500, \"daytrade\": true, \"prejuizoUsado\": 0, \"prejuizoGerado\": 0, \"avisos\": [\"Day trade: supomos compra e venda do mesmo dia na mesma corretora.\"], \"impostoAnual\": 0, \"quantidade\": 500, \"preco\": 31, \"bruto\": 15500, \"taxas\": 0, \"irrfRetido\": 1, \"recebe\": 7600, \"custo\": 15000, \"ganho\": 500, \"impostoMensal\": 20, \"darfAMais\": 19, \"vence\": \"2027-01-29\", \"liquido\": 15480, \"isencao\": {\"limite\": 20000, \"antes\": 0, \"depois\": 12400, \"dentro\": true, \"estoura\": false, \"cabe\": 20000, \"quantidadeQueCabe\": 645.16}, \"proximoMes\": null, \"darfDoMes\": {\"antes\": 0, \"depois\": 19, \"acumulaDepois\": 0}, \"daytradeQtd\": 100});return d})()"
+},
+{
+"nome": "fontes-nada",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"// ---------- fontes de dados (em Ajustes)",
+"// ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"fontesMotor": [],
+"testes": {},
+"fonteAberta": null
+},
+"chamada": "(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"
+},
+{
+"nome": "fontes-ok",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"// ---------- fontes de dados (em Ajustes)",
+"// ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"fontesMotor": [
+{
+"id": "brapi-cotacao",
+"temChave": true,
+"estado": "fechado"
+}
+],
+"testes": {
+"brapi-cotacao": {
+"ok": true,
+"texto": "Funcionando: PETR4 a R$ 39,55, de 14/12, 18:00."
+}
+},
+"fonteAberta": "coingecko-usd"
+},
+"chamada": "(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"
+},
+{
+"nome": "fontes-erro",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"// ---------- fontes de dados (em Ajustes)",
+"// ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"fontesMotor": "erro",
+"testes": {},
+"fonteAberta": null
+},
+"chamada": "(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"
+},
+{
+"nome": "fontes-recusada",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"// ---------- fontes de dados (em Ajustes)",
+"// ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"fontesMotor": [
+{
+"id": "brapi-cotacao",
+"temChave": true,
+"estado": "fechado"
+},
+{
+"id": "coingecko-usd",
+"temChave": true,
+"estado": "aberto"
+}
+],
+"testes": {
+"brapi-cotacao": {
+"ok": false,
+"texto": "brapi recusou a chave. Confira se copiou a chave inteira."
+}
+},
+"fonteAberta": "brapi-cotacao"
+},
+"chamada": "(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"
+},
+{
+"nome": "cal",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"calendario": {
+"eventos": [
+{
+"data": "2026-11-30",
+"tipo": "darf",
+"atrasado": true,
+"valor": 120.4,
+"titulo": "DARF 6015 de outubro de 2026",
+"detalhe": "O Sicalc da Receita calcula multa e juros.",
+"chave": "darf-2026-10-6015"
+},
+{
+"data": "2026-12-22",
+"tipo": "data-com",
+"valor": null,
+"titulo": "Data-com de PETR4",
+"detalhe": "Dividendo anunciado: o provento fica com quem tem PETR4 ao fim do pregão deste dia.",
+"chave": "com-PETR4-2026-12-22"
+},
+{
+"data": "2026-12-30",
+"tipo": "provento",
+"valor": 85,
+"titulo": "JCP de ITSA4 cai na conta",
+"detalhe": "Por 1.000 ITSA4 que você tinha na data-com; valor líquido estimado.",
+"chave": "pag-ITSA4-jcp-2026-12-30-01"
+},
+{
+"data": "2026-12-31",
+"tipo": "darf",
+"atrasado": false,
+"valor": 3750,
+"titulo": "DARF 4600 de novembro de 2026",
+"detalhe": "Imposto de cripto, pelos seus lançamentos.",
+"chave": "darf-2026-11-4600"
+},
+{
+"data": "2026-12-31",
+"tipo": "data-com",
+"valor": null,
+"titulo": "Data-com de HGLG11",
+"detalhe": "Rendimento anunciado: o provento fica com quem tem HGLG11 ao fim do pregão deste dia.",
+"chave": "com-HGLG11-2026-12-31"
+},
+{
+"data": "2027-01-11",
+"tipo": "renda-fixa",
+"valor": null,
+"titulo": "CDB Banco Inter 110% vence",
+"detalhe": "Vale hoje R$ 10.512,37 líquido. O dinheiro volta para a conta da corretora ou do banco.",
+"chave": "rf-1-2027-01-11"
+},
+{
+"data": "2027-01-14",
+"tipo": "provento",
+"valor": 33,
+"titulo": "Rendimento de HGLG11 cai na conta",
+"detalhe": "Se você ainda tiver 30 HGLG11 na data-com; valor líquido estimado.",
+"chave": "pag-HGLG11-rendimento-2027-01-14-11"
+},
+{
+"data": "2027-01-20",
+"tipo": "provento",
+"valor": 612.5,
+"titulo": "Dividendo de PETR4 cai na conta",
+"detalhe": "Se você ainda tiver 500 PETR4 na data-com; valor líquido estimado.",
+"chave": "pag-PETR4-dividendo-2027-01-20-14"
+},
+{
+"data": "2027-03-01",
+"tipo": "renda-fixa",
+"valor": null,
+"titulo": "Tesouro Prefixado vence",
+"detalhe": "Vale hoje R$ 4.870,20 líquido. O dinheiro volta para a conta da corretora ou do banco.",
+"chave": "rf-4-2027-03-01"
+}
+],
+"notas": [
+"A Receita ainda não publicou o prazo da declaração do IR 2027. Em 2026, foi de 23/03/2026 a 29/05/2026.",
+"Com a sua chave grátis da brapi, as datas-com e os pagamentos de proventos das suas ações e FIIs entram aqui."
+],
+"ate": "2027-04-13",
+"ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Koiward//Calendario//PT-BR\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:Koiward\r\nBEGIN:VEVENT\r\nUID:darf-2026-10-6015@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261130\r\nDTEND;VALUE=DATE:20261201\r\nSUMMARY:DARF 6015 de outubro de 2026 (R$ 120\\,40)\r\nDESCRIPTION:O Sicalc da Receita calcula multa e juros.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:DARF 6015 de outubro de 2026\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:com-PETR4-2026-12-22@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261222\r\nDTEND;VALUE=DATE:20261223\r\nSUMMARY:Data-com de PETR4\r\nDESCRIPTION:Dividendo anunciado: o provento fica com quem tem PETR4 ao fim \r\n do pregão deste dia.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Data-com de PETR4\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:pag-ITSA4-jcp-2026-12-30-01@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261230\r\nDTEND;VALUE=DATE:20261231\r\nSUMMARY:JCP de ITSA4 cai na conta (R$ 85\\,00)\r\nDESCRIPTION:Por 1.000 ITSA4 que você tinha na data-com\\; valor líquido es\r\n timado.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:JCP de ITSA4 cai na conta\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:darf-2026-11-4600@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101\r\nSUMMARY:DARF 4600 de novembro de 2026 (R$ 3.750\\,00)\r\nDESCRIPTION:Imposto de cripto\\, pelos seus lançamentos.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:DARF 4600 de novembro de 2026\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:com-HGLG11-2026-12-31@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101\r\nSUMMARY:Data-com de HGLG11\r\nDESCRIPTION:Rendimento anunciado: o provento fica com quem tem HGLG11 ao fi\r\n m do pregão deste dia.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Data-com de HGLG11\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:rf-1-2027-01-11@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20270111\r\nDTEND;VALUE=DATE:20270112\r\nSUMMARY:CDB Banco Inter 110% vence\r\nDESCRIPTION:Vale hoje R$ 10.512\\,37 líquido. O dinheiro volta para a conta\r\n  da corretora ou do banco.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:CDB Banco Inter 110% vence\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:pag-HGLG11-rendimento-2027-01-14-11@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20270114\r\nDTEND;VALUE=DATE:20270115\r\nSUMMARY:Rendimento de HGLG11 cai na conta (R$ 33\\,00)\r\nDESCRIPTION:Se você ainda tiver 30 HGLG11 na data-com\\; valor líquido est\r\n imado.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Rendimento de HGLG11 cai na conta\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:pag-PETR4-dividendo-2027-01-20-14@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20270120\r\nDTEND;VALUE=DATE:20270121\r\nSUMMARY:Dividendo de PETR4 cai na conta (R$ 612\\,50)\r\nDESCRIPTION:Se você ainda tiver 500 PETR4 na data-com\\; valor líquido est\r\n imado.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Dividendo de PETR4 cai na conta\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:rf-4-2027-03-01@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20270301\r\nDTEND;VALUE=DATE:20270302\r\nSUMMARY:Tesouro Prefixado vence\r\nDESCRIPTION:Vale hoje R$ 4.870\\,20 líquido. O dinheiro volta para a conta \r\n da corretora ou do banco.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Tesouro Prefixado vence\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+}
+},
+"chamada": "(()=>{const c=document.createElement(\"div\");preencherCalendario(c);return c})()"
+},
+{
+"nome": "cal-vazio",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"calendario": {
+"eventos": [],
+"notas": [
+"A Receita ainda não publicou o prazo da declaração do IR 2027. Em 2026, foi de 23/03/2026 a 29/05/2026."
+],
+"ate": "2027-04-14",
+"ics": ""
+}
+},
+"chamada": "(()=>{const c=document.createElement(\"div\");preencherCalendario(c);return c})()"
+}
+]
