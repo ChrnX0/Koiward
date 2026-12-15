@@ -1332,17 +1332,25 @@ export class Coordenador {
       if (quantidade != null && !(quantidade > 0)) throw erro(400, `item ${i + 1}: quantidade inválida`);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(x?.data))) throw erro(400, `item ${i + 1}: data deve ser AAAA-MM-DD`);
       if (!/^[A-Z]{3}$/.test(moeda)) throw erro(400, `item ${i + 1}: moeda inválida`);
-      return { ativo, tipo: x.tipo, data: String(x.data), valor: Math.round(valor * 100) / 100, quantidade, moeda };
+      // Um item pode trazer a própria carteira (um provento dividido entre as carteiras que tinham o ativo).
+      const suaCarteira = x?.carteira == null ? null : this.carteiraValida(x.carteira);
+      return { ativo, tipo: x.tipo, data: String(x.data), valor: Math.round(valor * 100) / 100, quantidade, moeda, carteira: suaCarteira };
     });
+    // Repetido: o mesmo provento em qualquer carteira; para um item com carteira própria, só na mesma carteira
+    // (duas carteiras com a mesma quantidade recebem partes iguais, e as duas valem).
     const chave = (x) => [x.ativo, x.tipo, x.data, x.valor.toFixed(2)].join("|");
-    const existentes = new Set(this.sql.exec("SELECT ativo, tipo, data, valor FROM proventos").toArray().map(chave));
+    const chaveNaCarteira = (x, c) => chave(x) + "|" + c;
+    const linhas = this.sql.exec("SELECT ativo, tipo, data, valor, carteira FROM proventos").toArray();
+    const existentes = new Set(linhas.map(chave));
+    const existentesNaCarteira = new Set(linhas.map((x) => chaveNaCarteira(x, x.carteira)));
     let entraram = 0, repetidos = 0;
     const ids = []; // para o app poder desfazer exatamente o que entrou
     for (const x of novos) {
-      if (existentes.has(chave(x))) { repetidos++; continue; }
-      existentes.add(chave(x));
+      const c = x.carteira || carteira;
+      if (x.carteira ? existentesNaCarteira.has(chaveNaCarteira(x, c)) : existentes.has(chave(x))) { repetidos++; continue; }
+      existentes.add(chave(x)); existentesNaCarteira.add(chaveNaCarteira(x, c));
       this.sql.exec("INSERT INTO proventos (ativo, tipo, data, valor, quantidade, moeda, origem, carteira) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        x.ativo, x.tipo, x.data, x.valor, x.quantidade, x.moeda, origem, carteira);
+        x.ativo, x.tipo, x.data, x.valor, x.quantidade, x.moeda, origem, c);
       ids.push(this.sql.exec("SELECT last_insert_rowid() AS id").one().id);
       entraram++;
     }

@@ -871,8 +871,12 @@
       const escolher = (classe) => async () => {
         try { await api("POST", "/api/ir/classe", { ativo, classe }); ir = null; calendario = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
       };
+      // A lista da CVM costuma saber: o app sugere e a pessoa confirma com um toque.
+      const sabido = { FII: "fii", ETF: "etf", Unit: "unit" }[window.KW && window.KW.classeDe ? window.KW.classeDe(ativo) : ""];
+      const nomes = { fii: "um fundo imobiliário (FII)", etf: "um ETF", unit: "uma unit" };
       caixa.append(elem("div", { classe: "banner sig", estilo: "flex-direction:column;align-items:stretch;margin-top:14px" },
-        elem("span", { texto: ativo + " termina em 11 e pode ser FII, ETF ou unit. Sem saber, ele fica fora da conta. O que é?" }),
+        elem("span", { texto: sabido ? "Pela lista da CVM, " + ativo + " é " + nomes[sabido] + ". Sem confirmar, ele fica fora da conta do imposto." : ativo + " termina em 11 e pode ser FII, ETF ou unit. Sem saber, ele fica fora da conta. O que é?" }),
+        sabido ? elem("button", { type: "button", classe: "btn sm pri", estilo: "align-self:flex-start", texto: "Confirmar: é " + { fii: "FII", etf: "ETF", unit: "unit" }[sabido], onclick: escolher(sabido) }) : null,
         elem("div", { classe: "seg", role: "group", "aria-label": "Classe de " + ativo, estilo: "align-self:flex-start" },
           elem("button", { type: "button", texto: "FII", onclick: escolher("fii") }), elem("button", { type: "button", texto: "ETF", onclick: escolher("etf") }), elem("button", { type: "button", texto: "Unit", onclick: escolher("unit") }))));
     }
@@ -2417,8 +2421,33 @@
         if (!(await window.KW.confirmar({ titulo: "Lançar " + (a.faltando.length > 1 ? a.faltando.length + " proventos" : "este provento") + ", " + brl(total) + "?", texto: "Valores líquidos, pela quantidade que você tinha em cada data-com. Dá para apagar um por um depois.", botao: "Lançar " + brl(total) }))) return;
         ev = { target: alvo };
         ev.target.disabled = true;
-        const lista = a.faltando.map((x) => ({ ativo: x.ativo, tipo: x.tipo, data: x.pagamento, valor: x.liquido, quantidade: x.quantidade, moeda: "BRL" }));
-        try { await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi", carteira: "principal" }); agendaProv = null; proventos = null; historico = null; render(); toast("Proventos lançados."); }
+        try {
+          // Cada provento vai para a carteira que tinha o ativo; se mais de uma tinha, o valor é dividido pela quantidade de cada.
+          const { lancamentos: ls = [] } = await api("GET", "/api/lancamentos");
+          const lista = [];
+          for (const x of a.faltando) {
+            const ate = x.dataCom || x.pagamento;
+            const qtd = new Map();
+            for (const l of ls) if (l.ativo === x.ativo && l.data <= ate) qtd.set(l.carteira || "principal", (qtd.get(l.carteira || "principal") || 0) + (l.tipo === "compra" ? l.quantidade : -l.quantidade));
+            const donas = [...qtd].filter(([, q]) => q > 1e-9);
+            const total = donas.reduce((t, [, q]) => t + q, 0);
+            const partes = donas.length > 1 && total > 0 ? donas : [[donas[0] ? donas[0][0] : "principal", total || 1]];
+            // Partes pelo acumulado: nunca negativas e somam exatamente o total.
+            const N = Math.round(x.liquido * 100), T = partes.reduce((t, [, q]) => t + q, 0) || 1;
+            let acumulado = 0, antes = 0;
+            for (const [c, q] of partes) {
+              acumulado += q;
+              const ate = Math.round((N * acumulado) / T), centavos = ate - antes;
+              antes = ate;
+              if (centavos > 0) lista.push({ ativo: x.ativo, tipo: x.tipo, data: x.pagamento, valor: centavos / 100, quantidade: partes.length > 1 ? q : x.quantidade, moeda: "BRL", carteira: c });
+            }
+          }
+          // Um pedido só: ou entram todas as partes, ou nenhuma.
+          const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi" });
+          const varias = new Set(lista.map((x) => x.carteira)).size > 1;
+          agendaProv = null; proventos = null; historico = null; render();
+          toast("Proventos lançados" + (varias ? ", cada um na carteira que tinha o ativo" : "") + (r.repetidos ? ". " + r.repetidos + (r.repetidos > 1 ? " já estavam lançados" : " já estava lançado") : "") + ".");
+        }
         catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
       }, "btn sm pri");
       caixa.append(elem("div", { classe: "banner sig", estilo: "flex-direction:column;align-items:stretch;margin-top:14px" },
