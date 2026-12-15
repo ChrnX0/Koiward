@@ -1706,7 +1706,7 @@
 "  // ---------- conversa e IA da pessoa"
 ]
 ],
-"chamada": "(()=>{window.A=window.A||{};const c=document.createElement('section');c.id='tw-sim';c.className='surf';document.querySelector('.surf').replaceWith(c);A.TAEE11={real:1,p:37.9,m:'B3',moedaCot:'BRL'};A.ITSA4={real:1,p:10.62,m:'B3',moedaCot:'BRL'};A.BTC={real:1,p:98750,m:'Cripto',moedaCot:'USD'};simuladas=[{id:7,nome:'Só dividendos',itens:[{id:1,ativo:'TAEE11',quantidade:100,preco:35.2,moeda:'BRL',data:'2026-11-03'},{id:2,ativo:'ITSA4',quantidade:300,preco:11.05,moeda:'BRL',data:'2026-11-03'},{id:3,ativo:'BTC',quantidade:0.015,preco:102400,moeda:'USD',data:'2026-12-01'},{id:4,ativo:'MXRF11',quantidade:50,preco:9.8,moeda:'BRL',data:'2026-12-10'}]},{id:8,nome:'Ideia nova',itens:[]}];preencherSimuladas(c)})()"
+"chamada": "(()=>{window.A=window.A||{};const c=document.createElement('section');c.id='tw-sim';c.className='surf';document.querySelector('.surf').replaceWith(c);A.TAEE11={real:1,p:37.9,m:'B3',moedaCot:'BRL'};A.ITSA4={real:1,p:10.62,m:'B3',moedaCot:'BRL'};A.BTC={real:1,p:98750,m:'Cripto',moedaCot:'USD'};editarSim=null;simuladas=[{id:7,nome:'Só dividendos',itens:[{id:1,ativo:'TAEE11',quantidade:100,preco:35.2,moeda:'BRL',data:'2026-11-03'},{id:2,ativo:'ITSA4',quantidade:300,preco:11.05,moeda:'BRL',data:'2026-11-03'},{id:3,ativo:'BTC',quantidade:0.015,preco:102400,moeda:'USD',data:'2026-12-01'},{id:4,ativo:'MXRF11',quantidade:50,preco:9.8,moeda:'BRL',data:'2026-12-10'}]},{id:8,nome:'Ideia nova',itens:[]}];preencherSimuladas(c)})()"
 },
 {
 "nome": "sim-editar",

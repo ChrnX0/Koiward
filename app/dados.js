@@ -1658,8 +1658,8 @@
         if (!c.custo) return ["Em " + (m === "BRL" ? "reais" : "dólar"), "sem cotação", c.n + (c.n > 1 ? " compras" : " compra")];
         const r = c.agora - c.custo, pct = (c.agora / c.custo - 1) * 100;
         return ["Resultado em " + (m === "BRL" ? "reais" : "dólar") + (c.semPreco ? " (" + (c.n - c.semPreco) + " de " + c.n + ")" : ""),
-          (r >= 0 ? "+" : "−") + dinSim(Math.abs(r), m) + " (" + (pct >= 0 ? "+" : "−") + Math.abs(pct).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%)",
-          "vale " + dinSim(c.agora, m) + ", custou " + dinSim(c.custo, m), r > 0.005 ? "money up" : r < -0.005 ? "money dn" : "money"];
+          (r >= 0 ? "+" : "−") + dinSim(Math.abs(r), m),
+          (pct >= 0 ? "+" : "−") + Math.abs(pct).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "% · vale " + dinSim(c.agora, m), r > 0.005 ? "money up" : r < -0.005 ? "money dn" : "money"];
       })));
       if (s.itens.length) {
         const lista = elem("div", { classe: "list", estilo: "margin-top:8px" });
