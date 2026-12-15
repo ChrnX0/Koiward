@@ -108,8 +108,9 @@
       { nome: "Listas", arquivo: "listas", linhas: [["Lista", "Ativo"],
         ...(d.listas || []).flatMap((l) => ((l.itens || []).length ? l.itens : [""]).map((t) => [l.nome, t]))] },
       { nome: "Taxas anuais", arquivo: "taxas-anuais", linhas: [["Ativo", "% ao ano"], ...(d.taxasAnuais || []).map((c) => [c.ativo, c.pct])] },
-      { nome: "Razões", arquivo: "razoes", linhas: [["Data", "Ativo", "Razão", "Situação", "Revista em"],
-        ...(d.notas || []).map((n) => [n.data || "", n.ativo, n.texto, n.estado === "mudou" ? "mudou" : "valendo", n.revista || ""])] },
+      { nome: "Razões", arquivo: "razoes", linhas: [["Anotada em", "Ativo", "Razão", "Operação", "Data da operação", "Quem anotou", "Situação", "Revista em"],
+        ...(d.notas || []).map((n) => [n.anotadaEm || "", n.ativo, n.texto, n.tipo || "", n.data || "", n.origem === "app" ? "você" : n.origem || "",
+          n.estado === "mudou" ? "mudou" : "valendo", n.revista || ""])] },
     ];
   }
 

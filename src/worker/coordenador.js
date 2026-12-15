@@ -87,12 +87,10 @@ export class Coordenador {
       catch { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN carteira TEXT NOT NULL DEFAULT 'principal'`); } // só falta em banco antigo
     }
     // Notas (a razão de cada compra ou venda) ganharam revisão: "continua valendo" ou "mudou".
-    try { this.sql.exec("SELECT estado FROM notas LIMIT 0"); }
-    catch {
-      this.sql.exec("ALTER TABLE notas ADD COLUMN estado TEXT NOT NULL DEFAULT 'ativa'");
-      this.sql.exec("ALTER TABLE notas ADD COLUMN revista TEXT");
-      this.sql.exec("ALTER TABLE notas ADD COLUMN tipo TEXT");
-      this.sql.exec("ALTER TABLE notas ADD COLUMN lancamento INTEGER");
+    // Coluna a coluna: se uma migração parar no meio, a próxima abertura completa o que faltou.
+    for (const [col, def] of [["estado", "TEXT NOT NULL DEFAULT 'ativa'"], ["revista", "TEXT"], ["tipo", "TEXT"], ["lancamento", "INTEGER"]]) {
+      try { this.sql.exec(`SELECT ${col} FROM notas LIMIT 0`); }
+      catch { this.sql.exec(`ALTER TABLE notas ADD COLUMN ${col} ${def}`); }
     }
     // LCD e LH passaram a ser isentas por padrão em 15/12/2026; corrige as cadastradas antes disso.
     this.sql.exec("UPDATE renda_fixa SET isento = 1 WHERE tipo IN ('lcd', 'lh') AND isento = 0 AND criada < ?", Date.UTC(2026, 11, 15, 6));
@@ -543,19 +541,27 @@ export class Coordenador {
   // ---------- razões (notas do ativo) ----------
   /** As razões que a pessoa anotou, da mais nova para a mais antiga. */
   listarNotas(ativo) {
+    // "data" é a da operação (ou a que o app conectado disse); "anotadaEm" é o dia em que a razão foi
+    // escrita, que conta os 90 dias da revisão. O limite de 2.000 notas vale na criação.
     const campos = "SELECT id, ativo, texto, data, origem, criado_em AS criadaEm, estado, revista, tipo FROM notas";
     const lista = ativo
-      ? this.sql.exec(campos + " WHERE ativo = ? ORDER BY COALESCE(data, '') DESC, id DESC", String(ativo).toUpperCase()).toArray()
-      : this.sql.exec(campos + " ORDER BY COALESCE(data, '') DESC, id DESC LIMIT 500").toArray();
+      ? this.sql.exec(campos + " WHERE ativo = ? ORDER BY criado_em DESC, id DESC", String(ativo).toUpperCase()).toArray()
+      : this.sql.exec(campos + " ORDER BY criado_em DESC, id DESC").toArray();
+    const diaBr = (ms) => new Date(ms - 3 * 60 * 60 * SEG).toISOString().slice(0, 10);
     // A origem de um app conectado não vai para a tela pelo nome que o app escolheu.
-    return lista.map((n) => ({ ...n, origem: String(n.origem).startsWith("mcp:") ? "app conectado" : n.origem }));
+    return lista.map((n) => ({ ...n, anotadaEm: diaBr(n.criadaEm), origem: String(n.origem).startsWith("mcp:") ? "app conectado" : n.origem }));
+  }
+
+  cabeNota() {
+    return this.sql.exec("SELECT COUNT(*) AS n FROM notas").one().n < 2000;
   }
 
   criarNota(corpo) {
     const ativo = String(corpo?.ativo ?? "").trim().toUpperCase(), texto = limparRazao(corpo?.texto);
     if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
-    if (!texto) throw erro(400, "escreva a razão em até 280 letras");
-    if (this.sql.exec("SELECT COUNT(*) AS n FROM notas").one().n >= 2000) throw erro(400, "limite de 2.000 notas");
+    if (!texto) throw erro(400, "escreva a razão");
+    if (typeof corpo.texto === "string" && [...corpo.texto.trim()].length > 280) throw erro(400, "a razão passa de 280 letras");
+    if (!this.cabeNota()) throw erro(400, "limite de 2.000 notas");
     this.sql.exec("INSERT INTO notas (ativo, texto, data, origem, criado_em) VALUES (?, ?, ?, ?, ?)", ativo, texto, this.hojeBr(), "app", this.agora());
     return { ok: true, id: this.sql.exec("SELECT last_insert_rowid() AS id").one().id };
   }
@@ -982,7 +988,7 @@ export class Coordenador {
     const id = this.sql.exec("SELECT last_insert_rowid() AS id").toArray()[0]?.id;
     // O "Por quê?" da folha de lançar vira uma nota do ativo, que volta na revisão de 90 dias e no freio da venda.
     const texto = limparRazao(razao);
-    if (texto) this.sql.exec("INSERT INTO notas (ativo, texto, data, origem, criado_em, tipo, lancamento) VALUES (?, ?, ?, ?, ?, ?, ?)", ativo, texto, data, origem, this.agora(), tipo, id);
+    if (texto && this.cabeNota()) this.sql.exec("INSERT INTO notas (ativo, texto, data, origem, criado_em, tipo, lancamento) VALUES (?, ?, ?, ?, ?, ?, ?)", ativo, texto, data, origem, this.agora(), tipo, id);
     this.sql.exec("INSERT INTO posicoes (ativo, quantidade, preco_medio, moeda) VALUES (?, ?, ?, ?) ON CONFLICT(ativo) DO UPDATE SET quantidade = excluded.quantidade, preco_medio = excluded.preco_medio, moeda = excluded.moeda", ativo, q, pm, moeda);
     return { ok: true, id, ativo, quantidade: q, precoMedio: pm };
   }
@@ -1419,6 +1425,7 @@ export class Coordenador {
     const resto = this.listarLancamentos(l.ativo).filter((x) => x.id !== id);
     const pos = this.refazerPosicao(resto); // confere antes de apagar
     this.sql.exec("DELETE FROM lancamentos WHERE id = ?", id);
+    this.sql.exec("DELETE FROM notas WHERE lancamento = ?", id); // a razão escrita junto sai com ele
     this.gravarPosicao(l.ativo, pos);
     return { ok: true, ativo: l.ativo, quantidade: pos.quantidade, precoMedio: pos.precoMedio };
   }
@@ -1436,6 +1443,7 @@ export class Coordenador {
       .sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id));
     const pos = this.refazerPosicao(todos); // confere antes de gravar
     this.sql.exec("UPDATE lancamentos SET tipo = ?, quantidade = ?, preco = ?, data = ?, taxas = ?, carteira = ? WHERE id = ?", novo.tipo, novo.quantidade, novo.preco, novo.data, novo.taxas, novo.carteira, id);
+    this.sql.exec("UPDATE notas SET tipo = ?, data = ? WHERE lancamento = ?", novo.tipo, novo.data, id);
     this.gravarPosicao(l.ativo, pos);
     return { ok: true, ativo: l.ativo, quantidade: pos.quantidade, precoMedio: pos.precoMedio };
   }
@@ -1599,7 +1607,10 @@ export class Coordenador {
     const d = p.dados;
     if (p.tipo === "criar_alerta") return { ok: true, estado: "confirmado", ...(await this.criarAlerta(d)) };
     if (p.tipo === "anotar") {
-      this.sql.exec("INSERT INTO notas (ativo, texto, data, origem, criado_em) VALUES (?, ?, ?, ?, ?)", String(d.ativo).toUpperCase(), d.texto, d.data ?? null, `mcp:${p.origem}`, this.agora());
+      const texto = limparRazao(d.texto);
+      if (!texto) throw erro(400, "nota vazia");
+      if (!this.cabeNota()) throw erro(400, "limite de 2.000 notas");
+      this.sql.exec("INSERT INTO notas (ativo, texto, data, origem, criado_em) VALUES (?, ?, ?, ?, ?)", String(d.ativo).toUpperCase(), texto, d.data ?? null, `mcp:${p.origem}`, this.agora());
       return { ok: true, estado: "confirmado" };
     }
     if (p.tipo === "lancar_operacao") return this.eDepois({ ok: true, estado: "confirmado", ...this.lancar(d, `mcp:${p.origem}`) });
