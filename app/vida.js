@@ -182,6 +182,7 @@
     const destino = a.getAttribute("href");
     if (!/^#[a-z]/.test(destino) || destino === location.hash || a.closest(".sheet")) return;
     e.preventDefault();
+    document.documentElement.classList.add("vt-tela");
     const vt = document.startViewTransition(() => new Promise((ok) => {
       const pronto = () => { removeEventListener("hashchange", pronto); ok(); };
       addEventListener("hashchange", pronto); // o app redesenha no hashchange dele, que vem antes deste
@@ -189,7 +190,8 @@
       setTimeout(pronto, 300); // se o hash não mudar, não trava a tela
     }));
     const nada = () => {};
-    vt.ready.catch(nada); vt.finished.catch(nada); vt.updateCallbackDone.catch(nada);
+    vt.ready.catch(nada); vt.updateCallbackDone.catch(nada);
+    vt.finished.catch(nada).finally(() => document.documentElement.classList.remove("vt-tela"));
   });
 
   // Tema e paleta: a tela troca de cor com uma transição. Reenvia o mesmo clique dentro da transição.
