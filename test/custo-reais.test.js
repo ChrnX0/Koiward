@@ -49,3 +49,10 @@ test("/api/posicoes traz custoReais pelo dólar de cada compra, por carteira", a
   assert.deepEqual((await pedir("GET", "/api/posicoes?carteira=fora")).custoReais, { VOO: 5000 });
   assert.deepEqual((await pedir("GET", "/api/posicoes?carteira=principal")).custoReais, { VOO: 6000 });
 });
+
+test("lote zerado recomeça, mesmo de outra moeda, e venda no mesmo dia segue a ordem", () => {
+  const B = (tipo, quantidade, preco, data, moeda) => ({ ativo: "BTC", tipo, quantidade, preco, data, moeda });
+  const ls = [B("compra", 1, 300000, "2024-01-01", "BRL"), B("venda", 1, 310000, "2024-02-01", "BRL"),
+    { ...B("compra", 2, 100, "2025-01-10", "USD"), id: 3 }, { ...B("venda", 2, 120, "2025-06-10", "USD"), id: 4 }, { ...B("compra", 1, 100, "2025-06-10", "USD"), id: 5 }];
+  assert.deepEqual(custoEmReais(new Map([["BTC", ls]]), new Map([["BTC", 1]]), ptax), { BTC: 500 });
+});

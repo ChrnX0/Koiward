@@ -96,17 +96,32 @@ export function bensEDireitos(lancamentos, { ano, classes = {}, ptax = () => nul
 }
 
 /**
- * Custo em reais de cada posição em dólar, hoje: preço médio com o dólar de cada compra
- * (o mesmo cálculo de Bens e Direitos, sem day trade, como no exterior e em cripto).
+ * Custo em reais de cada posição em dólar, hoje: preço médio com o dólar do dia de cada
+ * compra, lançamento por lançamento na ordem de data e id (a mesma ordem do preço médio da
+ * posição). Taxas entram na compra; venda tira custo na proporção; posição zerada recomeça.
+ * Cada compra usa a própria moeda (uma compra em real conta 1 para 1).
  * porAtivo: Map ativo -> lançamentos; quantidades: Map ativo -> quantidade da posição.
- * Só devolve o ativo quando tem o dólar de todas as compras e a quantidade bate.
+ * Só devolve o ativo quando tem o dólar de todas as compras do lote atual e a quantidade bate.
  */
 export function custoEmReais(porAtivo, quantidades, ptax) {
   const out = {};
   for (const [ativo, ls] of porAtivo) {
-    const { bens } = bensEDireitos(ls, { ano: 9999, classes: { [ativo]: "exterior" }, ptax });
-    const b = bens[0], q = quantidades.get(ativo);
-    if (b && !b.incompleto && b.situacaoAtual > 0 && Math.abs(b.quantidade - q) < 1e-6 * Math.max(1, q)) out[ativo] = b.situacaoAtual;
+    const ordem = [...ls].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : (a.id ?? 0) - (b.id ?? 0)));
+    let q = 0, custo = 0, ok = true;
+    for (const l of ordem) {
+      if (l.tipo === "compra") {
+        const fx = l.moeda === "BRL" ? 1 : ptax(l.data);
+        if (!(fx > 0)) ok = false;
+        else custo += (l.quantidade * l.preco + (l.taxas ?? 0)) * fx;
+        q += l.quantidade;
+      } else if (l.tipo === "venda") {
+        if (l.quantidade > q + 1e-9) { ok = false; break; }
+        custo -= q ? custo * (l.quantidade / q) : 0; q -= l.quantidade;
+        if (q < 1e-12) { q = 0; custo = 0; ok = true; } // lote zerado: o que faltou antes não pesa mais
+      }
+    }
+    const alvo = quantidades.get(ativo);
+    if (ok && custo > 0 && Math.abs(q - alvo) < 1e-6 * Math.max(1, alvo)) out[ativo] = Math.round(custo * 100) / 100;
   }
   return out;
 }

@@ -1251,8 +1251,15 @@ export class Coordenador {
       if (!emDolar.has(l.ativo) || (cid && l.carteira !== cid)) continue;
       (porAtivo.get(l.ativo) ?? porAtivo.set(l.ativo, []).get(l.ativo)).push(l);
     }
-    const ptax = await this.ptaxDas([...porAtivo.values()].flat());
-    return { ...r, custoReais: custoEmReais(porAtivo, emDolar, ptax) };
+    // O dólar das datas passadas não muda: guarda a busca por 6 horas neste objeto, para
+    // não pedir ao objeto compartilhado a cada abertura do app.
+    const lancs = [...porAtivo.values()].flat(), datas = lancs.filter((l) => l.moeda !== "BRL").map((l) => l.data).sort();
+    const chave = datas.length ? `${datas[0]}|${datas.at(-1)}` : "";
+    const agora = Date.now();
+    if (!this.ptaxGuardado || this.ptaxGuardado.chave !== chave || agora - this.ptaxGuardado.em > 6 * 3600e3) {
+      this.ptaxGuardado = { chave, em: agora, fn: await this.ptaxDas(lancs) };
+    }
+    return { ...r, custoReais: custoEmReais(porAtivo, emDolar, this.ptaxGuardado.fn) };
   }
 
   listarPosicoes() {

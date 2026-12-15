@@ -416,7 +416,7 @@ const px=t=>{const a=A[t];if(ST.real&&!a.real)return '—';return cur(t)+nf(a.p,
 const toBRL=t=>moedaDe(t)==='BRL'?1:FX;
 // Custo da posição em reais. Em dólar, no modo real, vem do motor pelo dólar de cada compra;
 // sem esse número (falta o dólar de alguma data), usa o dólar de hoje. O 5,10 é só do exemplo.
-const custoPos=(t,q,pm)=>{if(moedaPosDe(t)==='BRL')return q*pm;if(ST.real){const c=ST.custoBRL&&ST.custoBRL[t];return c>0&&POS[t]&&Math.abs(POS[t][0]-q)<1e-9?c:q*pm*FX}return q*pm*FX0};
+const custoPos=(t,q,pm)=>{if(moedaPosDe(t)==='BRL')return q*pm;if(ST.real){const c=ST.custoBRL&&ST.custoBRL[t];return c>0?c:q*pm*FX}return q*pm*FX0};
 const resumoTxt=()=>ST.cfg.resumo.replace(':00','h').replace(':','h');
 // cor por ruído: movimento menor que a oscilação típica do ativo fica neutro
 const ud=v=>v>0.0049?'up':v<-0.0049?'dn':'';
