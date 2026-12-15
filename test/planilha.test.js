@@ -37,6 +37,7 @@ test("datas: ISO, AAAAMMDD (Yahoo), dia/mês, mês/dia e série do Excel; data i
   assert.equal(P.formatoDasDatas(["01/02/2026", "25/03/2026"]), "dmy");
   assert.equal(P.formatoDasDatas(["01/02/2026", "03/25/2026"]), "mdy");
   assert.equal(P.formatoDasDatas(["01/02/2026"]), null);
+  assert.equal(P.formatoDasDatas(["2026-01-02", 46054]), "iso");
 });
 
 test("tipos e códigos", () => {
@@ -44,8 +45,11 @@ test("tipos e códigos", () => {
   assert.equal(P.tipo("Venda"), "venda");
   assert.equal(P.tipo("BUY"), "compra");
   assert.equal(P.tipo("dividend"), null);
+  assert.equal(P.tipo("Crédito"), null); // na Movimentação da B3, crédito também é bonificação e dividendo
+  assert.equal(P.tipo("Entrada"), null);
   assert.equal(P.ativo("petr4.sa"), "PETR4");
-  assert.equal(P.ativo("BTC-USD"), "BTC");
+  assert.deepEqual(limpo(P.ativo("BTC-BRL")), { codigo: "BTC", moeda: "BRL" });
+  assert.equal(P.ativo("TOTAL"), null);
   assert.equal(P.ativo("ITSA4F"), "ITSA4");
   assert.equal(P.ativo("BRK.B"), "BRK.B");
   assert.equal(P.ativo("<x>"), null);
@@ -61,7 +65,8 @@ test("planilha no jeito de muitos apps brasileiros: acha as colunas e converte",
   ].join("\n"));
   const d = P.detectar(linhas);
   assert.deepEqual(limpo(d.mapa), { data: 0, ativo: 2, tipo: 3, quantidade: 4, preco: 5, taxas: 7, instituicao: 6 });
-  const r = P.converter(linhas, { ...d, moedaPadrao });
+  assert.equal(P.separadorDecimal(linhas, d, ";"), ",");
+  const r = P.converter(linhas, { ...d, decimal: ",", moedaPadrao, hoje: "2026-12-15" });
   assert.deepEqual(limpo(r.lancamentos), [
     { ativo: "PETR4", tipo: "compra", quantidade: 100, preco: 38.5, taxas: 4.9, data: "2026-01-10", moeda: "BRL", instituicao: "XP" },
     { ativo: "PETR4", tipo: "venda", quantidade: 40, preco: 41, taxas: 0, data: "2026-01-15", moeda: "BRL", instituicao: "XP" },
@@ -80,7 +85,7 @@ test("export do Yahoo Finance: data AAAAMMDD, sem tipo (compra), código .SA, li
   const d = P.detectar(linhas);
   assert.equal(d.mapa.data, 9); // Trade Date, não a data da cotação
   assert.equal(d.mapa.preco, 10); // Purchase Price
-  const r = P.converter(linhas, { ...d, moedaPadrao });
+  const r = P.converter(linhas, { ...d, decimal: P.separadorDecimal(linhas, d, ","), moedaPadrao, hoje: "2026-12-15" });
   assert.deepEqual(limpo(r.lancamentos.map((l) => [l.ativo, l.tipo, l.quantidade, l.preco, l.data, l.moeda])),
     [["AAPL", "compra", 10, 185.5, "2024-01-15", "USD"], ["PETR4", "compra", 100, 35.2, "2025-03-01", "BRL"]]);
   assert.equal(r.problemas.length, 1); // MSFT só estava na lista, sem compra
@@ -88,6 +93,61 @@ test("export do Yahoo Finance: data AAAAMMDD, sem tipo (compra), código .SA, li
 
 test("sem preço unitário: usa o valor total dividido pela quantidade; venda pelo sinal", () => {
   const linhas = [["Date", "Ticker", "Quantity", "Amount", "Currency"], ["2026-03-02", "VOO", "2", "1000", "USD"], ["2026-03-05", "VOO", "-1", "510", "usd"]];
-  const r = P.converter(linhas, { ...P.detectar(linhas), moedaPadrao });
-  assert.deepEqual(limpo(r.lancamentos.map((l) => [l.tipo, l.quantidade, l.preco, l.moeda])), [["compra", 2, 500, "USD"], ["venda", 1, 510, "USD"]]);
+  const r = P.converter(linhas, { ...P.detectar(linhas), decimal: ".", moedaPadrao, hoje: "2026-12-15" });
+  assert.deepEqual(limpo(r.lancamentos.map((l) => [l.tipo, l.quantidade, l.preco, l.moeda, !!l.precoDoTotal])), [["compra", 2, 500, "USD", true], ["venda", 1, 510, "USD", true]]);
+});
+
+test("números que o separador decimal decide: mil, decimal, notação científica, menos unicode", () => {
+  assert.equal(P.numero("1.000", ","), 1000);
+  assert.equal(P.numero("1.000", "."), 1);
+  assert.equal(P.numero("1,000,000"), 1000000);
+  assert.equal(P.numero("1,5E-05"), 0.000015);
+  assert.equal(P.numero("1E-05"), 0.00001);
+  assert.equal(P.numero("\u22123,5"), -3.5);
+  assert.equal(P.numero("38-"), -38);
+  assert.equal(P.ambiguo("1.000"), true);
+  assert.equal(P.ambiguo("1.000,00"), false);
+  const ls = [["Data", "Ativo", "Quantidade", "Preço"], ["2026-01-02", "HGLG11", "1.000", "160"]];
+  const d = P.detectar(ls);
+  assert.equal(P.separadorDecimal(ls, d, ","), null); // separado por vírgula e só "1.000": pergunta
+  assert.equal(P.separadorDecimal(ls, d, ";"), ","); // planilha brasileira: ponto é milhar
+  const r = P.converter(ls, { ...d, decimal: null, hoje: "2026-12-15" });
+  assert.equal(r.lancamentos.length, 0);
+  assert.match(r.problemas[0].motivo, /mil ou decimal/);
+});
+
+test("linhas que não podem entrar caladas", () => {
+  const ls = [
+    ["Data", "Ativo", "Quantidade", "Preço", "Total", "Taxas", "Emolumentos"],
+    ["2026-01-02", "PETR4", "10", "38", "380", "4,90", "0,10"],
+    ["2026-01-03", "PETR4", "10", "38", "3800", "0", "0"],
+    ["2027-05-01", "PETR4", "10", "38", "380", "0", "0"],
+    ["2026-01-04", "VALE3", "10", "60", "50", "0", "0", "extra"],
+    ["", "TOTAL", "", "", "4560", "", ""],
+  ];
+  const d = P.detectar(ls);
+  assert.deepEqual(limpo(d.mapa.taxasExtras), [6]);
+  const r = P.converter(ls, { ...d, decimal: ",", hoje: "2026-12-15" });
+  assert.deepEqual(limpo(r.lancamentos.map((l) => [l.data, l.taxas])), [["2026-01-02", 5]]); // taxas somadas
+  assert.deepEqual(limpo(r.problemas.map((p) => p.motivo.split(" (")[0].split(":")[0])), ["preço × quantidade não bate com o total", "data no futuro", "colunas a mais que o título"]);
+  assert.deepEqual(limpo(r.ignoradas.map((p) => p.motivo)), ["linha de total"]);
+});
+
+test("coluna Tipo com a categoria não engana: vale a coluna Operação", () => {
+  const ls = [["Data", "Tipo", "Ativo", "Operação", "Quantidade", "Preço"], ["02/01/2026", "Ação", "PETR4", "Compra", "10", "38,00"]];
+  const d = P.detectar(ls);
+  assert.equal(d.mapa.tipo, 3);
+});
+
+test("moeda: símbolo, sufixo do código e padrão", () => {
+  assert.equal(P.moedaDe("R$"), "BRL");
+  assert.equal(P.moedaDe("$"), "USD");
+  const ls = [["Data", "Ativo", "Quantidade", "Preço", "Moeda"], ["2026-01-02", "BTC-BRL", "0,5", "300000", ""], ["2026-01-02", "ETH", "1", "15000", "R$"]];
+  const r = P.converter(ls, { ...P.detectar(ls), decimal: ",", moedaPadrao: () => "USD", hoje: "2026-12-15" });
+  assert.deepEqual(limpo(r.lancamentos.map((l) => [l.ativo, l.moeda])), [["BTC", "BRL"], ["ETH", "BRL"]]);
+});
+
+test("resumo por ativo", () => {
+  const r = P.resumoPorAtivo([{ ativo: "PETR4", tipo: "compra", quantidade: 100, preco: 38, taxas: 2, moeda: "BRL" }, { ativo: "PETR4", tipo: "venda", quantidade: 40, preco: 41, taxas: 0, moeda: "BRL" }]);
+  assert.deepEqual(limpo(r), [{ ativo: "PETR4", moeda: "BRL", quantidade: 60, comprado: 3802, operacoes: 2 }]);
 });
