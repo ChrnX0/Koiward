@@ -36,12 +36,26 @@ test("um PDF com duas notas: a primeira em duas folhas (taxas na segunda), a out
   assert.equal(r.taxas, 3.42);
 });
 
+test("folha sem número de outra nota no mesmo dia (Folha 1) abre nota nova; folha só com taxas junta com a anterior", () => {
+  const a = "NOTA DE NEGOCIAÇÃO Data pregão 03/12/2026 Folha 1\n1-BOVESPA C VISTA PETROBRAS PN N2 100 38,20 3.820,00 D\nTaxa de liquidação 1,00";
+  const b = "NOTA DE NEGOCIAÇÃO Data pregão 03/12/2026 Folha 1\n1-BOVESPA C VISTA VALE ON NM 10 60,00 600,00 D\nTaxa de liquidação 0,20";
+  const so = "Resumo financeiro impresso em 04/12/2026\nEmolumentos 0,10";
+  const r = JSON.parse(JSON.stringify(NP.lerNotasDoPdf([a, b, so], KB.lerNota, { indice })));
+  assert.equal(r.notas, 2);
+  assert.equal(r.operacoes[0].taxas, 1); // a taxa da primeira nota não vai para a segunda
+  assert.equal(r.operacoes[1].taxas, 0.3); // a folha solta de taxas ficou com a nota de antes
+  assert.equal(r.taxas, 1.3);
+});
+
 test("PDF sem operações à vista não vira lote", () => {
   assert.equal(NP.lerNotasDoPdf(["Extrato de custódia\nSaldo 1.000,00"], KB.lerNota, { indice }), null);
 });
 
 test("número e data da nota", () => {
   assert.equal(NP.numeroDaNota("Nr. nota 987654 Folha 1"), "987654");
+  assert.equal(NP.numeroDaNota("N° nota: 55512"), "55512");
+  assert.equal(NP.numeroDaNota("Número da nota 4433"), "4433");
+  assert.equal(NP.numeroDaNota("Nota de negociação Folha 2"), null);
   assert.equal(NP.dataDaNota("Data pregão 03/12/2026"), "2026-12-03");
 });
 

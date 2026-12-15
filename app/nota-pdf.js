@@ -5,7 +5,8 @@
   let lib = null;
   async function carregar() {
     if (!lib) {
-      lib = await import("/pdf/pdf.min.mjs");
+      try { lib = await import("/pdf/pdf.min.mjs"); }
+      catch { throw Object.assign(new Error("o leitor de PDF não carregou; confira a internet e tente de novo"), { codigo: "sem-rede" }); }
       lib.GlobalWorkerOptions.workerSrc = "/pdf/pdf.worker.min.mjs";
     }
     return lib;
@@ -26,34 +27,40 @@
   }
 
   /**
-   * Abre o PDF e devolve o texto de cada página (até 60). pedirSenha(errou) devolve a senha ou null (desistiu).
-   * Erros com .codigo: "senha" (desistiu da senha), "ilegivel" (não é PDF ou está quebrado), "sem-texto" (imagem escaneada).
+   * Abre o PDF e devolve o texto de cada página (até MAX_FOLHAS) em .paginas e o total de folhas em .total.
+   * pedirSenha(errou) devolve a senha ou null (desistiu).
+   * Erros com .codigo: "senha" (desistiu da senha), "ilegivel" (não é PDF ou está quebrado), "sem-texto" (imagem escaneada), "sem-rede".
+   * O leitor (e a cópia do arquivo que ele guarda) é destruído no fim, deu certo ou não.
    */
   async function textoDoPdf(dados, pedirSenha, libDada) {
     const pdfjs = libDada || await carregar(); // libDada: o teste passa o pdf.js direto
     const tarefa = pdfjs.getDocument({ data: new Uint8Array(dados), isEvalSupported: false, disableFontFace: true, enableXfa: false });
+    const destruir = () => { try { Promise.resolve(tarefa.destroy()).catch(() => {}); } catch { /* já destruído */ } };
     let desistiu = false;
     tarefa.onPassword = (dar, motivo) => {
       Promise.resolve(pedirSenha(motivo === pdfjs.PasswordResponses.INCORRECT_PASSWORD)).then((s) => {
-        if (s == null || s === "") { desistiu = true; tarefa.destroy(); } else dar(String(s));
-      }, () => { desistiu = true; tarefa.destroy(); });
+        if (s == null || s === "") { desistiu = true; destruir(); } else dar(String(s));
+      }, () => { desistiu = true; destruir(); });
     };
-    let doc;
-    try { doc = await tarefa.promise; }
-    catch (e) { throw Object.assign(new Error(desistiu ? "sem a senha, não dá para ler" : "não consegui abrir este PDF"), { codigo: desistiu ? "senha" : "ilegivel" }); }
     try {
+      let doc;
+      try { doc = await tarefa.promise; }
+      catch { throw Object.assign(new Error(desistiu ? "sem a senha, não dá para ler" : "não consegui abrir este PDF"), { codigo: desistiu ? "senha" : "ilegivel" }); }
       const paginas = [];
-      for (let i = 1; i <= Math.min(doc.numPages, 60); i++) {
+      for (let i = 1; i <= Math.min(doc.numPages, MAX_FOLHAS); i++) {
         const pg = await doc.getPage(i);
         paginas.push(linhasDosItens((await pg.getTextContent()).items).join("\n"));
         pg.cleanup();
       }
       if (!paginas.some((p) => p.trim())) throw Object.assign(new Error("o PDF não tem texto (parece uma imagem escaneada)"), { codigo: "sem-texto" });
-      return paginas;
-    } finally { tarefa.destroy(); }
+      return { paginas, total: doc.numPages };
+    } finally { destruir(); }
   }
+  const MAX_FOLHAS = 200;
 
-  const numeroDaNota = (t) => (t.match(/N(?:r|º|o|ú)\.?\s*(?:da\s+)?nota\D{0,15}(\d{2,})/i) || [])[1] || null;
+  // "Nr. nota", "Nº nota", "N° nota", "No. da nota", "Número da nota"; número com 3 dígitos ou mais (não pega "Folha 2").
+  const numeroDaNota = (t) => (t.match(/\bN(?:[rº°o]\.?|[úu]mero)\s*(?:d[ae]\s+)?nota\b[^\d\n]{0,15}(\d{3,})/i) || [])[1] || null;
+  const comecoDeNota = (t) => /NOTA DE (NEGOCIA|CORRETAGEM)/i.test(t) && /\bFolha\s*:?\s*0*1\b/i.test(t);
   const dataDaNota = (t) => { const m = t.match(/preg[aã]o[\s\S]{0,80}?(\d{2})\/(\d{2})\/(\d{4})/i) || t.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
 
   /**
@@ -64,8 +71,14 @@
     const grupos = [];
     for (const p of paginas) {
       const n = numeroDaNota(p), d = dataDaNota(p), g = grupos.at(-1);
-      if (g && ((n && n === g.n) || (!n && d && d === g.d) || (!n && !d))) g.textos.push(p);
+      // Mesma nota: mesmo número; sem número, mesma data (ou nenhuma), a menos que a folha diga que é a folha 1 de outra nota.
+      const continua = g && ((n && n === g.n) || (!n && !comecoDeNota(p) && ((d && d === g.d) || !d)));
+      if (continua) g.textos.push(p);
       else grupos.push({ n, d, textos: [p] });
+    }
+    // Grupo sem operações (só o resumo de taxas, por exemplo) junta com o anterior, para as taxas não sumirem.
+    for (let i = grupos.length - 1; i > 0; i--) {
+      if (!lerNota(grupos[i].textos.join("\n"), ajuda)) { grupos[i - 1].textos.push(...grupos[i].textos); grupos.splice(i, 1); }
     }
     const operacoes = [], naoAchei = [];
     let taxas = 0, notas = 0;
