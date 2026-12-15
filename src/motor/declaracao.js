@@ -95,6 +95,37 @@ export function bensEDireitos(lancamentos, { ano, classes = {}, ptax = () => nul
   return { bens, avisos: [...avisos] };
 }
 
+/**
+ * Custo em reais de cada posição em dólar, hoje: preço médio com o dólar do dia de cada
+ * compra, lançamento por lançamento na ordem de data e id (a mesma ordem do preço médio da
+ * posição). Taxas entram na compra; venda tira custo na proporção; posição zerada recomeça.
+ * Cada compra usa a própria moeda (uma compra em real conta 1 para 1).
+ * porAtivo: Map ativo -> lançamentos; quantidades: Map ativo -> quantidade da posição.
+ * Só devolve o ativo quando tem o dólar de todas as compras do lote atual e a quantidade bate.
+ */
+export function custoEmReais(porAtivo, quantidades, ptax) {
+  const out = {};
+  for (const [ativo, ls] of porAtivo) {
+    const ordem = [...ls].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : (a.id ?? 0) - (b.id ?? 0)));
+    let q = 0, custo = 0, ok = true;
+    for (const l of ordem) {
+      if (l.tipo === "compra") {
+        const fx = l.moeda === "BRL" ? 1 : ptax(l.data);
+        if (!(fx > 0)) ok = false;
+        else custo += (l.quantidade * l.preco + (l.taxas ?? 0)) * fx;
+        q += l.quantidade;
+      } else if (l.tipo === "venda") {
+        if (l.quantidade > q + 1e-9) { ok = false; break; }
+        custo -= q ? custo * (l.quantidade / q) : 0; q -= l.quantidade;
+        if (q < 1e-12) { q = 0; custo = 0; ok = true; } // lote zerado: o que faltou antes não pesa mais
+      }
+    }
+    const alvo = quantidades.get(ativo);
+    if (ok && custo > 0 && Math.abs(q - alvo) < 1e-6 * Math.max(1, alvo)) out[ativo] = Math.round(custo * 100) / 100;
+  }
+  return out;
+}
+
 /** Proventos recebidos no ano, separados pela ficha da declaração. */
 export function rendimentos(proventos, { ano, classes = {} }) {
   const fichas = new Map();
