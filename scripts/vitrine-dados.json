@@ -534,5 +534,108 @@
 ]
 ],
 "chamada": "(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"200\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 200</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"38,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas, em reais</span><input value=\\\"0\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"PETR4\", \"classe\": \"acao\", \"moeda\": \"BRL\", \"data\": \"2026-12-15\", \"cambio\": null, \"posicao\": 500, \"daytrade\": true, \"prejuizoUsado\": 0, \"prejuizoGerado\": 0, \"avisos\": [\"Day trade: supomos compra e venda do mesmo dia na mesma corretora.\"], \"impostoAnual\": 0, \"quantidade\": 500, \"preco\": 31, \"bruto\": 15500, \"taxas\": 0, \"irrfRetido\": 1, \"recebe\": 7600, \"custo\": 15000, \"ganho\": 500, \"impostoMensal\": 20, \"darfAMais\": 19, \"vence\": \"2027-01-29\", \"liquido\": 15480, \"isencao\": {\"limite\": 20000, \"antes\": 0, \"depois\": 12400, \"dentro\": true, \"estoura\": false, \"cabe\": 20000, \"quantidadeQueCabe\": 645.16}, \"proximoMes\": null, \"darfDoMes\": {\"antes\": 0, \"depois\": 19, \"acumulaDepois\": 0}, \"daytradeQtd\": 100});return d})()"
+},
+{
+"nome": "fontes-nada",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"// ---------- fontes de dados (em Ajustes)",
+"// ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"fontesMotor": [],
+"testes": {},
+"fonteAberta": null
+},
+"chamada": "(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"
+},
+{
+"nome": "fontes-ok",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"// ---------- fontes de dados (em Ajustes)",
+"// ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"fontesMotor": [
+{
+"id": "brapi-cotacao",
+"temChave": true,
+"estado": "fechado"
+}
+],
+"testes": {
+"brapi-cotacao": {
+"ok": true,
+"texto": "Funcionando: PETR4 a R$ 39,55, de 14/12, 18:00."
+}
+},
+"fonteAberta": "coingecko-usd"
+},
+"chamada": "(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"
+},
+{
+"nome": "fontes-erro",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"// ---------- fontes de dados (em Ajustes)",
+"// ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"fontesMotor": "erro",
+"testes": {},
+"fonteAberta": null
+},
+"chamada": "(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"
+},
+{
+"nome": "fontes-recusada",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"// ---------- fontes de dados (em Ajustes)",
+"// ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"fontesMotor": [
+{
+"id": "brapi-cotacao",
+"temChave": true,
+"estado": "fechado"
+},
+{
+"id": "coingecko-usd",
+"temChave": true,
+"estado": "aberto"
+}
+],
+"testes": {
+"brapi-cotacao": {
+"ok": false,
+"texto": "brapi recusou a chave. Confira se copiou a chave inteira."
+}
+},
+"fonteAberta": "brapi-cotacao"
+},
+"chamada": "(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"
 }
 ]
