@@ -28,6 +28,7 @@ export function feriadosDoAno(ano) {
   const s = new Set(FIXOS.map((md) => `${ano}-${md}`));
   if (ano >= 2024) s.add(`${ano}-11-20`);
   for (const delta of [-48, -47, -2, 60]) s.add(iso(p + delta * DIA)); // Carnaval (seg e ter), Paixão, Corpus Christi
+  Object.freeze(s); // o mesmo conjunto volta do cache: ninguém muda
   cache.set(ano, s);
   return s;
 }

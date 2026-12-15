@@ -2244,6 +2244,7 @@
   let filtroCrit = (() => { try { return { ...FILTRO_PADRAO, ...JSON.parse(localStorage.getItem("kw-filtro") || "{}") }; } catch { return { ...FILTRO_PADRAO }; } })();
   let filtroMostrar = 20;
   let filtroComparar = []; // códigos marcados na lista do filtro para comparar (até 3)
+  let focoFiltro = null; // onde pôr o foco quando o filtro for desenhado de novo
   /** Código para abrir a empresa: o primeiro que não é unit (a unit desliga os números por ação). */
   const codigoDaEmpresa = (e) => e.c.find((c) => !/11$/.test(c)) || e.c[0];
   function quadroFiltro() {
@@ -2333,6 +2334,7 @@
       comparar, lista, mais,
       nota("Os números servem para comparar, não dizem o que comprar. Base aberta da CVM (licença ODbL), atualizada em " + dataBr(fundBase.gerado) + "."));
     atualizarFiltro(caixa);
+    if (focoFiltro) { const alvo = caixa.querySelector(focoFiltro); focoFiltro = null; if (alvo) { alvo.focus(); return; } }
     if (tinhaFoco) campos.roe.focus();
   }
   function atualizarFiltro(caixa) {
@@ -2349,7 +2351,9 @@
       const fav = window.TW.LISTS ? window.TW.LISTS().find((l) => l.id === "fav") : null;
       const naFav = !!(fav && fav.itens.includes(cod)), marcado = filtroComparar.includes(cod);
       const acoesLinha = elem("div", { classe: "row", estilo: "gap:4px;flex-wrap:wrap;margin:-2px 0 6px -10px" },
-        fav ? elem("button", { type: "button", classe: "btn sm q", "data-tg": "fav:" + cod, "aria-label": (naFav ? "Tirar " : "Pôr ") + cod + (naFav ? " das Favoritas" : " nas Favoritas"), texto: naFav ? "Nas Favoritas" : "+ Favoritas" }) : null,
+        // O clique segue para o index.html (data-tg, com Desfazer); o redesenho recria a lista, então o foco volta por aqui.
+        fav ? elem("button", { type: "button", classe: "btn sm q", "data-tg": "fav:" + cod, "aria-pressed": String(naFav), "aria-label": "Favorita: " + cod, texto: naFav ? "★ Favorita" : "☆ Favorita",
+          onclick: () => { focoFiltro = '[data-tg="fav:' + cod + '"]'; } }) : null,
         elem("button", { type: "button", classe: "btn sm q", "aria-pressed": String(marcado), "aria-label": (marcado ? "Desmarcar " : "Marcar ") + cod + " para comparar", texto: marcado ? "✓ Comparar" : "Comparar",
           onclick: () => {
             if (marcado) filtroComparar = filtroComparar.filter((x) => x !== cod);
@@ -2374,10 +2378,12 @@
     f.comparar.replaceChildren(...(filtroComparar.length >= 2 ? [elem("div", { classe: "banner", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px" },
       elem("span", { texto: "Comparar " + filtroComparar.join(", ") + " no mesmo gráfico." }),
       elem("div", { classe: "row", estilo: "gap:6px" },
-        botao("Limpar", () => { filtroComparar = []; atualizarFiltro(caixa); }, "btn sm q"),
+        botao("Limpar", () => { filtroComparar = []; atualizarFiltro(caixa); caixa.querySelector("li button[aria-pressed]:not([data-tg])")?.focus(); }, "btn sm q"),
         botao("Comparar " + filtroComparar.length, () => {
           const [primeiro, ...outros] = filtroComparar;
+          const antes = (comparaCom[primeiro] || []).join(", ");
           comparaCom[primeiro] = outros.slice(0, 2); salvarComparacao();
+          if (antes && antes !== outros.slice(0, 2).join(", ")) toast("A comparação de " + primeiro + " com " + antes + " deu lugar a esta.");
           for (const c of filtroComparar) garantirAtivo(c, "BRL");
           filtroComparar = [];
           cotar([primeiro]).then(() => render());

@@ -337,13 +337,13 @@ const CENAS = [
     conferir((await p.js("return document.activeElement?.closest('#tw-ir')?'ir':document.activeElement?.tagName")) === "ir", "o botão leva ao quadro do imposto");
     await p.js(`for (const id of ${ids}.reverse()) await KoiwardApi.api('DELETE','/api/lancamentos/'+id)`); }],
   ["34-filtro-linha", async () => { await p.js("location.hash='listas'"); await espera(2500);
-    const marcados = await p.js("const bs=[...document.querySelectorAll('#tw-filtro li button[aria-pressed]')].slice(0,2);bs[0]?.click();await new Promise(r=>setTimeout(r,200));[...document.querySelectorAll('#tw-filtro li button[aria-pressed]')][1]?.click();await new Promise(r=>setTimeout(r,200));return [...document.querySelectorAll('#tw-filtro li button[aria-pressed=true]')].length");
+    const marcados = await p.js("const bs=[...document.querySelectorAll('#tw-filtro li button[aria-pressed]:not([data-tg])')].slice(0,2);bs[0]?.click();await new Promise(r=>setTimeout(r,200));[...document.querySelectorAll('#tw-filtro li button[aria-pressed]:not([data-tg])')][1]?.click();await new Promise(r=>setTimeout(r,200));return [...document.querySelectorAll('#tw-filtro li button[aria-pressed=true]:not([data-tg])')].length");
     conferir(marcados === 2, "Comparar marca duas empresas na própria linha (" + marcados + ")");
     const ir = await p.js("const b=[...document.querySelectorAll('#tw-filtro button')].find(x=>x.textContent==='Comparar 2');if(!b)return 'sem botão';b.click();return 'ok'"); await espera(3000);
     conferir(ir === "ok" && (await p.js("return location.hash")).startsWith("#ativo-") && (await p.js("return document.querySelectorAll('#tw-comparar .chip').length")) === 2, "Comparar 2 abre a página da primeira já com a outra na comparação");
     await p.js("document.querySelector('#tw-comparar [data-ctira]')?.click()");
     await p.js("location.hash='listas'"); await espera(2500);
-    const fav = await p.js("const b=document.querySelector('#tw-filtro li [data-tg]');if(!b)return 'sem botão';const t=b.dataset.tg;b.click();await new Promise(r=>setTimeout(r,400));const L=TW.LISTS().find(l=>l.id==='fav');const c=t.split(':')[1];const ok=L.itens.includes(c);if(ok)L.itens.splice(L.itens.indexOf(c),1);TW.save();return ok?'ok':'não entrou'");
+    const fav = await p.js("const b=document.querySelector('#tw-filtro li [data-tg]');if(!b)return 'sem botão';const t=b.dataset.tg;b.click();await new Promise(r=>setTimeout(r,400));const L=TW.LISTS().find(l=>l.id==='fav');const c=t.split(':')[1];const ok=L.itens.includes(c)&&document.activeElement?.dataset?.tg===t;if(L.itens.includes(c))L.itens.splice(L.itens.indexOf(c),1);TW.save();return ok?'ok':'não entrou'");
     conferir(fav === "ok", "+ Favoritas põe a empresa na lista com um toque (" + fav + ")"); }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
