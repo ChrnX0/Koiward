@@ -240,3 +240,11 @@ Pedido do Paulo: "facilidade em tudo... auto completar... o sistema tem q trabal
   - **Fotos diárias:** o resumo usa a foto que o app tira quando abre. A foto do começo é a do início do período ou de até 3 dias antes; sem ela, conta da primeira foto depois e diz isso. Sem duas fotos, não mostra números.
   - **Aviso sem valores:** "Seu resumo da semana está pronto", porque aparece na tela travada. Atrasado mais de 12 horas, não é mandado.
   - **Revisão independente (15/12):** 5 achados, corrigidos antes de juntar: vender no lucro aparecia como queda de mercado (o cálculo passou a usar os lançamentos); "7 dias" podia comparar com uma foto de meses atrás; alertas contavam um dia a mais; a % explodia com aporte grande; o resumo não via a foto de hoje nem provento novo na mesma visita.
+
+## 15/12, madrugada: peso alvo na conta (PR #69)
+
+- A conta vale: alvos do aparelho só sobem se forem da mesma pessoa ou de ninguém (como as listas). Motivo: duas pessoas no mesmo aparelho não podem misturar alvos.
+- A faixa por ativo é medida só com "Todas as carteiras" e só com cotação real. Motivo: com uma carteira só, o peso sai inflado; pelo preço de custo, não é o peso de hoje.
+- Fora da faixa vira item em Precisa de você, não aviso no celular. Motivo: o motor ainda não calcula o peso da carteira; prometer aviso seria mentir.
+- Desdobramento não mexe nos alertas sozinho; só avisa. Motivo: não dá para saber se o alerta foi criado antes ou depois da data ex.
+
