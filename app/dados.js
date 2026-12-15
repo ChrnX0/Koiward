@@ -1115,6 +1115,49 @@
   const focar = (caixa, seletor) => (caixa.querySelector(seletor) || caixa.querySelector("h2"))?.focus({ preventScroll: true });
   const diaMes = (iso) => iso ? +iso.slice(8, 10) + " " + NOME_MES[+iso.slice(5, 7) - 1] + (iso.slice(0, 4) !== String(new Date().getFullYear()) ? " " + iso.slice(0, 4) : "") : "sem data";
 
+  // ---------- exposição real ao dólar ----------
+  // Quanto do patrimônio sobe e desce com o dólar: ações nos EUA, BDRs, cripto (cotada em dólar)
+  // e stablecoins. Conta no aparelho, com os valores da Carteira (conta em /dolar.js).
+  function quadroDolar() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || !window.KoiwardDolar) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-dolar")) return;
+    const caixa = elem("section", { id: "tw-dolar", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-dolar-t", hidden: true });
+    main.append(caixa);
+    preencherDolar(caixa);
+  }
+
+  function preencherDolar(caixa) {
+    const T = window.TW.totais();
+    const linhas = T.r.filter((x) => !x.ign).map((x) => ({ t: x.t, v: x.v, m: A[x.t]?.m }));
+    const e = window.KoiwardDolar.exposicao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.liquido || 0 });
+    if (!(e.total > 0)) { caixa.hidden = true; return; }
+    caixa.hidden = false;
+    const pct = (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: v < 10 ? 1 : 0 }) + "%";
+    const filhos = [
+      elem("div", { classe: "hd" }, elem("h2", { id: "tw-dolar-t", texto: "Quanto anda com o dólar" })),
+    ];
+    if (!(e.dolar > 0)) {
+      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada da sua carteira depende do dólar hoje: está tudo em reais." }));
+    } else {
+      filhos.push(
+        elem("p", { classe: "mid", estilo: "margin:6px 0 2px", texto: pct(e.pct) }),
+        elem("p", { classe: "sub small money", texto: "do patrimônio: " + brl(e.dolar) + " de " + brl(e.total) + (window.KoiwardRF?.liquido > 0 ? ", contando a renda fixa" : "") }),
+        elem("div", { classe: "bar", "aria-hidden": "true", estilo: "margin:12px 0 4px;background:var(--s3);overflow:hidden" },
+          elem("i", { estilo: "width:" + Math.min(100, e.pct).toFixed(1) + "%;background:var(--c2, var(--sig))" })));
+      for (const p of e.partes) {
+        const nomes = p.ativos.slice(0, 4).join(", ") + (p.ativos.length > 4 ? " e mais " + (p.ativos.length - 4) : "");
+        filhos.push(elem("div", { classe: "lg", estilo: "grid-template-columns:minmax(0,1fr) auto" },
+          elem("span", {}, p.nome, elem("span", { classe: "sub small", estilo: "display:block", texto: nomes })),
+          elem("span", { estilo: "text-align:right" }, elem("b", { classe: "money", estilo: "font-variant-numeric:tabular-nums", texto: brl(p.valor) }),
+            elem("span", { classe: "sub small", estilo: "display:block", texto: pct((p.valor / e.total) * 100) }))));
+      }
+      filhos.push(elem("p", { classe: "money", estilo: "margin-top:12px", texto: "Se o dólar subir 10% e o resto ficar igual, o patrimônio sobe cerca de " + brl(e.dezPorCento) + ". Se cair 10%, cai o mesmo." }));
+    }
+    filhos.push(nota("ETFs da B3 que seguem índices de fora (como os de S&P 500) e fundos cambiais também andam com o dólar e não entram nesta conta, porque o Koiward ainda não sabe quais são. Mostra quanto da carteira depende do câmbio; não é recomendação."));
+    caixa.replaceChildren(...filhos);
+  }
+
   // ---------- calendário único ----------
   // DARF, vencimentos da renda fixa, datas-com e pagamentos de proventos e o prazo da declaração,
   // nos próximos 120 dias, num lugar só. O .ics leva as datas para o calendário do celular.
@@ -1363,9 +1406,12 @@
     const ativos = visiveis.filter((t) => !t.venceu);
     const s = (k) => ativos.reduce((x, t) => x + t[k], 0);
     // O aporte por classe avisa que a renda fixa fica fora dos pesos.
-    const antes = window.KoiwardRF?.titulos || 0;
-    window.KoiwardRF = { titulos: ativos.length };
-    if (antes !== ativos.length) window.TW.redesenharAporte?.();
+    const antes = window.KoiwardRF?.liquido;
+    window.KoiwardRF = { titulos: ativos.length, liquido: s("liquido") };
+    if (antes !== window.KoiwardRF.liquido) {
+      window.TW.redesenharAporte?.();
+      const d = document.getElementById("tw-dolar"); if (d) preencherDolar(d);
+    }
     caixa.replaceChildren(cabecalho("Renda fixa", ativos.length ? ativos.length + (ativos.length > 1 ? " títulos" : " título") : null));
     caixa.querySelector("h2").tabIndex = -1; // recebe o foco depois de redesenhar, se o botão sumir
     if (rendaFixa.erro) {
@@ -1955,7 +2001,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroDolar(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
