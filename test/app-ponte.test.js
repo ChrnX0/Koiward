@@ -106,7 +106,8 @@ test("a Carteira mostra a estimativa de IR do motor e deixa a pessoa dizer a cla
   const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
   assert.match(ponte, /api\("GET", "\/api\/ir"\)/);
   assert.match(ponte, /api\("POST", "\/api\/ir\/classe", \{ ativo, classe \}\)/);
-  assert.match(ponte, /Imposto de renda \(estimativa\)/);
+  assert.match(ponte, /cabecalho\("Imposto de renda", "estimativa"\)/);
+  assert.match(ponte, /api\("POST", "\/api\/darf\/pago", \{ mes: d\.mes, codigo: d\.codigo \}\)/);
 });
 
 test("o app carrega xlsx.js antes da ponte e importa o extrato da B3 em lote", () => {

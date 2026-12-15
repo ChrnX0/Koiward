@@ -639,49 +639,92 @@
       return;
     }
     if (ir === "carregando" || (!ir.meses.length && !ir.semClasse.length)) return;
-    const caixa = document.createElement("div");
-    caixa.id = "tw-ir";
-    caixa.className = "surf";
-    caixa.style.marginTop = "14px";
-    const p = (texto, cls) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "8px"; caixa.append(e); return e; };
-    const h = document.createElement("h2");
-    h.textContent = "Imposto de renda (estimativa)";
-    caixa.append(h);
-    for (const m of ir.meses.slice(-12).reverse()) {
-      const [a, mm] = m.mes.split("-");
-      const partes = [];
-      if (m.acoes.vendas) partes.push("vendas de ações " + brl(m.acoes.vendas) + (m.acoes.isento ? " (isentas, até R$ 20 mil)" : ""));
-      if (m.daytrade.ganho) partes.push("day trade " + brl(m.daytrade.ganho));
-      if (m.fii.ganho) partes.push("FII " + brl(m.fii.ganho));
-      if (m.imposto) partes.push("imposto " + brl(m.imposto) + ", menos " + brl(m.irrf) + " retido na fonte");
-      if (m.darf6015.valor) partes.push("DARF 6015 de " + brl(m.darf6015.valor) + " até " + dataBr(m.darf6015.vence));
-      else if (m.darf6015.acumulaParaOProximo) partes.push(brl(m.darf6015.acumulaParaOProximo) + " ficam para o mês seguinte (DARF abaixo de R$ 10)");
-      if (m.cripto.vendas) partes.push("cripto: vendas " + brl(m.cripto.vendas) + (m.cripto.isento ? " (isentas, até R$ 35 mil)" : ", imposto " + brl(m.cripto.imposto) + (m.cripto.darf4600.valor ? ", DARF 4600 até " + dataBr(m.cripto.darf4600.vence) : "")));
-      if (!partes.length) partes.push("sem vendas");
-      p(NOME_MES[+mm - 1] + "/" + a + ": " + partes.join("; ") + ".");
-    }
-    const pr = ir.prejuizos;
-    if (pr.comum || pr.daytrade || pr.fii) {
-      p("Prejuízo a compensar: " + [pr.comum && "comum " + brl(pr.comum), pr.daytrade && "day trade " + brl(pr.daytrade), pr.fii && "FII " + brl(pr.fii)].filter(Boolean).join(", ") + ".");
-    }
-    for (const e of ir.exterior) p("Exterior em " + e.ano + ": ganho " + brl(e.ganho) + ", cerca de " + brl(e.imposto15) + " de imposto na declaração anual (15%).");
-    for (const ativo of ir.semClasse) {
-      const linha = p(ativo + " termina em 11 e pode ser FII, ETF ou unit. ");
-      const b = document.createElement("button");
-      b.type = "button"; b.className = "btn sm"; b.textContent = "Dizer o que é";
-      b.addEventListener("click", async () => {
-        const r = (window.prompt(ativo + " é FII, ETF ou unit? Escreva uma das três palavras.") || "").trim().toLowerCase();
-        const classe = { fii: "fii", etf: "etf", unit: "unit" }[r];
-        if (!classe) { if (r) toast("Escreva FII, ETF ou unit."); return; }
-        try { await api("POST", "/api/ir/classe", { ativo, classe }); ir = null; render(); }
-        catch (e) { toast("O motor não aceitou: " + e.message); }
-      });
-      linha.append(b);
-    }
-    for (const a of ir.avisos) p(a, "sub small");
-    p(ir.aviso + " Regras: Lei 11.033/2004, IN RFB 1.585/2015 e Perguntas e Respostas IRPF 2026.", "sub small");
+    const caixa = elem("section", { id: "tw-ir", classe: "surf", estilo: "margin-top:14px" });
+    preencherIR(caixa);
     main.append(caixa);
   }
+
+  const mesNome = (aaaamm) => NOME_MES[+aaaamm.slice(5, 7) - 1] + "/" + aaaamm.slice(0, 4);
+  function preencherIR(caixa) {
+    caixa.replaceChildren(cabecalho("Imposto de renda", "estimativa"));
+    caixa.querySelector("h2").tabIndex = -1;
+    // 1. DARFs a pagar
+    const darfs = ir.darfs || [];
+    if (darfs.length) {
+      const lista = elem("div", { classe: "list" });
+      for (const d of darfs) {
+        const pago = botao("Já paguei", async (ev) => {
+          ev.target.disabled = true;
+          try { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; render(); toast("Marcado como pago."); }
+          catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
+        }, "btn sm q", "Marcar como pago o DARF " + d.codigo + " de " + mesNome(d.mes));
+        const quando = d.vencido ? "venceu em " + dataBr(d.vence) : d.diasAte === 0 ? "vence hoje" : "vence em " + dataBr(d.vence) + (d.diasAte <= 7 ? " (" + d.diasAte + (d.diasAte > 1 ? " dias)" : " dia)") : "");
+        const l = linha("DARF " + d.codigo + " · " + mesNome(d.mes), d.oQue + " · " + quando, brl(d.valor), d.diferenca ? "falta: o valor do mês subiu depois que você marcou como pago" : null, pago);
+        if (d.vencido) l.querySelector(".sub")?.classList.add("dn");
+        lista.append(l);
+      }
+      caixa.append(lista);
+      const vencidos = darfs.filter((d) => d.vencido);
+      if (vencidos.length) caixa.append(elem("div", { classe: "banner off", estilo: "flex-direction:column;align-items:stretch" },
+        elem("span", { texto: "DARF pago depois do vencimento leva multa e juros. O Sicalc, no site da Receita, emite o DARF já com os acréscimos." }),
+        vencidos.length > 1 ? elem("div", {}, botao("Já paguei os " + vencidos.length + " vencidos", async (ev) => {
+          if (!window.confirm("Marcar como pagos os " + vencidos.length + " DARFs vencidos?")) return;
+          ev.target.disabled = true;
+          try { for (const d of vencidos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; render(); toast("Marcados como pagos."); }
+          catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
+        }, "btn sm")) : null));
+      if (darfs.some((d) => !d.vencido)) caixa.append(nota("Os que ainda vão vencer ganham aviso no celular 3 dias antes e no dia, às 10h, se os avisos estiverem ligados. O Koiward não emite nem paga DARF."));
+    } else caixa.append(elem("p", { classe: "sub", texto: "Nenhum DARF a pagar pelos seus lançamentos." }));
+    // 2. Isenção do mês
+    const i = ir.isencaoDoMes;
+    if (i) {
+      caixa.append(elem("h3", { estilo: "margin-top:18px", texto: "Vendas de " + mesNome(i.mes) }));
+      const barra = (rotulo, x) => {
+        const cheio = Math.min(1, x.vendido / x.limite), passou = x.vendido > x.limite;
+        return elem("div", { classe: "lg", estilo: "grid-template-columns:minmax(0,1fr) auto" },
+          elem("span", { texto: rotulo }),
+          elem("span", { classe: "money" + (passou ? " dn" : ""), estilo: "font-weight:600", texto: brl(x.vendido) + " de " + brl(x.limite) }),
+          elem("div", { classe: "bar", role: "img", "aria-label": Math.round((x.vendido / x.limite) * 100) + "% do limite de isenção", estilo: "grid-column:1/-1;background:var(--s3);border-radius:2px;overflow:hidden" },
+            elem("i", { estilo: "display:block;height:100%;width:" + (cheio * 100).toFixed(1) + "%;background:" + (passou ? "var(--dn)" : "var(--c2, var(--sig))") })),
+          passou ? elem("span", { classe: "small dn", estilo: "grid-column:1/-1", texto: "Passou do limite: o ganho deste mês paga imposto." }) : null);
+      };
+      caixa.append(barra("Ações", i.acoes), barra("Cripto", i.cripto));
+      caixa.append(nota("Se as vendas de ações do mês somam até R$ 20 mil, o ganho delas é isento; em cripto, até R$ 35 mil. ETF, FII e day trade pagam sempre."));
+    }
+    // 3. Classe que falta
+    for (const ativo of ir.semClasse) {
+      const escolher = (classe) => async () => {
+        try { await api("POST", "/api/ir/classe", { ativo, classe }); ir = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+      };
+      caixa.append(elem("div", { classe: "banner sig", estilo: "flex-direction:column;align-items:stretch;margin-top:14px" },
+        elem("span", { texto: ativo + " termina em 11 e pode ser FII, ETF ou unit. Sem saber, ele fica fora da conta. O que é?" }),
+        elem("div", { classe: "seg", role: "group", "aria-label": "Classe de " + ativo, estilo: "align-self:flex-start" },
+          elem("button", { type: "button", texto: "FII", onclick: escolher("fii") }), elem("button", { type: "button", texto: "ETF", onclick: escolher("etf") }), elem("button", { type: "button", texto: "Unit", onclick: escolher("unit") }))));
+    }
+    // 4. Mês a mês
+    const meses = ir.meses.filter((m) => m.acoes.vendas || m.daytrade.ganho || m.fii.ganho || m.cripto.vendas).slice(-12).reverse();
+    if (meses.length) {
+      caixa.append(elem("h3", { estilo: "margin-top:18px", texto: "Mês a mês" }));
+      const lista = elem("div", { classe: "list" });
+      for (const m of meses) {
+        const partes = [];
+        if (m.acoes.vendas) partes.push("ações " + brl(m.acoes.vendas) + (m.acoes.isento ? ", isento" : ""));
+        if (m.daytrade.ganho) partes.push("day trade " + brl(m.daytrade.ganho));
+        if (m.fii.ganho) partes.push("FII " + brl(m.fii.ganho));
+        if (m.cripto.vendas) partes.push("cripto " + brl(m.cripto.vendas) + (m.cripto.isento ? ", isento" : ""));
+        const total = (m.darf6015.valor || 0) + (m.cripto.darf4600.valor || 0);
+        lista.append(linha(mesNome(m.mes), "vendas: " + partes.join(" · "), total ? brl(total) : "sem DARF",
+          total ? "até " + dataBr(m.darf6015.vence) : m.darf6015.acumulaParaOProximo ? brl(m.darf6015.acumulaParaOProximo) + " vai para o mês seguinte" : null));
+      }
+      caixa.append(lista);
+    }
+    const pr = ir.prejuizos;
+    if (pr.comum || pr.daytrade || pr.fii) caixa.append(elem("h3", { estilo: "margin-top:18px", texto: "Prejuízo para abater" }),
+      numeros([pr.comum ? ["Operações comuns", brl(pr.comum)] : null, pr.daytrade ? ["Day trade", brl(pr.daytrade)] : null, pr.fii ? ["FII", brl(pr.fii)] : null]));
+    for (const e of ir.exterior) caixa.append(elem("p", { classe: "small money", estilo: "margin-top:10px", texto: "Exterior em " + e.ano + ": ganho de " + brl(e.ganho) + ", cerca de " + brl(e.imposto15) + " de imposto na declaração anual (15%)." }));
+    caixa.append(nota([...ir.avisos, ir.aviso, "Regras: Lei 11.033/2004, IN RFB 1.585/2015 e páginas de renda variável da Receita."].join(" ")));
+  }
+
 
   // ---------- proventos: dividendos, JCP, rendimentos de FII ----------
   let proventos = null; // resposta do motor, "carregando" ou null
@@ -940,7 +983,7 @@
   const temDinheiro = (t) => (/R\$/.test(t || "") ? " money" : ""); // o modo privado borra o que tem .money
   const nota = (texto) => elem("p", { classe: "note", estilo: "margin-top:12px", texto });
   const linha = (esquerda, sub, direita, subDireita, acao) => elem("div", { classe: "hold", estilo: "grid-template-columns:minmax(0,1fr) auto" },
-    elem("div", {}, elem("div", { classe: "tk", texto: esquerda }), sub ? elem("div", { classe: "sub small", texto: sub }) : null),
+    elem("div", {}, elem("div", { classe: "tk", texto: esquerda }), sub ? elem("div", { classe: "sub small" + temDinheiro(sub), texto: sub }) : null),
     elem("div", { estilo: "text-align:right" }, elem("div", { classe: "money", estilo: "font-weight:600", texto: direita }), subDireita ? elem("div", { classe: "sub small" + temDinheiro(subDireita), texto: subDireita }) : null),
     acao ? elem("div", { estilo: "grid-column:1/-1;display:flex;gap:6px;margin-top:-4px" }, acao) : null);
   // Botão discreto (.btn.q) encostado na margem do texto: o padding fica para fora.
