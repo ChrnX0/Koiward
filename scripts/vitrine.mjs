@@ -13,10 +13,13 @@ mkdirSync(saida, { recursive: true });
 
 const html = readFileSync(new URL("../app/index.html", import.meta.url), "utf8");
 const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
-const dados = readFileSync(new URL("../app/dados.js", import.meta.url), "utf8");
+const dadosJs = readFileSync(new URL("../app/dados.js", import.meta.url), "utf8"), dados = dadosJs;
+const aporteJs = readFileSync(new URL("../app/aporte.js", import.meta.url), "utf8");
 
-/** Copia uma função de dados.js pelo nome, contando chaves. */
-function funcao(nome) {
+/** Copia uma função de dados.js (ou de index.html, com "index:" na frente) pelo nome, contando chaves. */
+function funcao(nomeCompleto) {
+  const deIndex = nomeCompleto.startsWith("index:"), nome = nomeCompleto.replace(/^index:/, "");
+  const dados = deIndex ? html : dadosJs;
   const i = dados.indexOf(`function ${nome}(`);
   if (i < 0) throw new Error("função não achada: " + nome);
   let j = dados.indexOf("{", i), nivel = 0, k = j;
@@ -25,7 +28,9 @@ function funcao(nome) {
     if (c === "{") nivel++;
     else if (c === "}" && --nivel === 0) break;
   }
-  return (dados.slice(i - 6, i) === "async " ? "async " : "") + dados.slice(i, k + 1);
+  const corpo = (dados.slice(i - 6, i) === "async " ? "async " : "") + dados.slice(i, k + 1);
+  // As funções de index.html usam o brl de lá (sem centavos a partir de R$ 10 mil).
+  return deIndex ? `const ${nome} = (() => { const brl = brlIndex; return ${corpo}; })();` : corpo;
 }
 
 const cenarios = JSON.parse(readFileSync(new URL("./vitrine-dados.json", import.meta.url), "utf8"));
@@ -51,11 +56,15 @@ const NOME_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set",
 const hoje = () => "2026-12-15";
 function num(s){s=String(s).trim().replace(/\\s/g,'');if(s.includes(','))return parseFloat(s.replace(/\\./g,'').replace(',','.'));if(/^[1-9]\\d{0,2}(\\.\\d{3})+$/.test(s))return parseFloat(s.replace(/\\./g,''));return parseFloat(s)} // igual ao de app/index.html
 const carteiraDeLancar = () => "principal";
+const nf=(v,d=2)=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); // igual ao de app/index.html
+const brlIndex=v=>(v<0?'−':'')+'R$ '+nf(Math.abs(v),Math.abs(v)>=10000?0:2);
+const CLS={'Ações BR':{alvo:40,c:'var(--c1)'},'EUA':{alvo:40,c:'var(--c2)'},'Cripto':{alvo:10,c:'var(--c3)'},'Caixa':{alvo:10,c:'var(--c4)'}};
+${aporteJs}
 ${funcoes}
 window.desenhar = (c) => { const m = document.getElementById("main"); m.replaceChildren();
   for (const [k, v] of Object.entries(c.globais || {})) eval(k + " = " + JSON.stringify(v)); // chega nos let do trecho copiado
   const caixa = document.createElement("div"); caixa.className = "surf"; m.append(caixa);
-  const r = eval(c.chamada); if (r instanceof Node) caixa.append(r); };
+  const r = eval(c.chamada); if (r instanceof Node) caixa.append(r); else if (typeof r === "string") caixa.innerHTML = r; };
 </script></body></html>`;
 const arquivo = join(mkdtempSync(join(tmpdir(), "kw-vitrine-")), "vitrine.html");
 writeFileSync(arquivo, pagina);
