@@ -13,6 +13,8 @@ test("valida o bem: tipo conhecido, valor positivo, data até hoje; nome vazio v
   assert.throws(() => validarBem({ tipo: "conta", valor: 0 }, "2026-12-15"), /valor/);
   assert.throws(() => validarBem({ tipo: "conta", valor: -5 }, "2026-12-15"), /valor/);
   assert.throws(() => validarBem({ tipo: "conta", valor: "abc" }, "2026-12-15"), /valor/);
+  assert.throws(() => validarBem({ tipo: "conta", valor: 0.004 }, "2026-12-15"), /maior que zero/);
+  assert.throws(() => validarBem({ tipo: "conta", valor: 2e11 }, "2026-12-15"), /grande demais/);
   assert.throws(() => validarBem({ tipo: "conta", valor: 1, data: "2026-12-16" }, "2026-12-15"), /data/);
   assert.throws(() => validarBem({ tipo: "conta", valor: 1, data: "2026-02-31" }, "2026-12-15"), /data/);
   assert.equal(Object.keys(TIPOS_BEM).length, 8);

@@ -23,11 +23,12 @@ export function validarBem(corpo = {}, hoje) {
   const tipo = String(corpo.tipo ?? "");
   if (!Object.hasOwn(TIPOS_BEM, tipo)) throw new Error("tipo de bem desconhecido");
   const nome = String(corpo.nome ?? "").replace(/\s+/g, " ").trim().slice(0, 60) || TIPOS_BEM[tipo];
-  const valor = Number(corpo.valor);
-  if (!Number.isFinite(valor) || !(valor > 0) || valor > 1e11) throw new Error("valor inválido: use um número maior que zero");
+  const valor = Math.round(Number(corpo.valor) * 100) / 100; // centavos; 0,004 vira 0 e é recusado
+  if (!Number.isFinite(valor) || !(valor > 0)) throw new Error("valor inválido: use um número maior que zero");
+  if (valor > 1e11) throw new Error("valor grande demais: o limite é R$ 100 bilhões");
   const data = String(corpo.data ?? hoje);
   if (!dataReal(data) || data > hoje || data < "1990-01-01") throw new Error("data do valor inválida (até hoje)");
-  return { nome, tipo, valor: Math.round(valor * 100) / 100, data };
+  return { nome, tipo, valor, data };
 }
 
 /**

@@ -2868,7 +2868,7 @@
     const linhas = T.r.filter((x) => !x.ign).map((x) => ({ t: x.t, v: x.v, m: A[x.t]?.m }));
     if (linhas.some((x) => x.m === "B3")) lerBaseFund("fund");
     const baseOk = fundBase && fundBase.e ? fundBase : null;
-    const r = K.alocacao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0, bens: window.KoiwardBens?.valor || 0 }, baseOk, !baseOk);
+    const r = K.alocacao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0, bens: carteiraAtual === "todas" ? window.KoiwardBens?.valor || 0 : 0 }, baseOk, !baseOk);
     if (!(r.total > 0)) { caixa.hidden = true; return; }
     caixa.hidden = false;
     const focoAba = caixa.contains(document.activeElement) && document.activeElement.dataset?.aba;
@@ -2893,7 +2893,7 @@
       : fundBase && fundBase.erro ? elem("p", { classe: "sub small" }, "Não consegui abrir os setores da CVM agora. ", botao("Tentar de novo", () => { fundBase = null; preencherSetor(caixa); caixa.querySelector('[data-aba="setor"]')?.focus(); }, "btn sm q"))
       : elem("p", { classe: "sub small", role: "status", texto: "Carregando os setores da CVM…" });
     caixa.replaceChildren(...[elem("div", { classe: "hd" }, elem("h2", { id: "tw-setor-t", texto: "Onde está o seu dinheiro" })), abas, carregando, lista, resto,
-      nota((abaSetor === "setor" ? "Setor das ações da B3 como a empresa informa à CVM. Ações dos EUA, ETFs e fundos ainda não têm setor aqui. " : "País de onde vem o que está por baixo do ativo: BDR e ETF da B3 de índice de fora contam como exterior. ") + (window.KoiwardRF == null ? "A renda fixa ainda não carregou e não entrou. " : "Inclui caixa e renda fixa. ") + (window.KoiwardBens?.valor ? "Inclui os bens fora da bolsa (sem descontar dívidas). " : "") + "Mostra a divisão; não é recomendação.")].filter(Boolean));
+      nota((abaSetor === "setor" ? "Setor das ações da B3 como a empresa informa à CVM. Ações dos EUA, ETFs e fundos ainda não têm setor aqui. " : "País de onde vem o que está por baixo do ativo: BDR e ETF da B3 de índice de fora contam como exterior. ") + (window.KoiwardRF == null ? "A renda fixa ainda não carregou e não entrou. " : "Inclui caixa e renda fixa. ") + (carteiraAtual === "todas" && window.KoiwardBens?.valor ? "Inclui os bens fora da bolsa (sem descontar dívidas). " : "") + "Mostra a divisão; não é recomendação.")].filter(Boolean));
     if (focoAba) caixa.querySelector('[data-aba="' + focoAba + '"]')?.focus();
   }
 
@@ -3739,10 +3739,17 @@
         const velho = b.data < umAno;
         const sub = [TIPOS_BEM[b.tipo] && b.nome !== TIPOS_BEM[b.tipo] ? TIPOS_BEM[b.tipo] : null, "valor de " + dataBr(b.data) + (velho ? ", vale atualizar" : "")].filter(Boolean).join(" · ");
         const acoes = editarBens ? elem("span", { classe: "row", estilo: "gap:6px;flex-wrap:wrap;justify-content:flex-end" },
-          botao("Atualizar", () => { formBem = b.id; preencherBens(caixa); focar(caixa, "#bem-valor"); }, "btn sm q", "Atualizar o valor de " + b.nome),
+          botao("Atualizar", () => { formBem = b.id; editarBens = false; preencherBens(caixa); focar(caixa, "#bem-valor"); }, "btn sm q", "Atualizar o valor de " + b.nome),
           botao("Apagar", async () => {
             if (!(await window.KW.confirmar({ titulo: "Apagar " + b.nome + "?", texto: "Sai do patrimônio fora da bolsa. Para voltar, é preciso lançar de novo.", botao: "Apagar", perigo: true }))) return;
-            try { bens = await api("DELETE", "/api/bens/" + b.id); if (!bens.bens.length) editarBens = false; preencherBens(caixa); focar(caixa, bens.bens.length ? "#bens-editar" : "#bens-adicionar"); toast(b.nome + " apagado."); }
+            try {
+              bens = await api("DELETE", "/api/bens/" + b.id);
+              if (!bens.bens.length) editarBens = false;
+              if (formBem === b.id) formBem = null;
+              // A página pode ter sido redesenhada enquanto esperava: desenha na caixa que está na tela.
+              const atual = document.getElementById("tw-bens") || caixa;
+              preencherBens(atual); focar(atual, formBem != null ? "#bem-valor" : bens.bens.length ? "#bens-editar" : "#bens-adicionar"); toast(b.nome + " apagado.");
+            }
             catch (e) { toast("O motor não aceitou: " + e.message); }
           }, "btn sm q", "Apagar " + b.nome)) : null;
         box.append(linha(b.nome, sub, b.tipo === "divida" ? "− " + brl(b.valor) : brl(b.valor), null, acoes));
@@ -3769,14 +3776,22 @@
     const tipo = elem("select", { id: "bem-tipo", name: "tipo" }, Object.entries(TIPOS_BEM).map(([v, n]) => elem("option", { value: v, texto: n })));
     if (atual) tipo.value = atual.tipo;
     const nome = elem("input", { id: "bem-nome", name: "nome", autocomplete: "off", maxlength: "60", placeholder: "ex.: Apartamento, Reserva no Nubank", value: atual ? atual.nome : "" });
-    const valor = elem("input", { id: "bem-valor", name: "valor", inputmode: "decimal", autocomplete: "off", placeholder: "ex.: 350.000,00", value: atual ? String(atual.valor).replace(".", ",") : "" });
-    const data = elem("input", { id: "bem-data", name: "data", type: "date", value: hoje(), max: hoje() });
+    const valor = elem("input", { id: "bem-valor", name: "valor", inputmode: "decimal", autocomplete: "off", placeholder: "ex.: 350.000,00", value: atual ? atual.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "" });
+    // Ao atualizar, a data começa na do valor antigo e vai para hoje quando o valor muda (dá para trocar).
+    const data = elem("input", { id: "bem-data", name: "data", type: "date", value: atual ? atual.data : hoje(), max: hoje() });
+    let dataMexida = false;
+    data.addEventListener("input", () => { dataMexida = true; });
+    if (atual) valor.addEventListener("input", () => { if (!dataMexida) data.value = hoje(); });
     const erroEl = elem("div", { classe: "banner off", id: "bem-erro", role: "alert", estilo: "display:none" });
     const cValor = campo("Valor (R$)", valor, " ");
     const ajuda = cValor.querySelector("small");
     const ajustar = () => { ajuda.textContent = tipo.value === "divida" ? "Quanto falta pagar hoje." : tipo.value === "imovel" || tipo.value === "veiculo" || tipo.value === "negocio" ? "Quanto você acha que vale hoje; o app não busca preço." : "Saldo de hoje."; };
     tipo.addEventListener("change", ajustar);
-    const fechar = () => { const voltar = atual ? "#bens-editar" : "#bens-adicionar"; formBem = null; preencherBens(caixa); focar(caixa, voltar); };
+    const fechar = () => {
+      formBem = null;
+      const tela = document.getElementById("tw-bens") || caixa; // pode ter sido redesenhada durante o envio
+      preencherBens(tela); focar(tela, "#bens-adicionar");
+    };
     const form = elem("form", { estilo: "margin-top:16px;padding-top:16px;border-top:1px solid var(--line)", "aria-label": atual ? "Atualizar " + atual.nome : "Adicionar bem ou dívida", novalidate: true },
       elem("h3", { estilo: "margin-bottom:10px", texto: atual ? "Atualizar " + atual.nome : "Novo item" }),
       elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px" },
@@ -3786,10 +3801,14 @@
         elem("button", { type: "button", classe: "btn q", texto: "Cancelar", onclick: fechar })));
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      valor.removeAttribute("aria-invalid"); valor.setAttribute("aria-describedby", "bem-valor-ajuda");
+      for (const el of form.querySelectorAll("[aria-invalid]")) {
+        el.removeAttribute("aria-invalid");
+        const resto = (el.getAttribute("aria-describedby") || "").replace(/\bbem-erro\b/g, "").trim();
+        if (resto) el.setAttribute("aria-describedby", resto); else el.removeAttribute("aria-describedby");
+      }
       const falha = (m, el) => {
         erroEl.textContent = m; erroEl.style.display = "";
-        if (el) { el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", (el.getAttribute("aria-describedby") || "") + " bem-erro"); el.focus(); }
+        if (el) { el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", ((el.getAttribute("aria-describedby") || "") + " bem-erro").trim()); el.focus(); }
       };
       const v = num(valor.value.replace(/R\$|\s/g, ""));
       if (!(v > 0)) return falha(valor.value.trim() ? "Valor inválido: escreva só o número, como 350.000,00." : "Falta o valor.", valor);
