@@ -1615,7 +1615,7 @@
     partes.push(chips);
     if (outros.length < 2) {
       const erro = elem("p", { id: "tw-comp-erro", classe: "small", role: "alert", estilo: "color:var(--dn);margin-top:6px;min-height:0" });
-      const campo = elem("input", { id: "tw-comp-campo", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", enterkeyhint: "go", placeholder: "Código, como VALE3, AAPL ou BTC", "aria-describedby": "tw-comp-erro", value: rascunhoComp,
+      const campo = elem("input", { id: "tw-comp-campo", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", enterkeyhint: "go", placeholder: "Ex.: VALE3, AAPL, BTC", "aria-describedby": "tw-comp-erro", value: rascunhoComp,
         oninput: (ev) => { rascunhoComp = ev.target.value; erro.textContent = ""; },
         onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); adicionar(); } } });
       const adicionar = () => {
@@ -1708,6 +1708,7 @@
     }
     const yz = Y(0);
     svg.append(no("line", { x1: 0, x2: W - D, y1: yz, y2: yz, stroke: "var(--mute)", "stroke-dasharray": "3 3", "vector-effect": "non-scaling-stroke" }));
+    const zero = no("text", { x: W - D + 6, y: yz + 4, class: "money", style: "fill:var(--mute);font-size:11px" }); zero.textContent = "0%";
     // Linhas: a do ativo da página por último, por cima das outras.
     for (const s of [...series].reverse()) {
       svg.append(no("polyline", { points: s.var.map(([d, v]) => X(d).toFixed(1) + "," + Y(v).toFixed(1)).join(" "), fill: "none", style: "stroke:" + s.cor, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
@@ -1717,6 +1718,8 @@
     for (let i = 1; i < fins.length; i++) if (fins[i].y - fins[i - 1].y < 14) fins[i].y = fins[i - 1].y + 14;
     const passou = fins[fins.length - 1].y - (H - B + 2);
     if (passou > 0) for (const f of fins) f.y -= passou;
+    // "0%" no começo da faixa dos nomes, só se não encostar num nome.
+    if (fins.every((f) => Math.abs(f.y - yz) >= 12)) svg.append(zero);
     for (const f of fins) {
       const fim = f.s.var[f.s.var.length - 1];
       const t = no("text", { x: W - D + 6, y: f.y + 4, class: "money", style: "fill:var(--ink);font-size:12px" });
