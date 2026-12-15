@@ -102,7 +102,9 @@ Emolumentos 0,25`;
 const CENAS = [
   ["01-lancar-abre", async () => { await abrirFolha("lanc"); }],
   ["02-lancar-digitando-petro", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); conferir((await texto(".kw-ac:not([hidden]) .kw-op .tk")).startsWith("PETR4"), "digitar 'petro' sugere PETR4 primeiro"); }],
-  ["03-lancar-escolheu-petr4", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); await p.tecla("Enter"); await espera(700);
+  ["03-lancar-escolheu-petr4", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); await p.tecla("Enter");
+    // a cotação chega pela rede do palco: espera até 3 s
+    await p.js("for(let i=0;i<30&&document.getElementById('fp')?.value!=='38,55';i++)await new Promise(r=>setTimeout(r,100))");
     conferir(await valor("#ftk") === "PETR4", "Enter escolhe PETR4"); conferir(await valor("#fp") === "38,55", "preço vem da cotação (38,55)"); await espera(300);
     conferir(await p.js("return document.activeElement?.id") === "fq", "o cursor pula para a quantidade"); }],
   ["04-lancar-frase", async () => { await abrirFolha("lanc"); await focar("#nl"); await p.escrever("comprei 100 itub4 a 30,10 ontem"); await espera(400);
