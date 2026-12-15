@@ -135,6 +135,21 @@ const CENAS = [
     conferir(foco === "nl", "colar a nota não tira o foco do campo (" + foco + ")");
     const t = await p.js("return document.getElementById('kw-lote')?.textContent||''");
     conferir(t.includes("3 operações") && t.includes("PETR4") && t.includes("ITUB4") && t.includes("WEGE3"), "nota colada vira 3 operações com os códigos certos"); }],
+  ["23-nota-lancada-desfazer", async () => { await abrirFolha("lanc"); await focar("#nl");
+    await p.js(`const n=document.getElementById('nl');n.value=${JSON.stringify(NOTA)};n.dispatchEvent(new Event('input',{bubbles:true}));`); await espera(600);
+    await p.js("document.querySelector('[data-kw-lancar-lote]').click()"); await espera(2000);
+    const t = await p.js("return document.getElementById('toast')?.textContent||''");
+    conferir(t.includes("operações lançadas") && t.includes("Desfazer"), "lançar a nota oferece Desfazer (" + t + ")");
+    const antes = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos');return r.lancamentos.length");
+    await p.js("document.getElementById('undo').click()"); await espera(2000);
+    const depois = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos');return r.lancamentos.length");
+    conferir(antes - depois === 3, "Desfazer tira as 3 operações da nota (" + antes + " → " + depois + ")"); }],
+  ["24-lancar-esta-venda", async () => { await p.js("location.hash='ativo-petr4'"); await espera(2500);
+    const tem = await p.js("return !!document.querySelector('#tw-sim [data-open=lanc]')");
+    conferir(tem, "o simulador de venda oferece Lançar esta venda");
+    await p.js("document.querySelector('#tw-sim [data-open=lanc]').click()"); await espera(1200);
+    const v = await p.js("return JSON.stringify([document.getElementById('ftk')?.value,document.getElementById('fq')?.value,document.querySelector('[data-tp=v]')?.getAttribute('aria-pressed')])");
+    conferir(v.includes('"PETR4","100"') && v.includes('"true"'), "a folha de lançar abre com a venda simulada (" + v + ")"); }],
   ["06-lancar-venda-maior", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("WEGE3"); await p.tecla("Enter");
     await p.js(`document.querySelector('[data-tp="v"]').click()`); await focar("#fq"); await p.escrever("80"); await focar("#fp"); await p.escrever("50");
     await p.js(`document.querySelector('#shp [data-saved]').click()`); await espera(900);

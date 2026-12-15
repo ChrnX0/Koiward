@@ -391,9 +391,26 @@
       resultado.setAttribute("aria-busy", "true");
       try {
         const r = await api("POST", "/api/simular-venda", { ativo, quantidade: est.q, preco: est.p, taxas: est.t || 0 });
-        if (meu === pedido) preencherSimulacao(resultado, r);
+        if (meu === pedido) { preencherSimulacao(resultado, r); resultado.append(acoesDaSimulacao(r)); }
       } catch (e) { if (meu === pedido) resultado.replaceChildren(elem("p", { classe: "small dn", role: "status", texto: "Não consegui simular: " + e.message })); }
       finally { if (meu === pedido) resultado.removeAttribute("aria-busy"); }
+    }
+    // Depois de simular: lançar a mesma venda sem digitar de novo, ou simular só o que cabe na isenção.
+    const dec = (v) => String(+(+v).toFixed(8)).replace(".", ",");
+    function acoesDaSimulacao(r) {
+      const fila = elem("div", { classe: "row", estilo: "gap:8px;flex-wrap:wrap;margin-top:12px" });
+      const lancar = elem("button", { classe: "btn sm", type: "button", texto: "Lançar esta venda" });
+      lancar.dataset.open = "lanc"; lancar.dataset.t = ativo;
+      lancar.dataset.nl = "vendi " + dec(est.q) + " " + ativo + " a " + dec(est.p);
+      fila.append(lancar);
+      const i = r.isencao;
+      if (i && i.estoura && i.cabe > 0) {
+        const qtd = r.classe === "cripto" ? Math.floor(i.quantidadeQueCabe * 1e6) / 1e6 : Math.floor(i.quantidadeQueCabe);
+        if (qtd > 0 && qtd < est.q) fila.append(botao("Simular com " + fmtQtd(qtd), () => {
+          est.q = qtd; const inp = document.getElementById("tw-sim-iq"); if (inp) { inp.value = fmtQtd(qtd); inp.focus(); } simular();
+        }, "btn sm q", "Simular a venda de " + fmtQtd(qtd) + " " + ativo + ", o que cabe na isenção do mês"));
+      }
+      return fila;
     }
     const lanc = main.querySelector("#tw-lanc");
     if (lanc) main.insertBefore(caixa, lanc); else main.append(caixa);
@@ -894,7 +911,13 @@
       for (const d of darfs) {
         const pago = botao("Já paguei", async (ev) => {
           ev.target.disabled = true;
-          try { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render(); toast("Marcado como pago."); }
+          try {
+            await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render();
+            toast("DARF " + d.codigo + " de " + mesNome(d.mes) + " marcado como pago.", async () => {
+              try { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo, pago: false }); ir = null; calendario = null; render(); toast("Voltou para a pagar."); }
+              catch (e) { toast("Não consegui desfazer: " + e.message); }
+            });
+          }
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Marcar como pago o DARF " + d.codigo + " de " + mesNome(d.mes));
         const quando = d.vencido ? "venceu em " + dataBr(d.vence) : d.diasAte === 0 ? "vence hoje" : "vence em " + dataBr(d.vence) + (d.diasAte <= 7 ? " (" + d.diasAte + (d.diasAte > 1 ? " dias)" : " dia)") : "");
@@ -909,7 +932,15 @@
         vencidos.length > 1 ? elem("div", {}, botao("Já paguei os " + vencidos.length + " vencidos", async (ev) => {
           if (!(await window.KW.confirmar({ titulo: "Marcar " + vencidos.length + " DARFs vencidos como pagos?", texto: "Só marque se você já pagou. O Koiward não paga nem emite DARF.", botao: "Já paguei os " + vencidos.length }))) return;
           ev.target.disabled = true;
-          try { for (const d of vencidos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render(); toast("Marcados como pagos."); }
+          const feitos = [];
+          try {
+            for (const d of vencidos) { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); feitos.push(d); }
+            ir = null; calendario = null; render();
+            toast(feitos.length + " DARFs marcados como pagos.", async () => {
+              try { for (const d of feitos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo, pago: false }); ir = null; calendario = null; render(); toast("Voltaram para a pagar."); }
+              catch (e) { toast("Não consegui desfazer: " + e.message); }
+            });
+          }
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
         }, "btn sm")) : null));
       if (darfs.some((d) => !d.vencido)) caixa.append(nota("Os que ainda vão vencer ganham aviso no celular 3 dias antes e no dia, às 10h, se os avisos estiverem ligados. O Koiward não emite nem paga DARF."));
@@ -1692,8 +1723,8 @@
   function quadroSimuladas() {
     if (!usuario || !ST.real || ST.r !== "carteira") return;
     const main = document.getElementById("main");
-    if (!main || main.querySelector("#tw-sim")) return;
-    const caixa = elem("section", { id: "tw-sim", classe: "surf", estilo: "margin-top:14px" });
+    if (!main || main.querySelector("#tw-simuladas")) return;
+    const caixa = elem("section", { id: "tw-simuladas", classe: "surf", estilo: "margin-top:14px" });
     main.append(caixa);
     if (simuladas === null) lerSimuladas();
     preencherSimuladas(caixa);
@@ -1707,7 +1738,7 @@
       .catch((e) => { if (minha === geracaoSim) simuladas = { erro: e.message }; })
       .finally(() => {
         if (minha !== geracaoSim) return;
-        const c = document.getElementById("tw-sim");
+        const c = document.getElementById("tw-simuladas");
         if (c) preencherSimuladas(c, focoDepois);
         // Cotação de agora dos ativos que ainda não têm (busca uma vez; o desenho refaz quando chega).
         if (Array.isArray(simuladas)) {
@@ -1721,7 +1752,7 @@
               let mudou = false;
               for (const t of falta) if (!POS[t] && !nasListas(t) && semPreco.delete(t)) mudou = true;
               if (mudou) atualizarFaixa();
-              const c2 = document.getElementById("tw-sim");
+              const c2 = document.getElementById("tw-simuladas");
               if (!c2 || !Array.isArray(simuladas)) return;
               const id = c2.contains(document.activeElement) ? document.activeElement.id : "";
               preencherSimuladas(c2, id ? "#" + CSS.escape(id) : null);
@@ -1837,18 +1868,27 @@
     });
   }
   async function simularCompraSim(s) {
+    let precoPosto = null; // o preço de agora que o app pôs no campo
     const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
     const r = await window.KW.formulario({ titulo: "Simular compra em " + s.nome, texto: "Nada é comprado de verdade. Serve para acompanhar a ideia daqui para a frente.",
       campos: [
-        { id: "ativo", rotulo: "Ativo", tipo: "ativo", obrigatorio: true, placeholder: "Ex.: TAEE11, AAPL, BTC", faltou: "Escolha o ativo." },
+        { id: "ativo", rotulo: "Ativo", tipo: "ativo", obrigatorio: true, placeholder: "Ex.: TAEE11, AAPL, BTC", faltou: "Escolha o ativo.",
+          aoEscolher: async (it) => { // o preço de agora já entra; a pessoa troca se quiser outro
+            const t = String(it.t).toUpperCase().replace(/-USD$/, "");
+            if (!(A[t] && A[t].real)) { try { await cotar([t]); } catch { /* fica vazio */ } }
+            const a = A[t], f = window.KW.formularioAberto;
+            if (f && a && a.real && a.p > 0) { f.definir("preco", a.p.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: a.p < 1 ? 8 : 2 })); precoPosto = a.p; }
+          } },
         { id: "quantidade", rotulo: "Quantidade", tipo: "numero", obrigatorio: true, placeholder: "100", validar: (v) => (v > 0 ? "" : "A quantidade precisa ser maior que zero.") },
-        { id: "preco", rotulo: "Preço por unidade", tipo: "dinheiro", dica: "Vazio usa o preço de agora (só para compra de hoje). Na moeda da cotação: B3 em reais; EUA e cripto em dólar." },
+        { id: "preco", rotulo: "Preço por unidade", tipo: "dinheiro", dica: "Vem com o preço de agora. Para uma data passada, escreva o preço daquele dia. Na moeda da cotação: B3 em reais; EUA e cripto em dólar." },
         { id: "data", rotulo: "Data", tipo: "data", valor: hoje, obrigatorio: true, validar: (v) => (v > hoje ? "A data não pode ser no futuro." : "") },
       ],
       botao: "Simular", erro: "O motor não aceitou",
       enviar: async (v) => {
         const ativo = v.ativo.trim().toUpperCase().replace(/-USD$/, "");
         let preco = v.preco;
+        // Data passada com o preço de hoje que o app pôs: pede o preço daquele dia.
+        if (v.data < hoje && precoPosto != null && Math.abs(preco - precoPosto) < 1e-9) throw new Error("o preço no campo é o de agora; para uma compra em " + dataBr(v.data) + ", escreva o preço daquele dia");
         if (!(preco > 0) && v.data < hoje) throw new Error("para uma compra em " + dataBr(v.data) + ", escreva o preço daquele dia (o vazio usa o preço de agora)");
         // A moeda da compra é a da cotação, para o resultado sair: B3 e câmbio em reais; EUA e cripto em dólar.
         if (!(A[ativo] && A[ativo].real)) await cotar([ativo]);
@@ -2264,7 +2304,10 @@
       const erro = elem("p", { id: "tw-comp-erro", classe: "small", role: "alert", estilo: "color:var(--dn);margin-top:6px;min-height:0" });
       const campo = elem("input", { id: "tw-comp-campo", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", enterkeyhint: "go", placeholder: "Ex.: VALE3, AAPL, BTC", "aria-describedby": "tw-comp-erro", value: rascunhos.get(ativo) || "",
         oninput: (ev) => { rascunhos.set(ativo, ev.target.value); erro.textContent = ""; },
-        onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); adicionar(); } } });
+        // O autocompletar trata o Enter depois deste ouvinte; se ele escolheu um item, não compara de novo.
+        onkeydown: (ev) => { if (ev.key === "Enter" && !ev.isComposing) setTimeout(() => { if (!ev.defaultPrevented) adicionar(); }, 0); } });
+      // Acha pelo nome ou pelo código, como as outras buscas; escolher já compara.
+      if (window.KW && window.KW.autocompletar) window.KW.autocompletar(campo, { aoEscolher: (it) => { campo.value = it.t; adicionar(); } });
       const adicionar = () => {
         const t = codigoComp(campo.value);
         if (!t) { erro.textContent = "Escreva o código do ativo para comparar."; campo.focus(); return; }
