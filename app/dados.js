@@ -2716,7 +2716,7 @@
   function preencherGuardiao(caixa) {
     const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-guardiao-t", texto: "Modo guardião", tabindex: "-1" }));
     if (guardioes === "carregando" || acompanho === "carregando" || guardioes === null) { carregando(caixa, "Modo guardião"); caixa.querySelector("h2").id = "tw-guardiao-t"; return; }
-    const filhos = [titulo, elem("p", { classe: "sub small", estilo: "margin-top:2px", texto: "Uma pessoa de confiança acompanha a sua carteira, só lendo: " + MOSTRA + ". Ela nunca vê suas chaves, seus lançamentos, o preço médio nem as razões que você anotou, e não muda nada." })];
+    const filhos = [titulo, elem("p", { classe: "sub small", estilo: "margin-top:2px", texto: "Uma pessoa de confiança acompanha a sua carteira, só lendo: " + MOSTRA + ". Essa pessoa nunca vê suas chaves, seus lançamentos, o preço médio nem as razões que você anotou, e não muda nada." })];
 
     // Lado da dona.
     filhos.push(elem("h3", { estilo: "margin-top:16px", texto: "Quem acompanha você" }));
@@ -2739,11 +2739,11 @@
           filhos.push(linhaG(elem("div", { classe: "banner sig", estilo: "display:block;margin:0" },
             elem("b", { texto: quem + " aceitou o seu convite" }),
             elem("p", { classe: "small", estilo: "margin-top:4px", texto: g.email ? "Login com o e-mail " + g.email + ", confirmado pelo Google. Libere só se reconhecer a pessoa e o e-mail." : "O login dessa pessoa não tem um e-mail confirmado. Libere só se tiver certeza de quem é." }),
-            elem("p", { classe: "small", estilo: "margin-top:4px", texto: "Ao liberar, ela passa a ver " + MOSTRA + "." }),
+            elem("p", { classe: "small", estilo: "margin-top:4px", texto: "Ao liberar, essa pessoa passa a ver " + MOSTRA + "." }),
             botoesG(liberar, recusar))));
         } else if (g.estado === "liberado") {
           const encerrar = botao("Encerrar acesso", async () => {
-            const ok = !(window.KW && window.KW.confirmar) || await window.KW.confirmar({ titulo: "Encerrar o acesso de " + quem + "?", texto: "Ela deixa de ver a sua carteira na hora. Para voltar, é preciso um convite novo.", botao: "Encerrar", perigo: true });
+            const ok = !(window.KW && window.KW.confirmar) || await window.KW.confirmar({ titulo: "Encerrar o acesso de " + quem + "?", texto: "A pessoa deixa de ver a sua carteira na hora. Para voltar, é preciso um convite novo.", botao: "Encerrar", perigo: true });
             if (ok) acaoGuardiao(encerrar, () => api("DELETE", "/api/guardiao/" + g.id), "h2");
           }, "btn sm q", "Encerrar o acesso de " + quem);
           filhos.push(linhaG(elem("b", { texto: quem }), elem("p", { classe: "sub small", texto: (g.email ? g.email + ". " : "") + "Acompanha desde " + dataHora(g.liberado) + ". " + (g.ultimoAcesso ? "Última leitura: " + dataHora(g.ultimoAcesso) + "." : "Ainda não leu.") }), botoesG(encerrar)));
