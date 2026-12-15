@@ -90,7 +90,7 @@ Legenda da coluna "Lacuna":
 | 25 | Indicadores fundamentalistas | Investidor10, Status, Yahoo, Google, Snowball, Simply Wall St, INDmoney, Tickertape (8), moomoo, Tiger | Não | Licença: não confirmei se o plano grátis da brapi entrega indicadores; sem fonte grátis que deixe repassar | Conferir com uma chave real |
 | 26 | Notícias | Kinvo, Investidor10, Meus Dividendos, Yahoo, Investing, Google, Moneycontrol, Seeking Alpha, TradeMap (portal) | Não | Licença (texto de terceiros). Um link para a busca de notícias do ativo é Construível | Depois (link) |
 | 27 | Calendário de resultados e eventos | Status, Gorila, Meus Dividendos (fatos relevantes), Yahoo, Investing, Google, Snowball, Stock Events | **Parcial:** calendário com DARF, renda fixa e proventos (thread de arquitetura); sem resultados de empresas | Licença (datas de resultado vêm de fonte de mercado) | — |
-| 28 | Comparador de ativos | Investidor10, Status, Google (2) | Não | Construível sobre o item D (comparar a cotação de 2 ativos) | Depois |
+| 28 | Comparador de ativos | Investidor10, Status, Google (2) | **Parcial:** variação de preço de até 3 ativos no mesmo gráfico (15/12); indicadores lado a lado ainda não | Indicadores dependem da linha 12 | Feito em 15/12 |
 | 29 | Filtro e ranking de ações | Investidor10, Status, Yahoo, Tickertape, Simply Wall St | Não | Licença (precisa dos dados de todo o mercado). Ranking de quem lucra mais é CVM | Não faço |
 | 30 | Renda fixa e Tesouro | Investidor10, Status, myProfit, Moneycontrol (depósitos) | Tem (com FGC) | — | — |
 | 31 | Metas | nenhum confirmado no grátis | Tem | — | — |
@@ -98,7 +98,7 @@ Legenda da coluna "Lacuna":
 | 33 | Exportar | Gorila (PDF e Excel), Meus Dividendos, Yahoo, Snowball (CSV), Stock Events, Delta (CSV), Ghostfolio, Tickertape, Finanzfluss | Tem (planilha e CSV); PDF não | Construível (PDF) | Depois |
 | 34 | Conversa com IA sobre a carteira | Gorila, Google, Stock Events (5 por dia), Simply Wall St (2 por dia), CoinGecko (7) | **Tem:** pergunta no Início; sem IA entende perguntas simples; IA da própria pessoa em Ajustes | Construível | Feito (item F, PR #56) |
 | 35 | Patrimônio fora da bolsa (conta, imóvel, outros bens) | getquin, Empower, Parqet (5 outros ativos), Moneycontrol (ouro, imóvel), Money Forward, Finanzfluss | Parcial: só renda fixa | Construível | Depois |
-| 36 | Carteira simulada | moomoo, Tiger, Xueqiu | Não | Construível (carteira marcada como simulada, fora dos totais) | Depois |
+| 36 | Carteira simulada | moomoo, Tiger, Xueqiu | **Tem** (15/12): até 10 carteiras de compras de mentira, com resultado por moeda, fora de total, imposto, metas e social | — | Feito em 15/12 |
 | 37 | Resumo periódico | Simply Wall St (semanal por e-mail), Google (resumos agendados) | Não | Construível | Depois |
 | 38 | App na loja (Android e iOS) | quase todos | Parcial: app instalável pelo navegador, com push | Conta/dinheiro: a conta da Play existe; a da Apple custa US$ 99/ano | Decisão do Paulo |
 | 39 | Sem anúncios | Stock Events | Tem | — | — |

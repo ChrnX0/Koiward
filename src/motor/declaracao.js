@@ -41,7 +41,7 @@ const arred = (v) => Math.round(v * 100) / 100;
  * Custo de cada ativo em 31/12 de `ano - 1` e de `ano`, em reais, pelo preço médio
  * (taxas somam na compra; venda tira custo na proporção). Operações em dólar usam o dólar do dia.
  */
-export function bensEDireitos(lancamentos, { ano, classes = {}, ptax = () => null, instituicoes = {} }) {
+export function bensEDireitos(lancamentos, { ano, classes = {}, ptax = () => null, instituicoes = {}, desdobramentos = [] }) {
   const fim0 = `${ano - 1}-12-31`, fim1 = `${ano}-12-31`;
   const porAtivo = new Map();
   for (const l of [...lancamentos].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : (a.id ?? 0) - (b.id ?? 0)))) {
@@ -81,18 +81,51 @@ export function bensEDireitos(lancamentos, { ano, classes = {}, ptax = () => nul
     const cod = classe === "?" ? null : codigoBem(classe, ativo);
     const nome = String(ativo).replace(/-USD$/, "");
     const inst = instituicoes[ativo];
+    // Lançamentos ficam nas unidades de hoje; em 31/12 a quantidade era a de antes dos desdobramentos posteriores.
+    const fator = desdobramentos.filter((d) => d.ativo === ativo && d.data > fim1).reduce((f, d) => (f * d.para) / d.de, 1);
     const discriminacao = q > 1e-12
-      ? `${qtd(q)} ${NOME_CLASSE[classe] ?? "unidades de"} ${nome}, custo médio de ${brl(custo / q)} por unidade` +
+      ? `${qtd(q / fator)} ${NOME_CLASSE[classe] ?? "unidades de"} ${nome}, custo médio de ${brl(custo / (q / fator))} por unidade` +
         (moeda !== "BRL" ? ", comprado em dólar e convertido pelo dólar de cada data" : "") + (inst ? `. Custódia: ${inst}` : "") + "."
       : `${nome}: vendido durante ${ano}.`;
     bens.push({
       ativo: nome, classe, grupo: cod?.grupo ?? null, codigo: cod?.codigo ?? null, nomeCodigo: cod?.nome ?? null,
-      quantidade: q, situacaoAnterior: arred(foto0.custo), situacaoAtual: arred(custo), discriminacao, incompleto: falhou,
+      quantidade: q / fator, situacaoAnterior: arred(foto0.custo), situacaoAtual: arred(custo), discriminacao, incompleto: falhou,
     });
     if (!cod) avisos.add(`${nome}: escolha o grupo e o código no programa da Receita (o Koiward não tem certeza para ${classe === "?" ? "esta classe" : NOME_CLASSE[classe] ?? classe}).`);
   }
   bens.sort((a, b) => (a.grupo ?? "99").localeCompare(b.grupo ?? "99") || a.ativo.localeCompare(b.ativo));
   return { bens, avisos: [...avisos] };
+}
+
+/**
+ * Custo em reais de cada posição em dólar, hoje: preço médio com o dólar do dia de cada
+ * compra, lançamento por lançamento na ordem de data e id (a mesma ordem do preço médio da
+ * posição). Taxas entram na compra; venda tira custo na proporção; posição zerada recomeça.
+ * Cada compra usa a própria moeda (uma compra em real conta 1 para 1).
+ * porAtivo: Map ativo -> lançamentos; quantidades: Map ativo -> quantidade da posição.
+ * Só devolve o ativo quando tem o dólar de todas as compras do lote atual e a quantidade bate.
+ */
+export function custoEmReais(porAtivo, quantidades, ptax) {
+  const out = {};
+  for (const [ativo, ls] of porAtivo) {
+    const ordem = [...ls].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : (a.id ?? 0) - (b.id ?? 0)));
+    let q = 0, custo = 0, ok = true;
+    for (const l of ordem) {
+      if (l.tipo === "compra") {
+        const fx = l.moeda === "BRL" ? 1 : ptax(l.data);
+        if (!(fx > 0)) ok = false;
+        else custo += (l.quantidade * l.preco + (l.taxas ?? 0)) * fx;
+        q += l.quantidade;
+      } else if (l.tipo === "venda") {
+        if (l.quantidade > q + 1e-9) { ok = false; break; }
+        custo -= q ? custo * (l.quantidade / q) : 0; q -= l.quantidade;
+        if (q < 1e-12) { q = 0; custo = 0; ok = true; } // lote zerado: o que faltou antes não pesa mais
+      }
+    }
+    const alvo = quantidades.get(ativo);
+    if (ok && custo > 0 && Math.abs(q - alvo) < 1e-6 * Math.max(1, alvo)) out[ativo] = Math.round(custo * 100) / 100;
+  }
+  return out;
 }
 
 /** Proventos recebidos no ano, separados pela ficha da declaração. */

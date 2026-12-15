@@ -80,3 +80,17 @@ test("histórico: provento recebido sai do dinheiro posto e das comparações", 
   const h = (await pedir("GET", "/api/historico")).json;
   assert.equal(h.comparacao.pontos.at(-1).investido, 3748);
 });
+
+test("provento dividido entre carteiras: partes iguais entram nas duas, e repetir não duplica", async () => {
+  const pedir = coordenador();
+  await pedir("POST", "/api/carteiras", { nome: "Aposentadoria" });
+  const lista = [
+    { ativo: "TAEE11", tipo: "dividendo", data: "2026-11-20", valor: 10, quantidade: 100, carteira: "principal" },
+    { ativo: "TAEE11", tipo: "dividendo", data: "2026-11-20", valor: 10, quantidade: 100, carteira: "aposentadoria" },
+  ];
+  const r1 = (await pedir("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi" })).json;
+  assert.deepEqual([r1.importados, r1.repetidos], [2, 0]);
+  const r2 = (await pedir("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi" })).json;
+  assert.deepEqual([r2.importados, r2.repetidos], [0, 2]);
+  assert.equal((await pedir("POST", "/api/proventos/lote", { proventos: [{ ...lista[0], carteira: "nao-existe" }], origem: "brapi" })).status, 400);
+});

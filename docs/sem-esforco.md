@@ -45,10 +45,22 @@ A tela de Fontes em Ajustes, que era a rodada 3, outra frente já tinha feito; n
 - **Escondido no modo real** o que não salva (marca `data-so-exemplo`): Vendido, Emprestar, Futuro, Opção e Termo; Desdobramento; Por que acompanho; Manter ao vivo; canais, Telegram, resumo, fuso, limite e Silêncio; "O que entra no imposto".
 - **Autocompletar nos Círculos** (tese, palpite, pacto).
 
+## Rodada 4 (15/12): menos digitação nos números
+
+- **Agenda**: "Lançar os N" põe cada provento na carteira que tinha o ativo na data-com (dividido pela quantidade, se mais de uma tinha). Antes ia tudo para a principal.
+- **Imposto**: um ativo terminado em 11 sem classe vem com a sugestão da lista da CVM ("é um FII") e um botão para confirmar.
+- **Aporte** começa vazio no modo real (era 3.000) e aceita "R$ 1.000"; todo número do app aceita "R$" e "US$" na frente.
+- **Peso alvo**: a parte "por ativo" (com ativos de exemplo e que não salva) fica escondida no modo real.
+- "Por que acompanho" já existe de verdade como "Por que você tem" (feito pela frente do freio).
+
+## Rodada 5 (15/12, madrugada): zona de compra e desdobramento de verdade
+
+- **Zona de compra**: "Avisar quando chegar à zona" cria um alerta no motor para o topo da faixa e põe o ativo em Quero comprar, com Desfazer. Faixa acima do preço de agora é recusada com o motivo. "Comprar em partes", que prometia um aviso por nível e não guardava nada, some no modo real.
+- **Desdobramento e grupamento**: a folha pergunta "cada X virou Y" e a data ex; o motor (`POST /api/lancamentos/desdobramento`) ajusta os lançamentos antes da data (quantidade × Y/X, preço × X/Y, custo igual) e refaz a posição. Desfazer aplica o contrário.
+
 ## Próximas rodadas (na ordem)
 
-8. Ligar ao motor o que foi escondido e vale a pena: Por que acompanho (nota da conta), Desdobramento; e a Zona de compra, que hoje fica guardada no aparelho, virar dois alertas no motor.
-9. Peso alvo com os ativos da carteira (hoje lista exemplos), Agenda lançando cada provento na carteira de quem tem o ativo, Aporte sem o 3.000 fixo, classe do DARF já marcada pela busca.
+9. Peso alvo por ativo guardado na conta (hoje escondido).
 10. Primeiro uso importando o extrato da B3 ali mesmo, sem ir à Carteira.
 
 

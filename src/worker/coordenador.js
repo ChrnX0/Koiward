@@ -23,7 +23,7 @@ import { simular, acumulada, mesesAte } from "../motor/metas.js";
 import { risco } from "../motor/risco.js";
 import { pendentes as darfsPendentes, isencaoDoMes, lembretes as lembretesDarf } from "../motor/darf.js";
 import { eventosDaBrapi, agenda as agendaDoAtivo } from "../motor/agenda-proventos.js";
-import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao } from "../motor/declaracao.js";
+import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao, custoEmReais } from "../motor/declaracao.js";
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
 import { simularVenda } from "../motor/simular-venda.js";
@@ -84,6 +84,11 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS darf_lembretes (chave TEXT PRIMARY KEY, quando INTEGER NOT NULL, titulo TEXT NOT NULL, ate INTEGER NOT NULL, enviado INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS cache_externo (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, buscado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS zonas (ativo TEXT PRIMARY KEY, de REAL, ate REAL NOT NULL, alerta TEXT, criada INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS desdobramentos (id INTEGER PRIMARY KEY, ativo TEXT NOT NULL, de INTEGER NOT NULL, para INTEGER NOT NULL, data TEXT NOT NULL, originais TEXT NOT NULL, criado INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS simuladas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, criada INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS sim_itens (id INTEGER PRIMARY KEY, simulada INTEGER NOT NULL, ativo TEXT NOT NULL, quantidade REAL NOT NULL,
+        preco REAL NOT NULL, moeda TEXT NOT NULL, data TEXT NOT NULL, criada INTEGER NOT NULL);
     `);
     // Carteiras (e contas de corretora ou banco) marcam cada lançamento e provento.
     // O preço médio do imposto continua somando tudo (a Receita junta todas as corretoras).
@@ -212,7 +217,7 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/alertas") return { alertas: this.listarAlertas() };
     if (metodo === "POST" && p === "/api/alertas") return this.criarAlerta(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/alertas\/([^/]+)$/))) { this.motor().alertas.apagar(decodeURIComponent(m[1])); return { ok: true }; }
-    if (metodo === "GET" && p === "/api/posicoes") return this.posicoesDa(url.searchParams.get("carteira"));
+    if (metodo === "GET" && p === "/api/posicoes") return this.posicoesComCusto(url.searchParams.get("carteira"));
     if (metodo === "GET" && p === "/api/carteiras") return { carteiras: this.listarCarteiras() };
     if (metodo === "GET" && p === "/api/listas") return { listas: this.listarListas(), versao: this.versaoListas() };
     if (metodo === "PUT" && p === "/api/listas") return this.guardarListas(corpo);
@@ -227,6 +232,12 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/renda-fixa") return this.rendaFixa();
     if (metodo === "POST" && p === "/api/renda-fixa") return this.criarRendaFixa(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/renda-fixa\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM renda_fixa WHERE id = ?", Number(m[1])); return { ok: true }; }
+    if (metodo === "GET" && p === "/api/simuladas") return { simuladas: this.listarSimuladas() };
+    if (metodo === "POST" && p === "/api/simuladas") return this.criarSimulada(corpo);
+    if (metodo === "PATCH" && (m = p.match(/^\/api\/simuladas\/(\d{1,12})$/))) return this.renomearSimulada(Number(m[1]), corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/simuladas\/(\d{1,12})$/))) return this.apagarSimulada(Number(m[1]));
+    if (metodo === "POST" && (m = p.match(/^\/api\/simuladas\/(\d{1,12})\/itens$/))) return this.simularCompra(Number(m[1]), corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/simuladas\/(\d{1,12})\/itens\/(\d{1,12})$/))) return this.tirarItemSimulado(Number(m[1]), Number(m[2]));
     if (metodo === "POST" && p === "/api/carteiras") return this.criarCarteira(corpo);
     if (metodo === "PATCH" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.renomearCarteira(m[1], corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.apagarCarteira(m[1]);
@@ -255,6 +266,11 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/historico") return this.historico();
     if (metodo === "POST" && p === "/api/ir/classe") return this.eDepois(await this.salvarClasse(corpo));
     if (metodo === "POST" && p === "/api/lancamentos/lote") return this.eDepois(await this.importarLancamentos(corpo));
+    if (metodo === "POST" && p === "/api/lancamentos/desdobramento") return this.eDepois(this.desdobrar(corpo));
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/lancamentos\/desdobramento\/(\d{1,12})$/))) return this.eDepois(this.desfazerDesdobramento(Number(m[1])));
+    if (metodo === "GET" && p === "/api/zonas") return { zonas: this.sql.exec("SELECT ativo, de, ate, alerta FROM zonas").toArray() };
+    if (metodo === "PUT" && (m = p.match(/^\/api\/zonas\/([A-Za-z0-9.\-]{1,20})$/))) return this.guardarZona(m[1], corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/zonas\/([A-Za-z0-9.\-]{1,20})$/))) return this.apagarZona(m[1]);
     if (metodo === "GET" && p === "/api/lancamentos") return { lancamentos: this.listarLancamentos(url.searchParams.get("ativo")) };
     if (metodo === "DELETE" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.eDepois(await this.apagarLancamento(Number(m[1])));
     if (metodo === "PATCH" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.eDepois(await this.corrigirLancamento(Number(m[1]), corpo));
@@ -588,6 +604,7 @@ export class Coordenador {
       proventos: this.sql.exec("SELECT data, ativo, tipo, valor, quantidade, moeda, carteira, origem FROM proventos ORDER BY data, id").toArray(),
       rendaFixa: this.sql.exec("SELECT nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento, carteira FROM renda_fixa ORDER BY data, id").toArray(),
       carteiras: this.listarCarteiras(),
+      simuladas: this.listarSimuladas(),
       historico: this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray(),
       alertas: this.listarAlertas(),
       listas: this.listarListas(),
@@ -1163,6 +1180,54 @@ export class Coordenador {
     };
   }
 
+  // ---------- carteiras simuladas ----------
+  // Compras de mentira para acompanhar uma ideia sem pôr dinheiro. Ficam em tabelas próprias,
+  // longe dos lançamentos: não entram em posições, imposto, metas, histórico, social nem guardião.
+  listarSimuladas() {
+    const itens = this.sql.exec("SELECT id, simulada, ativo, quantidade, preco, moeda, data FROM sim_itens ORDER BY data, id").toArray();
+    return this.sql.exec("SELECT id, nome, criada FROM simuladas ORDER BY criada, id").toArray()
+      .map((c) => ({ ...c, itens: itens.filter((i) => i.simulada === c.id).map(({ simulada, ...i }) => i) }));
+  }
+  simuladaValida(id) {
+    if (!this.sql.exec("SELECT id FROM simuladas WHERE id = ?", id).toArray().length) throw erro(404, "carteira simulada não existe");
+    return id;
+  }
+  /** Cria uma carteira simulada; com itens (até 100), é o Desfazer de quem apagou uma. */
+  criarSimulada(corpo = {}) {
+    const nome = nomeSimulada(corpo.nome);
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM simuladas").one().n >= MAX_SIMULADAS) throw erro(400, `no máximo ${MAX_SIMULADAS} carteiras simuladas`);
+    const itens = corpo.itens == null ? [] : corpo.itens;
+    if (!Array.isArray(itens) || itens.length > MAX_ITENS_SIMULADA) throw erro(400, `até ${MAX_ITENS_SIMULADA} compras por carteira simulada`);
+    const limpos = itens.map((i) => itemSimulado(i, this.hojeBr()));
+    this.sql.exec("INSERT INTO simuladas (nome, criada) VALUES (?, ?)", nome, this.agora());
+    const id = this.sql.exec("SELECT last_insert_rowid() AS id").one().id;
+    for (const i of limpos) this.sql.exec("INSERT INTO sim_itens (simulada, ativo, quantidade, preco, moeda, data, criada) VALUES (?, ?, ?, ?, ?, ?, ?)", id, i.ativo, i.quantidade, i.preco, i.moeda, i.data, this.agora());
+    return { id };
+  }
+  renomearSimulada(id, corpo = {}) {
+    this.simuladaValida(id);
+    this.sql.exec("UPDATE simuladas SET nome = ? WHERE id = ?", nomeSimulada(corpo.nome), id);
+    return { ok: true };
+  }
+  apagarSimulada(id) {
+    this.simuladaValida(id);
+    this.sql.exec("DELETE FROM sim_itens WHERE simulada = ?", id);
+    this.sql.exec("DELETE FROM simuladas WHERE id = ?", id);
+    return { ok: true };
+  }
+  simularCompra(id, corpo = {}) {
+    this.simuladaValida(id);
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM sim_itens WHERE simulada = ?", id).one().n >= MAX_ITENS_SIMULADA) throw erro(400, `até ${MAX_ITENS_SIMULADA} compras por carteira simulada`);
+    const i = itemSimulado(corpo, this.hojeBr());
+    this.sql.exec("INSERT INTO sim_itens (simulada, ativo, quantidade, preco, moeda, data, criada) VALUES (?, ?, ?, ?, ?, ?, ?)", id, i.ativo, i.quantidade, i.preco, i.moeda, i.data, this.agora());
+    return { id: this.sql.exec("SELECT last_insert_rowid() AS id").one().id };
+  }
+  tirarItemSimulado(id, item) {
+    this.simuladaValida(id);
+    this.sql.exec("DELETE FROM sim_itens WHERE id = ? AND simulada = ?", item, id);
+    return { ok: true };
+  }
+
   // ---------- carteiras ----------
   listarCarteiras() {
     const cont = (t) => Object.fromEntries(this.sql.exec(`SELECT carteira, COUNT(*) AS n FROM ${t} GROUP BY carteira`).toArray().map((l) => [l.carteira, l.n]));
@@ -1235,6 +1300,33 @@ export class Coordenador {
     return { posicoes, avisos };
   }
 
+  /**
+   * Posições + custo em reais das posições em dólar, pelo dólar (PTAX) de cada compra,
+   * pelo mesmo cálculo de Bens e Direitos. Sem o dólar de alguma data, o ativo fica de
+   * fora de custoReais e o app usa o dólar de hoje (e diz isso).
+   */
+  async posicoesComCusto(carteira) {
+    const r = this.posicoesDa(carteira);
+    const emDolar = new Map(r.posicoes.filter((x) => x.moeda !== "BRL").map((x) => [x.ativo, x.quantidade]));
+    if (!emDolar.size) return { ...r, custoReais: {} };
+    const todas = !carteira || carteira === "todas";
+    const cid = todas ? null : this.carteiraValida(carteira);
+    const porAtivo = new Map();
+    for (const l of this.listarLancamentos()) {
+      if (!emDolar.has(l.ativo) || (cid && l.carteira !== cid)) continue;
+      (porAtivo.get(l.ativo) ?? porAtivo.set(l.ativo, []).get(l.ativo)).push(l);
+    }
+    // O dólar das datas passadas não muda: guarda a busca por 6 horas neste objeto, para
+    // não pedir ao objeto compartilhado a cada abertura do app.
+    const lancs = [...porAtivo.values()].flat(), datas = lancs.filter((l) => l.moeda !== "BRL").map((l) => l.data).sort();
+    const chave = datas.length ? `${datas[0]}|${datas.at(-1)}` : "";
+    const agora = Date.now();
+    if (!this.ptaxGuardado || this.ptaxGuardado.chave !== chave || agora - this.ptaxGuardado.em > 6 * 3600e3) {
+      this.ptaxGuardado = { chave, em: agora, fn: await this.ptaxDas(lancs) };
+    }
+    return { ...r, custoReais: custoEmReais(porAtivo, emDolar, this.ptaxGuardado.fn) };
+  }
+
   listarPosicoes() {
     return this.sql.exec("SELECT ativo, quantidade, preco_medio AS precoMedio, moeda FROM posicoes WHERE quantidade > 0 ORDER BY ativo").toArray();
   }
@@ -1275,7 +1367,75 @@ export class Coordenador {
    * Refaz a posição de um ativo a partir de todos os lançamentos, em ordem de data.
    * Recusa (sem mudar nada) se, em algum momento, uma venda passar do que havia.
    */
-  refazerPosicao(lancamentos) {
+  /**
+   * Desdobramento (de 1 para 2: cada ação vira duas) ou grupamento (de 10 para 1). Os lançamentos do ativo
+   * antes da data passam a contar na quantidade nova: quantidade × para/de e preço × de/para. O custo total
+   * de cada lançamento não muda, então o preço médio e o imposto continuam certos. Para desfazer, o mesmo com
+   * de e para trocados.
+   */
+desdobrar(corpo = {}) {
+    const ativo = String(corpo.ativo ?? "").trim().toUpperCase();
+    if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
+    const de = Number(corpo.de), para = Number(corpo.para);
+    if (!Number.isInteger(de) || !Number.isInteger(para) || de < 1 || para < 1 || de > 1000 || para > 1000) throw erro(400, "a proporção vai de 1 a 1.000, em números inteiros");
+    if (de === para) throw erro(400, "de e para iguais não mudam nada");
+    const data = String(corpo.data ?? "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw erro(400, "data deve ser AAAA-MM-DD");
+    if (data > this.hojeBr()) throw erro(400, "a data ex ainda não chegou");
+    const todos = this.listarLancamentos(ativo);
+    const antes = todos.filter((l) => l.data < data);
+    if (!antes.length) throw erro(400, `nenhum lançamento de ${ativo} antes de ${data.split("-").reverse().join("/")}`);
+    // Sem arredondar linha a linha: a soma das partes tem que fechar com as vendas.
+    const novos = todos.map((l) => (l.data < data ? { ...l, quantidade: (l.quantidade * para) / de, preco: (l.preco * de) / para } : l));
+    const pos = this.refazerPosicao(novos); // confere antes de gravar
+    for (const l of novos) if (l.data < data) this.sql.exec("UPDATE lancamentos SET quantidade = ?, preco = ? WHERE id = ?", l.quantidade, l.preco, l.id);
+    // Guarda os valores de antes, linha a linha, para desfazer exato e para ajustar extratos importados depois.
+    const originais = JSON.stringify(antes.map((l) => [l.id, l.quantidade, l.preco]));
+    this.sql.exec("INSERT INTO desdobramentos (ativo, de, para, data, originais, criado) VALUES (?, ?, ?, ?, ?, ?)", ativo, de, para, data, originais, this.agora());
+    const id = this.sql.exec("SELECT last_insert_rowid() AS id").one().id;
+    this.gravarPosicao(ativo, pos);
+    return { ok: true, id, ativo, ajustados: antes.length, quantidade: pos.quantidade, precoMedio: pos.precoMedio };
+  }
+
+  /** Desfaz um desdobramento: as linhas voltam aos valores guardados (as que ainda existem). */
+  desfazerDesdobramento(id) {
+    const d = this.sql.exec("SELECT * FROM desdobramentos WHERE id = ?", id).toArray()[0];
+    if (!d) throw erro(404, "desdobramento não encontrado");
+    const volta = new Map(JSON.parse(d.originais).map(([i, q, p]) => [i, [q, p]]));
+    const novos = this.listarLancamentos(d.ativo).map((l) => (volta.has(l.id) ? { ...l, quantidade: volta.get(l.id)[0], preco: volta.get(l.id)[1] } : l));
+    const pos = this.refazerPosicao(novos);
+    for (const l of novos) if (volta.has(l.id)) this.sql.exec("UPDATE lancamentos SET quantidade = ?, preco = ? WHERE id = ?", l.quantidade, l.preco, l.id);
+    this.sql.exec("DELETE FROM desdobramentos WHERE id = ?", id);
+    this.gravarPosicao(d.ativo, pos);
+    return { ok: true, ativo: d.ativo, quantidade: pos.quantidade };
+  }
+
+  /** Zona de compra: guardada na conta, com o alerta do topo da faixa. Trocar a faixa troca o alerta. */
+  async guardarZona(ativo, corpo = {}) {
+    ativo = String(ativo).toUpperCase();
+    if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
+    const ate = Number(corpo.ate), de = corpo.de == null || corpo.de === "" ? null : Number(corpo.de);
+    if (!(ate > 0) || ate > 1e10) throw erro(400, "o fim da faixa precisa ser um preço");
+    if (de != null && (!(de > 0) || de > ate)) throw erro(400, "o começo da faixa precisa ser menor que o fim");
+    const velha = this.sql.exec("SELECT alerta FROM zonas WHERE ativo = ?", ativo).toArray()[0];
+    if (velha && velha.alerta) this.motor().alertas.apagar(velha.alerta);
+    const codigo = String(corpo.codigoAlerta ?? ativo).toUpperCase();
+    if (!ATIVO.test(codigo)) throw erro(400, "código do alerta inválido");
+    const { id } = await this.criarAlerta({ ativo: codigo, lado: "abaixo", limite: ate });
+    this.sql.exec("INSERT INTO zonas (ativo, de, ate, alerta, criada) VALUES (?, ?, ?, ?, ?) ON CONFLICT(ativo) DO UPDATE SET de = excluded.de, ate = excluded.ate, alerta = excluded.alerta, criada = excluded.criada",
+      ativo, de, ate, id, this.agora());
+    return { ok: true, ativo, de, ate, alerta: id };
+  }
+
+  apagarZona(ativo) {
+    ativo = String(ativo).toUpperCase();
+    const z = this.sql.exec("SELECT alerta FROM zonas WHERE ativo = ?", ativo).toArray()[0];
+    if (z && z.alerta) this.motor().alertas.apagar(z.alerta);
+    this.sql.exec("DELETE FROM zonas WHERE ativo = ?", ativo);
+    return { ok: true };
+  }
+
+    refazerPosicao(lancamentos) {
     let q = 0, pm = 0, moeda = null;
     for (const l of lancamentos) {
       if (moeda && l.moeda !== moeda) throw erro(409, "lançamentos deste ativo em moedas diferentes");
@@ -1332,17 +1492,25 @@ export class Coordenador {
       if (quantidade != null && !(quantidade > 0)) throw erro(400, `item ${i + 1}: quantidade inválida`);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(x?.data))) throw erro(400, `item ${i + 1}: data deve ser AAAA-MM-DD`);
       if (!/^[A-Z]{3}$/.test(moeda)) throw erro(400, `item ${i + 1}: moeda inválida`);
-      return { ativo, tipo: x.tipo, data: String(x.data), valor: Math.round(valor * 100) / 100, quantidade, moeda };
+      // Um item pode trazer a própria carteira (um provento dividido entre as carteiras que tinham o ativo).
+      const suaCarteira = x?.carteira == null ? null : this.carteiraValida(x.carteira);
+      return { ativo, tipo: x.tipo, data: String(x.data), valor: Math.round(valor * 100) / 100, quantidade, moeda, carteira: suaCarteira };
     });
+    // Repetido: o mesmo provento em qualquer carteira; para um item com carteira própria, só na mesma carteira
+    // (duas carteiras com a mesma quantidade recebem partes iguais, e as duas valem).
     const chave = (x) => [x.ativo, x.tipo, x.data, x.valor.toFixed(2)].join("|");
-    const existentes = new Set(this.sql.exec("SELECT ativo, tipo, data, valor FROM proventos").toArray().map(chave));
+    const chaveNaCarteira = (x, c) => chave(x) + "|" + c;
+    const linhas = this.sql.exec("SELECT ativo, tipo, data, valor, carteira FROM proventos").toArray();
+    const existentes = new Set(linhas.map(chave));
+    const existentesNaCarteira = new Set(linhas.map((x) => chaveNaCarteira(x, x.carteira)));
     let entraram = 0, repetidos = 0;
     const ids = []; // para o app poder desfazer exatamente o que entrou
     for (const x of novos) {
-      if (existentes.has(chave(x))) { repetidos++; continue; }
-      existentes.add(chave(x));
+      const c = x.carteira || carteira;
+      if (x.carteira ? existentesNaCarteira.has(chaveNaCarteira(x, c)) : existentes.has(chave(x))) { repetidos++; continue; }
+      existentes.add(chave(x)); existentesNaCarteira.add(chaveNaCarteira(x, c));
       this.sql.exec("INSERT INTO proventos (ativo, tipo, data, valor, quantidade, moeda, origem, carteira) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        x.ativo, x.tipo, x.data, x.valor, x.quantidade, x.moeda, origem, carteira);
+        x.ativo, x.tipo, x.data, x.valor, x.quantidade, x.moeda, origem, c);
       ids.push(this.sql.exec("SELECT last_insert_rowid() AS id").one().id);
       entraram++;
     }
@@ -1614,7 +1782,7 @@ export class Coordenador {
     const inst = Object.fromEntries(this.sql.exec("SELECT id, instituicao FROM carteiras WHERE instituicao IS NOT NULL").toArray().map((c) => [c.id, c.instituicao]));
     const instituicoes = {};
     for (const l of lancamentos) if (inst[l.carteira]) (instituicoes[l.ativo] ??= new Set()).add(inst[l.carteira]);
-    const bd = bensEDireitos(lancamentos, { ano, classes, ptax, instituicoes: Object.fromEntries(Object.entries(instituicoes).map(([a, c]) => [a, [...c].join(", ")])) });
+    const bd = bensEDireitos(lancamentos, { ano, classes, ptax, desdobramentos: this.sql.exec("SELECT ativo, de, para, data FROM desdobramentos").toArray(), instituicoes: Object.fromEntries(Object.entries(instituicoes).map(([a, c]) => [a, [...c].join(", ")])) });
     const rd = rendimentos(this.sql.exec("SELECT ativo, tipo, data, valor, moeda FROM proventos").toArray(), { ano, classes });
     const titulos = this.sql.exec("SELECT id, nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento FROM renda_fixa WHERE data <= ?", `${ano}-12-31`).toArray().map((t) => ({ ...t, isento: !!t.isento }));
     let rf = [];
@@ -1640,11 +1808,12 @@ export class Coordenador {
    * refaz cada posição em ordem de data. Se a conta de algum ativo não fecha,
    * nada é gravado.
    */
-  importarLancamentos({ lancamentos, origem = "importacao", carteira = "principal", porInstituicao = false } = {}) {
+  importarLancamentos({ lancamentos, origem = "importacao", carteira = "principal", porInstituicao = false, jaNasUnidadesDeHoje = false } = {}) {
     carteira = this.carteiraValida(carteira);
     if (!Array.isArray(lancamentos) || !lancamentos.length) throw erro(400, "nenhum lançamento para importar");
     if (lancamentos.length > 5000) throw erro(400, "no máximo 5.000 lançamentos por vez");
     if (!/^[a-z0-9:-]{1,40}$/.test(String(origem))) throw erro(400, "origem inválida");
+    const desd = this.sql.exec("SELECT ativo, de, para, data FROM desdobramentos ORDER BY id").toArray();
     const novos = lancamentos.map((l, i) => {
       const ativo = String(l?.ativo ?? "").toUpperCase();
       const quantidade = Number(l?.quantidade), preco = Number(l?.preco), taxas = Number(l?.taxas ?? 0);
@@ -1655,7 +1824,10 @@ export class Coordenador {
       const moeda = String(l?.moeda ?? "BRL");
       if (!/^[A-Z]{3}$/.test(moeda)) throw erro(400, `linha ${i + 1}: moeda inválida`);
       const inst = porInstituicao ? String(l?.instituicao ?? "").trim().slice(0, 80) : "";
-      return { id: Number.MAX_SAFE_INTEGER - lancamentos.length + i, ativo, tipo: l.tipo, quantidade, preco, data: String(l.data), taxas, moeda, inst };
+      // Extrato de antes de um desdobramento vem nas unidades antigas: passa às de hoje, como as linhas guardadas.
+      let q = quantidade, pr = preco;
+      if (!jaNasUnidadesDeHoje) for (const d of desd) if (d.ativo === ativo && String(l.data) < d.data) { q = (q * d.para) / d.de; pr = (pr * d.de) / d.para; }
+      return { id: Number.MAX_SAFE_INTEGER - lancamentos.length + i, ativo, tipo: l.tipo, quantidade: q, preco: pr, data: String(l.data), taxas, moeda, inst };
     });
     const chave = (l) => [l.ativo, l.tipo, l.data, l.quantidade, l.preco].join("|");
     const existentes = new Map();
@@ -1907,6 +2079,29 @@ function limparRazao(v) {
   if (typeof v !== "string") return null;
   const t = v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
   return t ? [...t].slice(0, 280).join("") : null;
+}
+
+const MAX_SIMULADAS = 10, MAX_ITENS_SIMULADA = 100;
+function nomeSimulada(nome) {
+  const n = String(nome ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 40);
+  if (!n) throw erro(400, "dê um nome à carteira simulada");
+  return n;
+}
+/** Uma compra de mentira: código como o motor aceita, quantidade e preço positivos, moeda BRL ou USD, data até hoje. */
+function itemSimulado(i, hoje) {
+  if (!i || typeof i !== "object") throw erro(400, "compra simulada inválida");
+  const ativo = String(i.ativo ?? "").trim().toUpperCase().replace(/-USD$/, "");
+  if (!/^[A-Z0-9.]{1,12}$/.test(ativo)) throw erro(400, "código de ativo inválido");
+  const quantidade = Number(i.quantidade), preco = Number(i.preco);
+  if (!(quantidade > 0 && quantidade <= 1e12)) throw erro(400, "a quantidade precisa ser maior que zero");
+  if (!(preco > 0 && preco <= 1e12)) throw erro(400, "o preço precisa ser maior que zero");
+  const moeda = String(i.moeda ?? "BRL").toUpperCase();
+  if (moeda !== "BRL" && moeda !== "USD") throw erro(400, "moeda precisa ser BRL ou USD");
+  const data = String(i.data ?? hoje);
+  // A data volta igual de um Date: barra 31/02 (o Date.parse aceitaria e passaria para março).
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data)) || new Date(data).toISOString().slice(0, 10) !== data || data < "2000-01-01") throw erro(400, "data inválida");
+  if (data > hoje) throw erro(400, "a data não pode ser no futuro");
+  return { ativo, quantidade, preco, moeda, data };
 }
 
 function erro(status, mensagem) {

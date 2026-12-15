@@ -155,6 +155,8 @@
   // Ganchos do desenho (Ctrl+K, Adicionar ativo, primeiro uso): lista de códigos.
   const KW = (window.KW = window.KW || {});
   KW.ativos = (q, n, m) => achar(q, n, m).map((x) => x.t);
+  /** Classe do ativo pela lista oficial (CVM e B3): "FII", "ETF", "Unit", "BDR", "Ação", ou "" se não souber. */
+  KW.classeDe = (t) => { const x = achar(String(t || "").toUpperCase(), 3).find((i) => i.t === String(t || "").toUpperCase()); return x ? x.k || "" : ""; };
 
   // Quando o catálogo ou a busca remota chegam, as listas abertas se redesenham.
   function redesenharBuscas() {
@@ -657,6 +659,12 @@
     if (pri) pri.click();
   });
 
+  // Botão de arquivo feito de label: Enter e espaço abrem a escolha, como num botão.
+  document.addEventListener("keydown", (e) => {
+    if ((e.key !== "Enter" && e.key !== " ") || !(e.target instanceof HTMLLabelElement) || e.target.getAttribute("role") !== "button") return;
+    const f = e.target.querySelector("input[type=file]"); if (!f) return;
+    e.preventDefault(); f.click();
+  });
   // "Colar a chave" do primeiro uso leva direto ao quadro de Fontes em Ajustes.
   document.addEventListener("click", (e) => {
     if (!e.target.closest("[data-kw-fontes]")) return;

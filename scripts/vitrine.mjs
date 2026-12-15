@@ -14,7 +14,7 @@ mkdirSync(saida, { recursive: true });
 const html = readFileSync(new URL("../app/index.html", import.meta.url), "utf8");
 const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
 const dadosJs = readFileSync(new URL("../app/dados.js", import.meta.url), "utf8"), dados = dadosJs;
-const aporteJs = readFileSync(new URL("../app/aporte.js", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../app/dolar.js", import.meta.url), "utf8");
+const aporteJs = readFileSync(new URL("../app/aporte.js", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../app/dolar.js", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../app/estresse.js", import.meta.url), "utf8");
 
 /** Copia uma função de dados.js (ou de index.html, com "index:" na frente) pelo nome, contando chaves. */
 function funcao(nomeCompleto) {
