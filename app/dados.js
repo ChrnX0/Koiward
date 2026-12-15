@@ -1182,7 +1182,7 @@
         // Carrega antes do aviso: um aviso do carregar (ex.: venda maior que as compras) não cobre o Desfazer.
         try { await carregar(); } catch { /* o aviso sai mesmo assim */ }
         toast(r.importados + (r.importados === 1 ? " operação importada" : " operações importadas") + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".", ids.length ? async () => {
-          try { const d = await api("POST", "/api/lancamentos/desfazer-lote", { ids }); toast("Importação desfeita: " + d.apagados + (d.apagados === 1 ? " operação saiu." : " operações saíram.")); lancamentosDe.clear(); carregar(); }
+          try { const d = await api("POST", "/api/lancamentos/desfazer-lote", { ids, carteiras: r.carteirasNovas || [] }); toast("Importação desfeita: " + d.apagados + (d.apagados === 1 ? " operação saiu." : " operações saíram.") + (d.carteiras && d.carteiras.length ? " As carteiras criadas por ela também." : "")); lancamentosDe.clear(); carregar(); }
           catch (e) { toast("Não consegui desfazer: " + e.message); }
         } : null);
       } catch (e) { toast("Não consegui importar: " + e.message); }
@@ -4466,11 +4466,33 @@
       if (!r) return;
       await depoisDeMudar(t);
       const fmtQ = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 6 });
-      const nAl = (ST.rAl || []).filter((x) => x.ativo === t && x.armado !== false && (x.lado === "abaixo" || x.lado === "acima") && String(x.id) !== String((zonas[t] || {}).alerta)).length + (zonas[t] ? 1 : 0);
-      const aviso = nAl ? " Confira " + (nAl > 1 ? "os " + nAl + " alertas de preço" : "o alerta de preço") + " de " + t + ": " + (nAl > 1 ? "continuam" : "continua") + " no valor de antes." : "";
+      // Alertas de preço do ativo que ainda estão ligados: a pessoa escolhe quais acompanham a proporção nova.
+      const deP = Number(r.de), paraP = Number(r.para);
+      const als = (ST.rAl || []).filter((x) => x.ativo === t && x.armado !== false && (x.lado === "abaixo" || x.lado === "acima"));
+      let ajustados = [];
+      if (als.length && window.KW) {
+        const esc = window.TW.esc, preco = (v) => window.TW.cur(t) + Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 8 : 2 });
+        const escolhidos = new Set(als.map((x) => String(x.id)));
+        const marcar = (e) => { const c = e.target.closest && e.target.closest("[data-ajal]"); if (c) { if (c.checked) escolhidos.add(c.dataset.ajal); else escolhidos.delete(c.dataset.ajal); } };
+        document.addEventListener("change", marcar);
+        const zonaId = String((zonas[t] || {}).alerta || "");
+        const linhas = als.map((x) => '<label class="sw" style="cursor:pointer"><div><div class="t">' + (String(x.id) === zonaId ? "Zona de compra" : x.lado === "abaixo" ? "Abaixo de" : "Acima de") +
+          '</div><div class="d money">' + esc(preco(x.limite)) + " → " + esc(preco(Math.round((x.limite * deP / paraP) * 1e8) / 1e8)) + '</div></div><input type="checkbox" checked data-ajal="' + esc(String(x.id)) + '" aria-label="Ajustar este alerta"></label>').join("");
+        const resp = await window.KW.confirmar({ titulo: "Ajustar os alertas de " + t + "?", texto: "Eles estão no preço de antes do " + (paraP > deP ? "desdobramento" : "grupamento") + ". Marque os que devem acompanhar a proporção nova (cada " + deP + " virou " + paraP + ").",
+          html: '<div style="margin:0 0 14px">' + linhas + "</div>", botao: "Ajustar os marcados", cancelar: "Deixar como estão" });
+        document.removeEventListener("change", marcar);
+        if (resp && escolhidos.size) {
+          try { ajustados = [...escolhidos]; await api("POST", "/api/alertas/ajustar", { ativo: t, de: deP, para: paraP, ids: ajustados }); await carregar(); }
+          catch (e) { ajustados = []; toast("Não consegui ajustar os alertas: " + e.message); }
+        }
+      }
+      const sobra = als.length - ajustados.length;
+      const aviso = sobra ? " " + (sobra > 1 ? sobra + " alertas de preço continuam" : "Um alerta de preço continua") + " no valor de antes." : ajustados.length ? " Alertas ajustados." : "";
       toast(t + ": " + r.res.ajustados + (r.res.ajustados > 1 ? " lançamentos ajustados" : " lançamento ajustado") + ". Agora você tem " + fmtQ(r.res.quantidade) + "." + aviso, async () => {
-        try { await api("DELETE", "/api/lancamentos/desdobramento/" + r.res.id); toast("Desfeito: " + t + " voltou como era."); depoisDeMudar(t); }
-        catch (e) { toast("Não consegui desfazer: " + e.message); }
+        try {
+          if (ajustados.length) await api("POST", "/api/alertas/ajustar", { ativo: t, de: paraP, para: deP, ids: ajustados });
+          await api("DELETE", "/api/lancamentos/desdobramento/" + r.res.id); toast("Desfeito: " + t + " voltou como era" + (ajustados.length ? ", com os alertas." : ".")); depoisDeMudar(t);
+        } catch (e) { toast("Não consegui desfazer: " + e.message); }
       });
       return;
     }

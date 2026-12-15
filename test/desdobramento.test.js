@@ -66,3 +66,24 @@ test("zona de compra: guardar cria o alerta, trocar troca, apagar apaga", async 
   assert.equal((await pedir("GET", "/api/alertas")).json.alertas.length, 0);
   assert.equal((await pedir("GET", "/api/zonas")).json.zonas.length, 0);
 });
+
+test("alertas depois do desdobramento: só os escolhidos, a zona acompanha, e voltar é o mesmo com a proporção trocada", async () => {
+  const pedir = coordenador();
+  await pedir("POST", "/api/lancamentos", { ativo: "PETR4", tipo: "compra", quantidade: 100, preco: 30, data: "2026-01-05", moeda: "BRL" });
+  const a1 = (await pedir("POST", "/api/alertas", { ativo: "PETR4", lado: "abaixo", limite: 28 })).json.id;
+  const a2 = (await pedir("POST", "/api/alertas", { ativo: "PETR4", lado: "acima", limite: 40 })).json.id;
+  const outro = (await pedir("POST", "/api/alertas", { ativo: "VALE3", lado: "acima", limite: 70 })).json.id;
+  const z = (await pedir("PUT", "/api/zonas/PETR4", { de: 25, ate: 27 })).json.alerta;
+  const r = await pedir("POST", "/api/alertas/ajustar", { ativo: "PETR4", de: 1, para: 2, ids: [a1, z] });
+  assert.equal(r.status, 200);
+  const lim = async () => Object.fromEntries((await pedir("GET", "/api/alertas")).json.alertas.map((x) => [x.id, x.limite]));
+  let l = await lim();
+  assert.deepEqual([l[a1], l[a2], l[z], l[outro]], [14, 40, 13.5, 70]);
+  assert.deepEqual((await pedir("GET", "/api/zonas")).json.zonas.map((x) => [x.de, x.ate]), [[12.5, 13.5]]);
+  // alerta de outro ativo é recusado, sem mexer em nada
+  assert.equal((await pedir("POST", "/api/alertas/ajustar", { ativo: "PETR4", de: 1, para: 2, ids: [a2, outro] })).status, 400);
+  assert.equal((await lim())[a2], 40);
+  await pedir("POST", "/api/alertas/ajustar", { ativo: "PETR4", de: 2, para: 1, ids: [a1, z] });
+  l = await lim();
+  assert.deepEqual([l[a1], l[z]], [28, 27]);
+});
