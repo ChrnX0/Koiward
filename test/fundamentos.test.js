@@ -7,7 +7,7 @@ import vm from "node:vm";
 import { periodoDre, numerosDre, numerosBalanco, dozeMeses, acoesCorrigidas, crescLucro, pctCresc, csv } from "../scripts/fundamentos-lib.mjs";
 
 const raiz = new URL("../", import.meta.url);
-const cx = {}; cx.globalThis = cx;
+const cx = { TextEncoder }; cx.globalThis = cx;
 vm.runInNewContext(readFileSync(new URL("app/fundamentos.js", raiz), "utf8"), cx);
 const K = cx.KoiwardFund;
 
@@ -239,4 +239,66 @@ test("revisão: banco sem dívida/patrimônio no comparador, 'sem dado' com cota
   const p = Object.fromEntries(Array.from(r.pais, (g) => [g.nome, g.valor]));
   assert.deepEqual(p, { "Exterior, por ETF da B3": 10, "Cripto (sem país)": 5, Brasil: 20 });
   assert.equal(r.setor.some((g) => /CVM/.test(g.nome)), false);
+});
+
+test("próximo resultado: ITR em 45 dias, DFP em 3 meses, ano social fora de dezembro", () => {
+  const base = { ref: "2026-09-30", tipo: "12m", fimDre: "2026-09-30", cresc: { ini: "2026-01-01" } };
+  assert.deepEqual({ ...K.proximoResultado(base, "2026-12-15", "2026-12-15") }, { periodo: "2026-12-31", tipo: "DFP", prazo: "2027-03-31", estado: "previsto" });
+  const tri = { ref: "2026-06-30", tipo: "12m", cresc: { ini: "2026-01-01" } };
+  assert.deepEqual({ ...K.proximoResultado(tri, "2026-08-01", "2026-08-01") }, { periodo: "2026-09-30", tipo: "ITR", prazo: "2026-11-14", estado: "previsto" });
+  // Ano social de abril a março: dezembro é trimestre, março é o fim do ano.
+  const abril = { ref: "2026-09-30", tipo: "12m", cresc: { ini: "2026-04-01" } };
+  assert.equal(K.proximoResultado(abril, "2026-12-15", "2026-12-15").tipo, "ITR");
+  const abril2 = { ref: "2026-12-31", tipo: "12m", cresc: { ini: "2026-04-01" } };
+  assert.deepEqual({ ...K.proximoResultado(abril2, "2027-01-10", "2027-01-10") }, { periodo: "2027-03-31", tipo: "DFP", prazo: "2027-06-30", estado: "previsto" });
+  // Ano que fecha em fevereiro: o trimestre de agosto vence em novembro.
+  const marco = { ref: "2026-08-31", tipo: "12m", cresc: { ini: "2026-03-01" } };
+  assert.deepEqual({ ...K.proximoResultado(marco, "2026-12-15", "2026-12-15") }, { periodo: "2026-11-30", tipo: "ITR", prazo: "2027-01-14", estado: "previsto" });
+});
+
+test("próximo resultado: pendente se venceu antes da base, talvez se venceu depois", () => {
+  const atrasada = { ref: "2026-06-30", tipo: "12m", cresc: { ini: "2026-01-01" } };
+  assert.equal(K.proximoResultado(atrasada, "2026-12-15", "2026-12-15").estado, "pendente");
+  // Prazo 14/11; base montada em 10/11 e hoje 20/11: pode já ter saído.
+  assert.equal(K.proximoResultado(atrasada, "2026-11-20", "2026-11-10").estado, "talvez");
+  // Entrega no último dia pode não ter entrado na base montada no dia seguinte: não acusa.
+  assert.equal(K.proximoResultado(atrasada, "2026-11-15", "2026-11-15").estado, "talvez");
+  assert.equal(K.proximoResultado({ ref: "x" }, "2026-12-15", "2026-12-15"), null);
+});
+
+test("eventos de resultado: um por empresa, só os que vencem na janela, .ics no formato do motor", () => {
+  const base = { gerado: "2026-12-15", t: { PETR3: "33.000.167/0001-01", PETR4: "33.000.167/0001-01", GFSA3: "1" },
+    e: { "33.000.167/0001-01": { n: "PETROBRAS", ref: "2026-09-30", tipo: "12m", cresc: { ini: "2026-01-01" } },
+      "1": { n: "GAFISA", ref: "2026-03-31", tipo: "12m", cresc: { ini: "2026-01-01" } } } };
+  const todos = K.eventosResultado(base, ["PETR4", "PETR3", "GFSA3", "XPTO3"], "2026-12-15", "2027-04-13");
+  // A Gafisa está com o ITR de junho pendente, mas o prazo seguinte (DFP de 2026) ainda entra.
+  assert.deepEqual(todos.map((e) => e.titulo).join(" | "), "Prazo do resultado: GFSA3 | Prazo do resultado: PETR4, PETR3");
+  const ev = todos.filter((e) => /PETR/.test(e.titulo));
+  assert.equal(ev[0].titulo, "Prazo do resultado: PETR4, PETR3");
+  assert.equal(ev[0].data, "2027-03-31");
+  assert.equal(ev[0].chave, "resultado-33000167000101-2026-12-31");
+  assert.equal(K.eventosResultado(base, ["PETR4"], "2026-12-15", "2027-03-30").length, 0);
+  const junto = K.juntarEventos([{ data: "2026-12-01", atrasado: true }, { data: "2027-04-01" }], ev);
+  assert.deepEqual(junto.map((e) => e.data).join(","), "2026-12-01,2027-03-31,2027-04-01");
+  const ics = K.icsComResultados("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n", ev, new Date("2026-12-15T12:00:00Z"));
+  assert.match(ics, /BEGIN:VEVENT\r\nUID:resultado-33000167000101-2026-12-31@koiward\.com\r\n/);
+  assert.match(ics, /SUMMARY:Prazo do resultado: PETR4\\, PETR3\r\n/);
+  assert.match(ics, /END:VEVENT\r\nEND:VCALENDAR\r\n$/);
+  for (const l of ics.split("\r\n")) assert.ok(new TextEncoder().encode(l).length <= 75, l);
+  assert.equal(K.icsComResultados("X", [], new Date()), "X");
+});
+
+test("próximo resultado: base velha não tira a empresa do calendário; ano em fevereiro vence no dia 28", () => {
+  const petro = { ref: "2026-09-30", tipo: "12m", cresc: { ini: "2026-01-01" } };
+  const r = K.proximoResultado(petro, "2027-04-05", "2026-12-15");
+  assert.equal(r.estado, "talvez");
+  assert.deepEqual({ ...r.seguinte }, { periodo: "2027-03-31", tipo: "ITR", prazo: "2027-05-15", estado: "previsto" });
+  const base = { gerado: "2026-12-15", t: { PETR4: "1" }, e: { "1": { n: "PETROBRAS", ...petro } } };
+  const ev = K.eventosResultado(base, ["PETR4"], "2027-04-05", "2027-08-02");
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].data, "2027-05-15");
+  const fev = { ref: "2026-11-30", tipo: "12m", cresc: { ini: "2026-03-01" } };
+  assert.deepEqual({ ...K.proximoResultado(fev, "2026-12-20", "2026-12-20") }, { periodo: "2027-02-28", tipo: "DFP", prazo: "2027-05-28", estado: "previsto" });
+  const ics = K.icsComResultados("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", ev, new Date("2027-04-05T12:00:00Z"), "a1b2c3d4");
+  assert.match(ics, /UID:resultado-1-2027-03-31-a1b2c3d4@koiward\.com\r\n/);
 });

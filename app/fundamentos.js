@@ -179,7 +179,128 @@
     return { total, pais: ordem(pais), setor: ordem(setor) };
   }
 
-  const api = { alocacao, setorCurto, linhasComparacao, daEua, crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
+  // ---------- próximo resultado (prazos da Resolução CVM 80) ----------
+  // ITR: até 45 dias depois do fim do trimestre. DFP: até 3 meses depois do fim do ano social.
+  // É o prazo-limite da regra, não a data marcada pela empresa (que costuma entregar antes).
+  const DIA = 86400000;
+  const fimDoMes = (a, m) => new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10); // m de 1 a 12
+  const somaDias = (iso, n) => new Date(Date.parse(iso) + n * DIA).toISOString().slice(0, 10);
+  function somaMeses(iso, n) {
+    const a = +iso.slice(0, 4), m = +iso.slice(5, 7), d = +iso.slice(8, 10);
+    const alvo = new Date(Date.UTC(a, m - 1 + n, 1));
+    const ultimo = +fimDoMes(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1).slice(8, 10);
+    // Prazo em meses vence no dia de mesmo número (31/12 + 3 meses = 31/03; 28/02 + 3 = 28/05);
+    // se o mês não tem esse dia, fica o último dia do mês (conservador: nunca depois do prazo).
+    return new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth(), Math.min(d, ultimo))).toISOString().slice(0, 10);
+  }
+  /** Mês (1 a 12) em que fecha o ano social da empresa. Sem pista, dezembro (a grande maioria). */
+  function mesFimAno(e) {
+    if (e.tipo === "ano" && e.fimDre) return +e.fimDre.slice(5, 7);
+    const ini = e.cresc && e.cresc.ini;
+    if (ini) return ((+ini.slice(5, 7) + 10) % 12) + 1;
+    return 12;
+  }
+  /**
+   * O próximo demonstrativo que a empresa deve à CVM, com o prazo-limite.
+   * `gerado` é o dia em que a base foi montada: o que venceu antes dele e não está na base ficou para trás.
+   * estado: "previsto" (prazo ainda não chegou), "talvez" (venceu depois de a base ser montada:
+   * pode já ter saído) ou "pendente" (venceu antes de a base ser montada e não estava nela).
+   * Quando o primeiro prazo já passou, `seguinte` traz o próximo que ainda vai vencer (para o calendário,
+   * que não deve perder a empresa só porque a base envelheceu).
+   */
+  function proximoResultado(e, hoje, gerado) {
+    if (!e || !e.ref || !/^\d{4}-\d{2}-\d{2}$/.test(e.ref)) return null;
+    const fimAno = mesFimAno(e);
+    const depois = (ref) => {
+      const alvo = somaMeses(ref.slice(0, 7) + "-01", 3);
+      const periodo = fimDoMes(+alvo.slice(0, 4), +alvo.slice(5, 7));
+      const tipo = +periodo.slice(5, 7) === fimAno ? "DFP" : "ITR";
+      return { periodo, tipo, prazo: tipo === "DFP" ? somaMeses(periodo, 3) : somaDias(periodo, 45) };
+    };
+    const primeiro = depois(e.ref);
+    // Um dia de folga: a entrega do último dia pode não ter entrado na base montada naquele dia.
+    const estado = gerado && somaDias(primeiro.prazo, 1) < gerado ? "pendente" : primeiro.prazo < hoje ? "talvez" : "previsto";
+    const r = { ...primeiro, estado };
+    if (estado !== "previsto") {
+      let p = primeiro;
+      for (let i = 0; i < 8 && p.prazo < hoje; i++) p = depois(p.periodo);
+      if (p.prazo >= hoje) r.seguinte = { ...p, estado: "previsto" };
+    }
+    return r;
+  }
+  /** "resultado do trimestre até set/2026" ou "balanço do ano até dez/2026". */
+  const nomeResultado = (r) => (r.tipo === "DFP" ? "balanço do ano até " : "resultado do trimestre até ") + mesAno(r.periodo);
+
+  /**
+   * Eventos de calendário com o prazo do próximo resultado das empresas da B3 que a pessoa tem.
+   * Só o que ainda vai vencer dentro da janela [hoje, ate]; empresa repetida (ON e PN) vira um evento só.
+   */
+  function eventosResultado(base, tickers, hoje, ate) {
+    if (!base || !base.e || !base.t) return [];
+    const por = new Map();
+    for (const t of tickers) {
+      const cnpj = base.t[t];
+      const e = cnpj && base.e[cnpj];
+      if (!e) continue;
+      if (!por.has(cnpj)) por.set(cnpj, { e, cnpj, codigos: [] });
+      if (!por.get(cnpj).codigos.includes(t)) por.get(cnpj).codigos.push(t);
+    }
+    const ev = [];
+    for (const { e, cnpj, codigos } of por.values()) {
+      const p = proximoResultado(e, hoje, base.gerado);
+      const r = p && (p.estado === "previsto" ? p : p.seguinte);
+      if (!r || r.prazo > ate) continue;
+      ev.push({
+        data: r.prazo, tipo: "resultado", valor: null,
+        titulo: "Prazo do resultado: " + codigos.join(", "),
+        detalhe: e.n + ": último dia que a CVM dá para o " + nomeResultado(r) + ". A empresa pode entregar antes.",
+        chave: "resultado-" + cnpj.replace(/\D/g, "") + "-" + r.periodo,
+      });
+    }
+    return ev.sort((a, b) => a.data.localeCompare(b.data) || a.titulo.localeCompare(b.titulo));
+  }
+
+  /** Junta os eventos do motor com os de resultado, na mesma ordem que o motor usa (atrasados primeiro). */
+  function juntarEventos(motor, extra) {
+    return [...(motor || []), ...(extra || [])].sort((a, b) => (!!a.atrasado === !!b.atrasado ? a.data.localeCompare(b.data) : a.atrasado ? -1 : 1));
+  }
+
+  /**
+   * Põe os eventos de resultado no .ics do motor, antes do END:VCALENDAR, no mesmo formato do motor
+   * (data inteira, aviso às 9h, linhas dobradas em 75 octetos, UID estável).
+   */
+  function icsComResultados(ics, eventos, agora, sufixo) {
+    if (!ics || !eventos || !eventos.length || ics.indexOf("END:VCALENDAR") < 0) return ics;
+    const quando = agora || new Date();
+    const carimbo = quando.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const sequencia = Math.floor(quando.getTime() / 60000) - 29000000;
+    const esc = (s) => String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n");
+    const enc = new TextEncoder();
+    const dobrar = (linha) => {
+      if (enc.encode(linha).length <= 75) return linha;
+      const partes = []; let atual = "", tam = 0;
+      for (const ch of linha) {
+        const n = enc.encode(ch).length;
+        if (tam + n > (partes.length ? 74 : 75)) { partes.push(atual); atual = ""; tam = 0; }
+        atual += ch; tam += n;
+      }
+      partes.push(atual);
+      return partes.join("\r\n ");
+    };
+    const linhas = [];
+    for (const e of eventos) {
+      const d = e.data.replace(/-/g, "");
+      const fim = somaDias(e.data, 1).replace(/-/g, "");
+      linhas.push("BEGIN:VEVENT", "UID:" + e.chave + (sufixo ? "-" + sufixo : "") + "@koiward.com", "DTSTAMP:" + carimbo, "SEQUENCE:" + sequencia,
+        "DTSTART;VALUE=DATE:" + d, "DTEND;VALUE=DATE:" + fim,
+        "SUMMARY:" + esc(e.titulo), "DESCRIPTION:" + esc(e.detalhe), "TRANSP:TRANSPARENT",
+        "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:PT9H", "DESCRIPTION:" + esc(e.titulo), "END:VALARM", "END:VEVENT");
+    }
+    const i = ics.lastIndexOf("END:VCALENDAR");
+    return ics.slice(0, i) + linhas.map(dobrar).join("\r\n") + "\r\n" + ics.slice(i);
+  }
+
+  const api = { proximoResultado, nomeResultado, eventosResultado, juntarEventos, icsComResultados, alocacao, setorCurto, linhasComparacao, daEua, crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
   if (typeof module === "object" && module.exports) module.exports = api;
   else raiz.KoiwardFund = api;
 })(typeof window !== "undefined" ? window : globalThis);

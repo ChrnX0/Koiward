@@ -1735,7 +1735,7 @@ desdobrar(corpo = {}) {
     if (atrasou) notas.push("Os proventos ainda estão chegando da brapi. Abra a Carteira de novo daqui a pouco para vê-los aqui.");
     if (cal.eventos.some((e) => e.tipo === "renda-fixa")) for (const a of rf?.avisos ?? []) notas.push(a);
     const sufixo = this.uid ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("koiward-cal:" + this.uid)))].slice(0, 4).map((b) => b.toString(16).padStart(2, "0")).join("") : "";
-    return { ...cal, notas: [...cal.notas, ...notas], ics: calendarioIcs(cal.eventos, { agora: new Date(this.agora()), sufixo }) };
+    return { ...cal, notas: [...cal.notas, ...notas], sufixo, ics: calendarioIcs(cal.eventos, { agora: new Date(this.agora()), sufixo }) };
   }
 
   /** O que muda no imposto se a pessoa vender hoje. Não grava nada. */
