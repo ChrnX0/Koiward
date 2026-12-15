@@ -25,6 +25,8 @@ trocar("</head>", `<link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#111317">
 <style>.proto{display:none!important}.nologin .app{grid-template-columns:minmax(0,1fr)!important}</style>
 <script src="/config.js"></script>
+<script src="/aporte.js"></script>
+<script src="/dolar.js"></script>
 </head>`);
 // Dólar: o protótipo traz um valor fixo (const FX=5.42). No app, a ponte põe o dólar
 // do Banco Central; para isso FX vira "let" e a porta ganha fx(valor).
