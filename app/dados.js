@@ -2291,17 +2291,21 @@
       caixa.replaceChildren(titulo, elem("p", { classe: "sub small", texto: "Os números lado a lado precisam de pelo menos duas empresas com demonstrativos na CVM ou na SEC. Cripto, ETFs, fundos e BDRs não entregam." }));
       return;
     }
-    const linhas = K.linhasComparacao(entradas);
+    // Só entra coluna de quem tem demonstrativos (cabe melhor no celular); os outros ficam numa nota.
+    const comNum = entradas.map((x, i) => ({ ...x, i })).filter((x) => x.e);
+    const semNum = entradas.filter((x) => !x.e).map((x) => x.t);
+    const linhas = K.linhasComparacao(comNum);
     const tabela = elem("table", { classe: "small", estilo: "width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums" },
       elem("caption", { estilo: SO_LEITOR, texto: "Números das empresas comparadas, cada coluna um ativo" }),
       elem("thead", {}, elem("tr", {}, elem("th", { scope: "col", estilo: "text-align:left;padding:6px 8px 6px 0" }, elem("span", { estilo: SO_LEITOR, texto: "Indicador" })),
-        ...todos.map((t, i) => elem("th", { scope: "col", estilo: "text-align:right;padding:6px 0 6px 8px;white-space:nowrap" },
+        ...comNum.map(({ t, i }) => elem("th", { scope: "col", estilo: "text-align:right;padding:6px 0 6px 8px;white-space:nowrap" },
           elem("span", { "aria-hidden": "true", estilo: "display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:" + COR_COMP[i] }), t)))),
       elem("tbody", {}, linhas.map((l) => elem("tr", { estilo: "border-top:1px solid var(--line)" },
         elem("th", { scope: "row", estilo: "text-align:left;font-weight:400;padding:6px 8px 6px 0", classe: "sub" }, l.rotulo),
         ...l.valores.map((v) => elem("td", { estilo: "text-align:right;padding:6px 0 6px 8px", texto: v }))))));
     const fontes = [...precisa].map((q) => (q === "eua" ? "SEC (domínio público)" : "CVM (licença ODbL)")).join(" e ");
     caixa.replaceChildren(titulo, elem("div", { estilo: "overflow-x:auto" }, tabela),
+      semNum.length ? elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: semNum.join(" e ") + (semNum.length > 1 ? " não têm" : " não tem") + " demonstrativos de empresa (cripto, ETF, fundo ou BDR)." }) : "",
       nota("O que cada empresa declarou à " + fontes + "; P/L e P/VP com a cotação das suas chaves. Os períodos podem ser diferentes, como mostra a primeira linha. Não é recomendação de compra ou venda."));
   }
   function vigiarLarguraComp(caixa) {

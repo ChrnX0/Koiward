@@ -132,7 +132,7 @@
     const cel = (f) => entradas.map(({ t, e, preco }) => (e ? f(e, indicadores(e, preco, t), t, preco) : "—"));
     const G = (e, v) => grande(v, e.moeda);
     return [
-      { rotulo: "Período", valores: cel((e) => periodo(e).replace("12 meses até ", "12 m até ").replace("ano fiscal até ", "ano até ")) },
+      { rotulo: "Período", valores: cel((e) => (e.tipo === "12m" ? "12 m até " : "ano até ") + mesAno(e.fimDre).replace(/\/20(\d\d)$/, "/$1")) },
       { rotulo: "Receita", valores: cel((e) => G(e, e.rec)) },
       { rotulo: "Lucro", valores: cel((e) => G(e, e.luc)) },
       { rotulo: "Margem líquida", valores: cel((e, i) => pct(i.margem)) },
