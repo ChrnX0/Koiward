@@ -2,7 +2,7 @@
 // que o próprio aparelho busca quando o motor não traz (app/aparelho.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import vm from "node:vm";
 
 const raiz = new URL("../", import.meta.url);
@@ -100,7 +100,8 @@ test("a ponte corrige e apaga lançamentos pelas rotas do motor, com desfazer de
   const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
   assert.match(ponte, /api\("PATCH", "\/api\/lancamentos\/" \+ l\.id, \{ tipo: v\.tipo, data: v\.data, quantidade: v\.quantidade, preco: v\.preco/);
   // apagar não pergunta antes: apaga e oferece desfazer, refazendo o mesmo lançamento
-  assert.match(ponte, /api\("DELETE", "\/api\/lancamentos\/" \+ l\.id\)[\s\S]{0,200}toast\("Apagado: "[\s\S]{0,120}api\("POST", "\/api\/lancamentos"/);
+  // desfazer volta pelo lote (o motor refaz a posição em ordem de data) e guarda a origem de antes
+  assert.match(ponte, /api\("DELETE", "\/api\/lancamentos\/" \+ l\.id\)[\s\S]{0,400}toast\("Apagado: "[\s\S]{0,120}api\("POST", "\/api\/lancamentos\/lote", \{ lancamentos: \[[^\]]*\], origem: l\.origem \|\| "app", carteira: l\.carteira/);
 });
 
 test("a Carteira mostra a estimativa de IR do motor e deixa a pessoa dizer a classe de ativo final 11", () => {
@@ -140,7 +141,9 @@ test("a Carteira mostra proventos, deixa lançar e apagar, e importa a Movimenta
   assert.match(ponte, /api\("GET", "\/api\/proventos"\)/);
   assert.match(ponte, /api\("POST", "\/api\/proventos\/lote", \{ proventos: lista, origem: "b3", carteira: carteiraDeLancar\(\) \}\)/);
   assert.match(ponte, /if \(window\.KoiwardXlsx\.tipoDeExtrato\(abas\) === "movimentacao"\) \{ await importarProventos\(abas\); return; \}/);
-  assert.match(ponte, /api\("DELETE", "\/api\/proventos\/" \+ x\.id\)[\s\S]{0,200}Desfazer|api\("DELETE", "\/api\/proventos\/" \+ x\.id\)[\s\S]{0,300}api\("POST", "\/api\/proventos"/);
+  assert.match(ponte, /api\("DELETE", "\/api\/proventos\/" \+ x\.id\)[\s\S]{0,400}api\("POST", "\/api\/proventos\/lote", \{ proventos: \[[^\]]*\], origem: x\.origem \|\| "app", carteira: x\.carteira/);
+  // desfazer um provento recém-lançado apaga pelo id que o motor devolveu, nunca por busca
+  assert.match(ponte, /const id = r\.res && r\.res\.ids && r\.res\.ids\[0\];[\s\S]{0,300}api\("DELETE", "\/api\/proventos\/" \+ id\)/);
 });
 
 test("a Carteira deixa escolher e criar carteiras; lançar vai para a escolhida; a foto do dia é só de todas juntas", () => {
@@ -188,8 +191,8 @@ test("a Carteira compara com a pessoa seguindo os próprios alvos, com os alvos 
 });
 
 test("nenhuma janela do navegador (prompt, confirm, alert): tudo em folhas do app", () => {
-  for (const arq of ["app/dados.js", "app/social.js", "app/facil.js"]) {
+  for (const arq of ["app/dados.js", "app/social.js", "app/facil.js", "app/aporte.js", "app/exportar.js"].filter((a) => existsSync(new URL("../" + a, import.meta.url)))) {
     const src = readFileSync(new URL("../" + arq, import.meta.url), "utf8");
-    assert.doesNotMatch(src, /window\.(prompt|confirm|alert)\(/, arq);
+    assert.doesNotMatch(src, /(^|[^.\w$])(prompt|confirm|alert)\(|window\.(prompt|confirm|alert)\(/, arq);
   }
 });

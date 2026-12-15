@@ -47,6 +47,7 @@ const cdp = (method, params = {}) => new Promise((ok, falha) => {
   pendentes.set(id, { ok, falha, relogio }); ws.send(JSON.stringify({ id, method, params }));
 });
 await cdp("Page.enable"); await cdp("Runtime.enable");
+await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "window.__erros=[];addEventListener('error',e=>window.__erros.push(e.message));addEventListener('unhandledrejection',e=>window.__erros.push(String(e.reason)))" });
 
 const p = {
   async ir(url, { largura, altura, celular }) {
@@ -54,7 +55,6 @@ const p = {
     await cdp("Emulation.setTouchEmulationEnabled", celular ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
     await cdp("Emulation.setFocusEmulationEnabled", { enabled: true }); // sem janela, a página não recebe foco sozinha
     await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }, { name: "prefers-reduced-motion", value: "reduce" }] });
-    await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "window.__erros=[];addEventListener('error',e=>window.__erros.push(e.message));addEventListener('unhandledrejection',e=>window.__erros.push(String(e.reason)))" });
     await cdp("Page.navigate", { url });
     await espera(1800);
   },
@@ -135,7 +135,7 @@ const CENAS = [
     conferir(achou, "a Carteira tem o botão Lançar provento"); await espera(500);
     conferir(await p.js("return document.getElementById('sht')?.textContent||''") === "Lançar provento", "o botão abre uma folha do app, sem janela do navegador");
     await p.escrever("hglg"); await espera(300); await p.tecla("Enter"); await espera(300);
-    conferir(await p.js("return document.querySelector('[data-kwf-escolha=tipo] [aria-pressed=true]')?.dataset.v") === "rendimento", "escolher um FII marca Rendimento sozinho");
+    conferir(await p.js("return document.querySelector('[data-kwf-escolha=tipo] [aria-checked=true]')?.dataset.v") === "rendimento", "escolher um FII marca Rendimento sozinho");
     conferir(/^\d{4}-\d{2}-\d{2}$/.test(await p.js("return document.querySelector('#shp input[type=date]')?.value||''")), "a data já vem com hoje"); }],
   ["14-meta-folha", async () => { await p.js("location.hash='carteira'"); await espera(1500);
     const achou = await p.js("const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Nova meta');if(b){b.scrollIntoView();b.click();}return !!b");
@@ -159,9 +159,9 @@ for (const [nome, passos, op = {}] of CENAS) {
     await semear(palco);
     const srv = await servir(palco, ++porta);
     try {
+      dialogos.length = 0;
       await p.ir(`http://127.0.0.1:${porta}/#inicio`, medida);
       if (testar) console.log(`# ${nome} (${tam})`);
-      dialogos.length = 0;
       await passos();
       conferir(!dialogos.length, "nenhuma janela do navegador apareceu" + (dialogos.length ? ": " + dialogos.join(" | ") : ""));
       await p.foto(`${nome}-${tam}`);

@@ -53,7 +53,11 @@ test("proventos: lote sem repetidos, recebidos e próximos separados, totais por
   assert.deepEqual([r1.importados, r1.repetidos], [3, 0]);
   const r2 = (await pedir("POST", "/api/proventos/lote", { proventos: JSON.parse(JSON.stringify(proventos)), origem: "b3" })).json;
   assert.deepEqual([r2.importados, r2.repetidos], [0, 3]);
-  assert.equal((await pedir("POST", "/api/proventos", { ativo: "TAEE11", tipo: "dividendo", data: "2026-11-20", valor: 20.5 })).status, 200);
+  const novo = await pedir("POST", "/api/proventos", { ativo: "TAEE11", tipo: "dividendo", data: "2026-11-20", valor: 20.5 });
+  assert.equal(novo.status, 200);
+  assert.equal(novo.json.ids.length, 1); // o app desfaz por este id
+  assert.equal((await pedir("POST", "/api/proventos", { ativo: "TAEE11", tipo: "dividendo", data: "2026-11-20", valor: 20.5 })).json.ids.length, 0); // repetido não entra
+  assert.equal(r1.ids.length, 3);
   assert.equal((await pedir("POST", "/api/proventos", { ativo: "TAEE11", tipo: "bonus", data: "2026-11-20", valor: 1 })).status, 400);
   assert.equal((await pedir("POST", "/api/proventos", { ativo: "TAEE11", tipo: "dividendo", data: "20/11/2026", valor: 1 })).status, 400);
   assert.equal((await pedir("POST", "/api/proventos", { ativo: "TAEE11", tipo: "dividendo", data: "2026-11-20", valor: -1 })).status, 400);

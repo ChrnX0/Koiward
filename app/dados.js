@@ -301,10 +301,12 @@
         // Apaga na hora e oferece desfazer (refaz o mesmo lançamento), em vez de perguntar antes.
         apagar.disabled = true;
         try {
+          const descricao = texto.textContent;
           await api("DELETE", "/api/lancamentos/" + l.id);
-          depoisDeMudar(ativo);
-          toast("Apagado: " + texto.textContent + ".", async () => {
-            try { await api("POST", "/api/lancamentos", { ativo: l.ativo, tipo: l.tipo, quantidade: l.quantidade, preco: l.preco, data: l.data, taxas: l.taxas || 0, moeda: l.moeda, carteira: l.carteira || "principal" }); toast("Lançamento de volta."); depoisDeMudar(ativo); }
+          await depoisDeMudar(ativo); // o aviso de desfazer vem depois, para nenhum outro aviso cobri-lo
+          // Volta pelo lote: o motor refaz a posição na ordem das datas e guarda a origem de antes.
+          toast("Apagado: " + descricao + ".", async () => {
+            try { await api("POST", "/api/lancamentos/lote", { lancamentos: [{ ativo: l.ativo, tipo: l.tipo, quantidade: l.quantidade, preco: l.preco, data: l.data, taxas: l.taxas || 0, moeda: l.moeda }], origem: l.origem || "app", carteira: l.carteira || "principal" }); toast("Lançamento de volta."); depoisDeMudar(ativo); }
             catch (e) { toast("Não consegui desfazer: " + e.message); }
           });
         } catch (e) { apagar.disabled = false; toast("O motor não aceitou: " + e.message); }
@@ -433,7 +435,7 @@
     simulacoes.delete(ativo);
     const a = A[ativo];
     if (a) { a.real = 0; a.pede = 0; } // a posição mudou: recota e recalcula
-    carregar();
+    return carregar();
   }
   // ---------- imposto de renda (estimativa do motor, na página da Carteira) ----------
   let ir = null; // resposta de /api/ir, ou "carregando"
@@ -512,13 +514,15 @@
         ap.type = "button"; ap.className = "btn sm"; ap.textContent = "Apagar";
         ap.addEventListener("click", async () => {
           // Vazia: apaga e oferece desfazer (cria de novo com o mesmo nome).
+          if (ap.disabled) return;
+          ap.disabled = true;
           try {
             await api("DELETE", "/api/carteiras/" + atual.id); carteiras = null; mudarCarteira("todas");
             toast("Carteira " + atual.nome + " apagada.", async () => {
               try { const c = await api("POST", "/api/carteiras", { nome: atual.nome, instituicao: atual.instituicao || undefined }); carteiras = null; mudarCarteira(c.id); }
               catch (e) { toast("Não consegui desfazer: " + e.message); }
             });
-          } catch (e) { toast("O motor não aceitou: " + e.message); }
+          } catch (e) { ap.disabled = false; toast("O motor não aceitou: " + e.message); }
         });
         caixa.append(ap);
       }
@@ -951,7 +955,7 @@
         try {
           await api("DELETE", "/api/proventos/" + x.id); proventos = null; historico = null; render();
           toast("Provento de " + x.ativo + " de " + dataBr(x.data) + " apagado.", async () => {
-            try { await api("POST", "/api/proventos", { ativo: x.ativo, tipo: x.tipo, data: x.data, valor: x.valor, moeda: x.moeda || "BRL", ...(x.quantidade ? { quantidade: x.quantidade } : {}), carteira: x.carteira || "principal" }); proventos = null; historico = null; render(); toast("Provento de volta."); }
+            try { await api("POST", "/api/proventos/lote", { proventos: [{ ativo: x.ativo, tipo: x.tipo, data: x.data, valor: x.valor, moeda: x.moeda || "BRL", ...(x.quantidade ? { quantidade: x.quantidade } : {}) }], origem: x.origem || "app", carteira: x.carteira || "principal" }); proventos = null; historico = null; render(); toast("Provento de volta."); }
             catch (e) { toast("Não consegui desfazer: " + e.message); }
           });
         } catch (e) { b.disabled = false; toast("O motor não aceitou: " + e.message); }
@@ -969,7 +973,7 @@
     // FII paga "rendimento"; o resto começa em dividendo. O tipo muda sozinho ao escolher o ativo.
     const tipoDe = (it) => (it.k === "FII" ? "rendimento" : "dividendo");
     const moedaDoAtivo = (t) => (mercado(t) === "B3" ? "BRL" : "USD");
-    const marcar = (tipo) => document.querySelectorAll('[data-kwf-escolha="tipo"] button').forEach((b) => { const on = b.dataset.v === tipo; b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-checked", String(on)); });
+    const marcar = (tipo) => window.KW.marcarEscolha && window.KW.marcarEscolha("tipo", tipo);
     const r = await window.KW.formulario({
       titulo: "Lançar provento",
       texto: "Valor como caiu na conta. O JCP já vem com o imposto retido (17,5% desde 2026).",
@@ -980,17 +984,16 @@
         { id: "valor", rotulo: "Valor recebido", tipo: "dinheiro", obrigatorio: true, placeholder: "0,00", validar: (v) => (v > 0 ? "" : "O valor precisa ser maior que zero.") },
       ],
       botao: "Lançar provento", erro: "O motor não aceitou",
-      enviar: (v) => api("POST", "/api/proventos", { ativo: v.ativo, tipo: v.tipo, data: v.data, valor: v.valor, moeda: moedaDoAtivo(v.ativo), carteira: carteiraDeLancar() }).then(() => v),
+      enviar: async (v) => ({ ...v, moeda: moedaDoAtivo(v.ativo), res: await api("POST", "/api/proventos", { ativo: v.ativo, tipo: v.tipo, data: v.data, valor: v.valor, moeda: moedaDoAtivo(v.ativo), carteira: carteiraDeLancar() }) }),
     });
     if (!r) return;
     proventos = null; historico = null; render();
-    toast("Provento lançado: " + r.ativo + ", " + brl(r.valor) + " em " + dataBr(r.data) + ".", async () => {
-      try {
-        const { recebidos = [], proximos = [] } = await api("GET", "/api/proventos");
-        const x = [...recebidos, ...proximos].find((p) => p.ativo === r.ativo && p.tipo === r.tipo && p.data === r.data && Math.abs(p.valor - r.valor) < 0.005);
-        if (x) await api("DELETE", "/api/proventos/" + x.id);
-        proventos = null; historico = null; render(); toast("Provento desfeito.");
-      } catch (e) { toast("Não consegui desfazer: " + e.message); }
+    const valorTxt = (r.moeda === "BRL" ? brl(r.valor) : "US$ " + Number(r.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    const id = r.res && r.res.ids && r.res.ids[0];
+    if (!id) { toast("Esse provento de " + r.ativo + " já estava lançado."); return; }
+    toast("Provento lançado: " + r.ativo + ", " + valorTxt + " em " + dataBr(r.data) + ".", async () => {
+      try { await api("DELETE", "/api/proventos/" + id); proventos = null; historico = null; render(); toast("Provento desfeito."); }
+      catch (e) { toast("Não consegui desfazer: " + e.message); }
     });
   }
 
@@ -1108,9 +1111,13 @@
       const apagar = document.createElement("button");
       apagar.type = "button"; apagar.className = "btn sm"; apagar.style.marginTop = "6px"; apagar.textContent = "Apagar meta";
       apagar.addEventListener("click", async () => {
+        // O motor só cria meta com prazo a partir do mês que vem: meta vencida não tem desfazer, então pergunta antes.
+        const semVolta = !(String(m.prazo) > mesDeHoje());
+        if (semVolta && !(await window.KW.confirmar({ titulo: "Apagar a meta " + m.nome + "?", texto: "O prazo dela já chegou, então não dá para desfazer depois.", botao: "Apagar", perigo: true }))) return;
         apagar.disabled = true;
         try {
           await api("DELETE", "/api/metas/" + m.id); metas = null; render();
+          if (semVolta) { toast("Meta " + m.nome + " apagada."); return; }
           toast("Meta " + m.nome + " apagada.", async () => {
             try { await api("POST", "/api/metas", { nome: m.nome, alvo: m.alvo, prazo: m.prazo, aporte: m.aporte || 0, ...(m.inicial != null ? { inicial: m.inicial } : {}) }); metas = null; render(); toast("Meta de volta."); }
             catch (e) { toast("Não consegui desfazer: " + e.message); }
@@ -1134,8 +1141,11 @@
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
   }
 
+  // Mês de agora no horário de Brasília (o motor confere o prazo nesse horário).
+  function mesDeHoje() { return new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 7); }
+
   async function novaMeta() {
-    const agora = new Date().toISOString().slice(0, 7);
+    const agora = mesDeHoje();
     const r = await window.KW.formulario({
       titulo: "Nova meta",
       texto: "O app simula no CDI quanto falta e quanto pôr por mês. É conta, não promessa.",
@@ -1894,7 +1904,7 @@
       try { localStorage.clear(); } catch { /* segue */ }
       if (!semLogin) { try { await auth.mod.signOut(auth.instancia); } catch { /* segue */ } }
       // Folha do app no lugar do alerta do navegador; qualquer saída leva ao início.
-      await window.KW.confirmar(semLogin
+      if (window.KW) await window.KW.confirmar(semLogin
         ? { titulo: "Conta apagada", texto: "Os seus dados e o seu login no Koiward não existem mais.", botao: "Ir para o início", sozinho: true }
         : { titulo: "Dados apagados", texto: "O login do Google no Koiward continuou. Se entrar de novo, começa uma conta vazia. Para tirar o acesso do Koiward à sua conta Google, vá nas configurações da conta Google, em apps de terceiros conectados.", botao: "Ir para o início", sozinho: true });
       location.replace("/");
