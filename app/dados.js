@@ -919,6 +919,33 @@
     catch (e) { toast("O motor não aceitou: " + e.message); }
   }
 
+  // ---------- peças comuns dos quadros da carteira ----------
+  // Montam DOM com textContent (nada de HTML vindo de fora) e usam as classes do app (.hd, .kv, .lbl, .banner, .field).
+  function elem(tag, props, ...filhos) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null || v === false) continue;
+      if (k === "texto") e.textContent = v;
+      else if (k === "classe") e.className = v;
+      else if (k === "estilo") e.style.cssText = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? "" : v);
+    }
+    for (const f of filhos.flat()) if (f != null && f !== false) e.append(f instanceof Node ? f : document.createTextNode(String(f)));
+    return e;
+  }
+  const cabecalho = (titulo, direita) => elem("div", { classe: "hd" }, elem("h2", { texto: titulo }), direita ? elem("span", { classe: "lbl", texto: direita }) : null);
+  const numeros = (itens) => elem("div", { classe: "kv", estilo: "grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:4px" },
+    itens.filter(Boolean).map(([rotulo, valor, legenda, cls]) => elem("div", {}, elem("span", { texto: rotulo }), elem("strong", { texto: valor, classe: cls }), legenda ? elem("span", { texto: legenda }) : null)));
+  const nota = (texto) => elem("p", { classe: "note", estilo: "margin-top:12px", texto });
+  const linha = (esquerda, sub, direita, subDireita, acao) => elem("div", { classe: "hold", estilo: "grid-template-columns:minmax(0,1fr) auto" },
+    elem("div", {}, elem("div", { classe: "tk", texto: esquerda }), sub ? elem("div", { classe: "sub small", texto: sub }) : null),
+    elem("div", { estilo: "text-align:right" }, elem("div", { classe: "money", estilo: "font-weight:600", texto: direita }), subDireita ? elem("div", { classe: "sub small", texto: subDireita }) : null),
+    acao ? elem("div", { estilo: "grid-column:1/-1;display:flex;gap:6px;margin-top:-4px" }, acao) : null);
+  const botao = (texto, aoClicar, cls = "btn sm") => elem("button", { type: "button", classe: cls, texto, onclick: aoClicar });
+  const carregando = (caixa, titulo) => { caixa.replaceChildren(cabecalho(titulo), elem("p", { classe: "sub small", texto: "Carregando…", "aria-live": "polite" })); };
+  const diaMes = (iso) => iso ? +iso.slice(8, 10) + " " + NOME_MES[+iso.slice(5, 7) - 1] + (iso.slice(0, 4) !== String(new Date().getFullYear()) ? " " + iso.slice(0, 4) : "") : "sem data";
+
   // ---------- agenda de proventos ----------
   // Com a chave da brapi da pessoa: o que vem por aí, o que já caiu e falta lançar, e os últimos 12 meses.
   let agendaProv = null;
@@ -926,11 +953,7 @@
     if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
     const main = document.getElementById("main");
     if (!main || main.querySelector("#tw-agenda")) return;
-    const caixa = document.createElement("div");
-    caixa.id = "tw-agenda";
-    caixa.className = "surf";
-    caixa.style.marginTop = "14px";
-    caixa.hidden = true;
+    const caixa = elem("section", { id: "tw-agenda", classe: "surf", estilo: "margin-top:14px", hidden: true });
     main.append(caixa);
     const desenhar = () => { if (caixa.isConnected) preencherAgenda(caixa); };
     if (agendaProv === null) {
@@ -940,47 +963,56 @@
     desenhar();
   }
 
+  const NOME_TIPO = { dividendo: "Dividendo", jcp: "JCP", rendimento: "Rendimento", juros: "Juros", outro: "Provento" };
   function preencherAgenda(caixa) {
-    caixa.replaceChildren();
     const a = agendaProv;
     if (a === "carregando" || a === null) { caixa.hidden = true; return; }
-    const nada = !a.proximos.length && !a.faltando.length && !a.doze.length;
-    if (nada && !a.semChave) { caixa.hidden = true; return; }
+    if (!a.semChave && !a.proximos.length && !a.faltando.length && !a.doze.length && !(a.avisos || []).length) { caixa.hidden = true; return; }
     caixa.hidden = false;
-    const p = (texto, cls) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "6px"; caixa.append(e); return e; };
-    const h = document.createElement("h2"); h.textContent = "Agenda de proventos"; caixa.append(h);
-    if (a.semChave) { p("Com a sua chave da brapi (grátis, em Ajustes > Fontes), o Koiward mostra os proventos anunciados com a data-com e os que já caíram e faltam lançar.", "sub small"); return; }
-    const nomeTipo = { dividendo: "Dividendo", jcp: "JCP", rendimento: "Rendimento", outro: "Provento" };
-    if (a.proximos.length) {
-      const s = document.createElement("h3"); s.textContent = "Anunciados"; s.style.marginTop = "12px"; caixa.append(s);
-      for (const x of a.proximos) p(x.ativo + " · " + nomeTipo[x.tipo] + ": " + brl(x.liquido) + (x.tipo === "jcp" ? " líquido (" + brl(x.bruto) + " bruto)" : "") +
-        (x.pagamento ? ", paga em " + dataBr(x.pagamento) : ", sem data de pagamento") + ". Data-com " + dataBr(x.dataCom) +
-        (x.seMantiverAteADataCom ? ", vale para quem tiver as ações ao fim desse dia." : ", com as " + x.quantidade.toLocaleString("pt-BR") + " que você tinha."), "small");
+    caixa.replaceChildren(cabecalho("Proventos que vêm aí", a.semChave ? null : "pela sua chave da brapi"));
+    if (a.semChave) {
+      caixa.append(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Com a sua chave grátis da brapi, o Koiward mostra os proventos anunciados das suas ações e FIIs, com a data-com, e acha os que já caíram e você não lançou." }),
+        elem("p", { classe: "note", estilo: "margin-top:8px", texto: "A chave entra em Ajustes, em Fontes de dados." }));
+      return;
+    }
+    const soma = (l) => l.reduce((t, x) => t + x.liquido, 0);
+    if (a.proximos.length || a.doze.length) {
+      const doze = a.doze.reduce((t, x) => t + x.valor, 0);
+      caixa.append(numeros([
+        a.proximos.length ? ["Anunciados", brl(soma(a.proximos)), a.proximos.length + (a.proximos.length > 1 ? " pagamentos" : " pagamento")] : null,
+        a.doze.length ? ["Últimos 12 meses", brl(doze), "com o que você tem hoje"] : null,
+      ]));
     }
     if (a.faltando.length) {
-      const s = document.createElement("h3"); s.textContent = "Já pagos e não lançados"; s.style.marginTop = "12px"; caixa.append(s);
-      const total = a.faltando.reduce((t, x) => t + x.liquido, 0);
-      p(a.faltando.length + " pagamento" + (a.faltando.length > 1 ? "s" : "") + ", " + brl(total) + " pela quantidade que você tinha em cada data-com:", "small");
-      for (const x of a.faltando.slice(0, 8)) p(x.ativo + " · " + nomeTipo[x.tipo] + " · " + dataBr(x.pagamento) + ": " + brl(x.liquido), "sub small");
-      if (a.faltando.length > 8) p("e mais " + (a.faltando.length - 8) + ".", "sub small");
-      const b = document.createElement("button"); b.type = "button"; b.className = "btn sm"; b.style.marginTop = "8px";
-      b.textContent = "Lançar " + (a.faltando.length > 1 ? "os " + a.faltando.length : "este");
-      b.addEventListener("click", async () => {
-        if (!window.confirm("Lançar " + a.faltando.length + " provento(s), " + brl(total) + " no total? Confira depois com o extrato da corretora.")) return;
-        const lista = a.faltando.map((x) => ({ ativo: x.ativo, tipo: x.tipo === "outro" ? "outro" : x.tipo, data: x.pagamento, valor: x.liquido, quantidade: x.quantidade, moeda: "BRL" }));
+      const total = soma(a.faltando);
+      const lancar = botao("Lançar " + (a.faltando.length > 1 ? "os " + a.faltando.length : "este"), async (ev) => {
+        if (!window.confirm("Lançar " + a.faltando.length + " provento(s), " + brl(total) + " no total? Dá para apagar um por um depois.")) return;
+        ev.target.disabled = true;
+        const lista = a.faltando.map((x) => ({ ativo: x.ativo, tipo: x.tipo, data: x.pagamento, valor: x.liquido, quantidade: x.quantidade, moeda: "BRL" }));
         try { await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi", carteira: "principal" }); agendaProv = null; proventos = null; historico = null; render(); toast("Proventos lançados."); }
-        catch (e) { toast("O motor não aceitou: " + e.message); }
-      });
-      caixa.append(b);
+        catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
+      }, "btn sm pri");
+      caixa.append(elem("div", { classe: "banner sig", estilo: "flex-direction:column;align-items:stretch;margin-top:14px" },
+        elem("div", {}, elem("b", { texto: a.faltando.length + (a.faltando.length > 1 ? " proventos já caíram" : " provento já caiu") + " e não " + (a.faltando.length > 1 ? "estão lançados" : "está lançado") + ": " }), elem("span", { classe: "money", texto: brl(total) })),
+        elem("div", { classe: "sub small", texto: a.faltando.slice(0, 4).map((x) => x.ativo + " " + diaMes(x.pagamento)).join(" · ") + (a.faltando.length > 4 ? " e mais " + (a.faltando.length - 4) : "") + ". Pela quantidade que você tinha em cada data-com." }),
+        elem("div", { estilo: "margin-top:4px" }, lancar)));
+    }
+    if (a.proximos.length) {
+      caixa.append(elem("h3", { estilo: "margin-top:16px", texto: "Anunciados" }));
+      const lista = elem("div", { classe: "list" });
+      for (const x of a.proximos) lista.append(linha(x.ativo + " · " + NOME_TIPO[x.tipo],
+        (x.pagamento ? "paga " + diaMes(x.pagamento) : "sem data de pagamento") + " · data-com " + diaMes(x.dataCom) + (x.seMantiverAteADataCom ? " (vale para quem tiver as cotas ao fim do dia)" : ""),
+        brl(x.liquido), x.tipo === "jcp" ? brl(x.bruto) + " antes do imposto" : x.quantidade.toLocaleString("pt-BR") + " × " + brl(x.valorPorUnidade).replace("R$ ", "R$ ")));
+      caixa.append(lista);
     }
     if (a.doze.length) {
-      const s = document.createElement("h3"); s.textContent = "Últimos 12 meses, com a posição de hoje"; s.style.marginTop = "12px"; caixa.append(s);
-      const total = a.doze.reduce((t, x) => t + x.valor, 0);
-      p("Os proventos pagos nos últimos 12 meses dariam " + brl(total) + " por ano com o que você tem hoje. É o passado, não previsão.", "small");
-      for (const x of [...a.doze].sort((u, v) => v.valor - u.valor).slice(0, 10)) p(x.ativo + ": " + brl(x.valor) + (x.sobreCusto != null ? " · " + pct(x.sobreCusto) + " sobre o que você pagou" : ""), "sub small");
+      caixa.append(elem("h3", { estilo: "margin-top:16px", texto: "Últimos 12 meses, com a posição de hoje" }));
+      const lista = elem("div", { classe: "list" });
+      for (const x of [...a.doze].sort((u, v) => v.valor - u.valor).slice(0, 12)) lista.append(linha(x.ativo, null, brl(x.valor), x.sobreCusto != null ? pct(x.sobreCusto) + " do que você pagou" : null));
+      caixa.append(lista);
     }
-    for (const t of a.avisos || []) p(t, "sub small");
-    p("Dados da brapi, pela sua chave. O JCP sai com o imposto retido estimado (17,5% desde 2026).", "sub small");
+    for (const t of a.avisos || []) caixa.append(elem("p", { classe: "note", estilo: "margin-top:8px", texto: t }));
+    caixa.append(nota("Dados da brapi, pela sua chave, guardados por um dia. Os 12 meses são o passado, não previsão. JCP com 17,5% de imposto retido estimado."));
   }
 
   // ---------- declaração anual ----------
@@ -990,177 +1022,177 @@
     if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
     const main = document.getElementById("main");
     if (!main || main.querySelector("#tw-decl")) return;
-    const caixa = document.createElement("div");
-    caixa.id = "tw-decl";
-    caixa.className = "surf";
-    caixa.style.marginTop = "14px";
+    const caixa = elem("section", { id: "tw-decl", classe: "surf", estilo: "margin-top:14px" });
     main.append(caixa);
     preencherDeclaracao(caixa);
   }
 
   function preencherDeclaracao(caixa) {
-    caixa.replaceChildren();
-    const p = (texto, cls, onde = caixa) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "6px"; onde.append(e); return e; };
-    const botao = (texto, fn, onde = caixa) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn sm"; b.style.marginTop = "8px"; b.style.marginRight = "6px"; b.textContent = texto; b.addEventListener("click", fn); onde.append(b); return b; };
-    const h = document.createElement("h2");
-    h.textContent = "Declaração anual (rascunho)";
-    caixa.append(h);
     const abrir = (ano) => {
       declaracao = "carregando"; preencherDeclaracao(caixa);
       api("GET", "/api/declaracao" + (ano ? "?ano=" + ano : "")).then((j) => { declaracao = j; if (caixa.isConnected) preencherDeclaracao(caixa); })
-        .catch((e) => { declaracao = null; toast("O motor não aceitou: " + e.message); if (caixa.isConnected) preencherDeclaracao(caixa); });
+        .catch((e) => { declaracao = { erro: e.message }; if (caixa.isConnected) preencherDeclaracao(caixa); });
     };
-    if (declaracao === null) {
-      p("Bens e Direitos com o custo em 31/12, proventos separados pela ficha e saldos da renda fixa, prontos para copiar no programa da Receita.", "sub small");
-      botao("Montar o rascunho", () => abrir(null));
+    if (declaracao === "carregando") return carregando(caixa, "Declaração do imposto de renda");
+    caixa.replaceChildren(cabecalho("Declaração do imposto de renda", declaracao && !declaracao.erro ? "rascunho" : null));
+    if (declaracao === null || declaracao.erro) {
+      caixa.append(elem("p", { classe: "sub", texto: "Bens e Direitos com o custo em 31/12, proventos separados pela ficha certa e a renda fixa, prontos para copiar no programa da Receita." }));
+      if (declaracao?.erro) caixa.append(elem("div", { classe: "banner off", role: "alert", texto: "Não deu para montar agora: " + declaracao.erro }));
+      caixa.append(elem("div", { estilo: "margin-top:12px" }, botao("Montar o rascunho", () => abrir(null), "btn sm pri")));
       return;
     }
-    if (declaracao === "carregando") { p("Montando…", "sub small"); return; }
     const d = declaracao;
-    p("Ano-base " + d.ano + ", declaração de " + d.declaracaoDe + (d.previa ? ". Prévia: o ano ainda não acabou." : "."), "sub small");
-    for (const a of d.anosComLancamentos.filter((x) => x !== d.ano)) botao("Ver " + a, () => abrir(a));
-    const copiar = (texto) => { navigator.clipboard?.writeText(texto).then(() => toast("Copiado."), () => toast("Não deu para copiar.")); };
-    const secao = (titulo) => { const e = document.createElement("h3"); e.textContent = titulo; e.style.marginTop = "14px"; caixa.append(e); };
-    const item = (cabeca, linhas, discriminacao) => {
-      const bloco = document.createElement("div");
-      bloco.style.marginTop = "10px";
-      const n = document.createElement("div"); n.style.fontWeight = "600"; n.textContent = cabeca; bloco.append(n);
-      for (const l of linhas) p(l, "sub small", bloco);
-      if (discriminacao) { p("Discriminação: " + discriminacao, "small", bloco); botao("Copiar discriminação", () => copiar(discriminacao), bloco); }
-      caixa.append(bloco);
+    const anos = [...new Set([...d.anosComLancamentos, d.ano])].sort();
+    if (anos.length > 1) caixa.append(elem("div", { classe: "seg", role: "group", "aria-label": "Ano-base", estilo: "margin:2px 0 10px" },
+      anos.map((a) => elem("button", { type: "button", texto: String(a), "aria-pressed": String(a === d.ano), onclick: () => a !== d.ano && abrir(a) }))));
+    caixa.append(elem("p", { classe: "sub small", texto: "Ano-base " + d.ano + ", declaração entregue em " + d.declaracaoDe + "." + (d.previa ? " O ano ainda não acabou: é uma prévia." : "") }));
+    const copiar = (texto, b) => navigator.clipboard?.writeText(texto).then(() => { b.textContent = "Copiado"; setTimeout(() => { b.textContent = "Copiar discriminação"; }, 1600); }, () => toast("Não deu para copiar."));
+    const bem = (titulo, codigo, x) => {
+      const b = botao("Copiar discriminação", (ev) => copiar(x.discriminacao, ev.target), "btn sm q");
+      return elem("div", { classe: "hold", estilo: "grid-template-columns:minmax(0,1fr) auto" },
+        elem("div", {}, elem("div", { classe: "tk", texto: titulo }), elem("div", { classe: "sub small", texto: codigo })),
+        elem("div", { estilo: "text-align:right" }, elem("div", { classe: "money", estilo: "font-weight:600", texto: brl(x.situacaoAtual) }), elem("div", { classe: "sub small money", texto: "31/12/" + (d.ano - 1) + ": " + brl(x.situacaoAnterior) })),
+        elem("p", { classe: "small", estilo: "grid-column:1/-1;margin:0;color:var(--mute)", texto: x.discriminacao }),
+        elem("div", { estilo: "grid-column:1/-1;margin-top:-4px" }, b));
     };
-    const situacao = (x) => "Situação em 31/12/" + (d.ano - 1) + ": " + brl(x.situacaoAnterior) + " · em 31/12/" + d.ano + ": " + brl(x.situacaoAtual);
+    const secao = (titulo, legenda) => { caixa.append(elem("h3", { estilo: "margin-top:18px", texto: titulo }), legenda ? elem("p", { classe: "sub small", texto: legenda }) : null); const l = elem("div", { classe: "list" }); caixa.append(l); return l; };
     if (d.bens.length) {
-      secao("Bens e Direitos: ações, fundos e cripto");
-      for (const b of d.bens) item(b.ativo + " · " + (b.grupo ? "grupo " + b.grupo + ", código " + b.codigo + " (" + b.nomeCodigo + ")" : "grupo e código: escolha no programa"),
-        [situacao(b) + (b.incompleto ? " (faltou o dólar de alguma data)" : "")], b.discriminacao);
+      const l = secao("Bens e Direitos", "Situação em 31/12/" + d.ano + " à direita, pelo custo de compra (não pelo preço de hoje).");
+      for (const b of d.bens) l.append(bem(b.ativo, b.grupo ? "Grupo " + b.grupo + ", código " + b.codigo + " · " + b.nomeCodigo : "Grupo e código: escolha no programa", b));
     }
     if (d.rendaFixa.length) {
-      secao("Bens e Direitos: renda fixa");
-      for (const t of d.rendaFixa) item(t.nome + (t.emissor ? " · " + t.emissor : "") + " · grupo " + t.grupo + ", código " + t.codigo, [situacao(t) + " (estimado na curva)"], t.discriminacao);
+      const l = secao("Renda fixa", "Saldo estimado na curva. Use o do informe do banco, que é o que ele manda à Receita.");
+      for (const t of d.rendaFixa) l.append(bem(t.nome + (t.emissor ? " · " + t.emissor : ""), "Grupo " + t.grupo + ", código " + t.codigo, t));
     }
     if (d.rendimentos.length) {
-      secao("Rendimentos de proventos em " + d.ano);
-      for (const r of d.rendimentos) item(r.ficha + (r.codigo ? ", código " + r.codigo : "") + ": " + brl(r.total),
-        [r.descricao + ". " + Object.entries(r.porAtivo).map(([a, v]) => a + " " + brl(v)).join(" · ")]);
+      const l = secao("Proventos de " + d.ano);
+      for (const r of d.rendimentos) l.append(linha(r.descricao, r.ficha + (r.codigo ? ", código " + r.codigo : ""), brl(r.total),
+        Object.entries(r.porAtivo).slice(0, 4).map(([a, v]) => a + " " + brl(v)).join(" · ") + (Object.keys(r.porAtivo).length > 4 ? "…" : "")));
     }
-    if (!d.bens.length && !d.rendaFixa.length && !d.rendimentos.length) p("Nada para declarar neste ano pelos seus lançamentos.", "sub small");
-    for (const a of d.avisos) p(a, "sub small");
-    p(d.aviso, "sub small");
-    botao("Fechar", () => { declaracao = null; preencherDeclaracao(caixa); });
+    if (!d.bens.length && !d.rendaFixa.length && !d.rendimentos.length) caixa.append(elem("p", { classe: "sub", estilo: "margin-top:10px", texto: "Pelos seus lançamentos, não há nada para declarar em " + d.ano + "." }));
+    for (const a of d.avisos) caixa.append(elem("p", { classe: "note", estilo: "margin-top:8px", texto: a }));
+    caixa.append(nota(d.aviso), elem("div", { estilo: "margin-top:10px" }, botao("Fechar", () => { declaracao = null; preencherDeclaracao(caixa); }, "btn sm q")));
   }
 
   // ---------- renda fixa ----------
   // CDB, LCI, LCA, Tesouro e afins na curva, com imposto estimado e a cobertura do FGC.
   // Fica fora do total e da rentabilidade da carteira, que vêm dos lançamentos de ações e cripto.
-  let rendaFixa = null;
-  const TIPOS_RF = { cdb: "CDB", rdb: "RDB", lci: "LCI", lca: "LCA", lc: "Letra de Câmbio", lcd: "LCD", lh: "Letra Hipotecária", poupanca: "Poupança",
-    debenture: "Debênture", cri: "CRI", cra: "CRA", lf: "Letra Financeira", "tesouro-selic": "Tesouro Selic", "tesouro-ipca": "Tesouro IPCA+", "tesouro-pre": "Tesouro Prefixado", outro: "Outro" };
+  let rendaFixa = null, formRF = false;
+  const TIPOS_RF = { cdb: "CDB", lci: "LCI", lca: "LCA", "tesouro-selic": "Tesouro Selic", "tesouro-ipca": "Tesouro IPCA+", "tesouro-pre": "Tesouro Prefixado",
+    poupanca: "Poupança", rdb: "RDB", lc: "Letra de Câmbio", lcd: "LCD", lh: "Letra Hipotecária", debenture: "Debênture", cri: "CRI", cra: "CRA", lf: "Letra Financeira", outro: "Outro" };
   function quadroRendaFixa() {
     if (!usuario || !ST.real || ST.r !== "carteira") return;
     const main = document.getElementById("main");
     if (!main || main.querySelector("#tw-rf")) return;
-    const caixa = document.createElement("div");
-    caixa.id = "tw-rf";
-    caixa.className = "surf";
-    caixa.style.marginTop = "14px";
+    const caixa = elem("section", { id: "tw-rf", classe: "surf", estilo: "margin-top:14px" });
     main.append(caixa);
     const desenhar = () => { if (caixa.isConnected) preencherRendaFixa(caixa); };
     if (rendaFixa === null) {
       rendaFixa = "carregando";
-      api("GET", "/api/renda-fixa").then((j) => { rendaFixa = j; desenhar(); }).catch(() => { rendaFixa = null; });
+      api("GET", "/api/renda-fixa").then((j) => { rendaFixa = j; desenhar(); }).catch((e) => { rendaFixa = { erro: e.message }; desenhar(); });
     }
     desenhar();
   }
 
+  const taxaTexto = (t) => t.indexador === "cdi" ? String(t.taxa).replace(".", ",") + "% do CDI" : t.indexador === "ipca" ? "IPCA + " + String(t.taxa).replace(".", ",") + "%" : t.indexador === "pre" ? String(t.taxa).replace(".", ",") + "% ao ano" : "poupança";
   function preencherRendaFixa(caixa) {
-    caixa.replaceChildren();
-    const p = (texto, cls, onde = caixa) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "6px"; onde.append(e); return e; };
-    const titulo = document.createElement("h2");
-    titulo.textContent = "Renda fixa";
-    caixa.append(titulo);
-    if (rendaFixa === "carregando" || rendaFixa === null) { p("Carregando…", "sub small"); return; }
-    const visiveis = rendaFixa.titulos.filter((t) => carteiraAtual === "todas" || t.carteira === carteiraAtual);
-    if (!visiveis.length) p("Nenhum título ainda. CDB, LCI, LCA e Tesouro entram aqui, com o rendimento até hoje e o FGC por banco.", "sub small");
+    if (rendaFixa === "carregando" || rendaFixa === null) return carregando(caixa, "Renda fixa");
+    const visiveis = (rendaFixa.titulos || []).filter((t) => carteiraAtual === "todas" || t.carteira === carteiraAtual);
+    const ativos = visiveis.filter((t) => !t.venceu);
+    const s = (k) => ativos.reduce((x, t) => x + t[k], 0);
+    caixa.replaceChildren(cabecalho("Renda fixa", ativos.length ? ativos.length + (ativos.length > 1 ? " títulos" : " título") : null));
+    if (rendaFixa.erro) caixa.append(elem("div", { classe: "banner off", role: "alert", texto: "Não deu para carregar agora: " + rendaFixa.erro }));
+    if (!visiveis.length && !rendaFixa.erro) caixa.append(elem("p", { classe: "sub", texto: "CDB, LCI, LCA e Tesouro entram aqui com o rendimento até hoje, o imposto se resgatasse agora e a garantia do FGC por banco." }));
+    if (ativos.length) caixa.append(numeros([
+      ["Hoje", brl(s("bruto")), "aplicou " + brl(s("aplicado"))],
+      ["Se resgatasse hoje", brl(s("liquido")), "depois de IR e IOF"],
+      rendaFixa.fgc && rendaFixa.fgc.grupos.length ? ["Com garantia do FGC", brl(rendaFixa.fgc.garantido), rendaFixa.fgc.grupos.some((g) => g.descoberto > 0) ? "há valor acima do limite" : "tudo dentro do limite"] : null,
+    ]));
     if (visiveis.length) {
-      const ativos = visiveis.filter((t) => !t.venceu);
-      const s = (k) => ativos.reduce((x, t) => x + t[k], 0);
-      p("Aplicado " + brl(s("aplicado")) + " · hoje " + brl(s("bruto")) + " · líquido se resgatasse hoje " + brl(s("liquido")) + ".");
-    }
-    const taxaTexto = (t) => t.indexador === "cdi" ? pct(t.taxa) + " do CDI" : t.indexador === "ipca" ? "IPCA + " + pct(t.taxa) : t.indexador === "pre" ? pct(t.taxa) + " ao ano" : "poupança";
-    for (const t of visiveis) {
-      const bloco = document.createElement("div");
-      bloco.style.marginTop = "12px";
-      const nome = document.createElement("div");
-      nome.style.fontWeight = "600";
-      nome.textContent = t.nome + (t.emissor ? " · " + t.emissor : "") + " · " + taxaTexto(t);
-      bloco.append(nome);
-      p((t.venceu ? "Venceu em " + dataBr(t.vencimento) + ": " : "Hoje: ") + brl(t.bruto) + " (aplicou " + brl(t.aplicado) + " em " + dataBr(t.data) + ")." +
-        (t.ir || t.iof ? " Imposto se resgatasse hoje: " + brl(t.ir + t.iof) + (t.iof ? " (com IOF)" : "") + ", líquido " + brl(t.liquido) + "." : t.isento ? " Isento de IR." : ""), "sub small", bloco);
-      if (!t.venceu && t.vencimento) p("Vence em " + dataBr(t.vencimento) + ". " + (t.coberto ? "Tem garantia do FGC." : "Sem garantia do FGC."), "sub small", bloco);
-      const apagar = document.createElement("button");
-      apagar.type = "button"; apagar.className = "btn sm"; apagar.style.marginTop = "6px"; apagar.textContent = "Apagar título";
-      apagar.addEventListener("click", async () => {
-        if (!window.confirm("Apagar " + t.nome + (t.emissor ? " (" + t.emissor + ")" : "") + "?")) return;
-        try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
-      });
-      bloco.append(apagar);
-      caixa.append(bloco);
+      const lista = elem("div", { classe: "list", estilo: "margin-top:10px" });
+      for (const t of visiveis) {
+        const sub = [t.emissor, taxaTexto(t), t.venceu ? "venceu " + diaMes(t.vencimento) : t.vencimento ? "vence " + diaMes(t.vencimento) : "sem vencimento"].filter(Boolean).join(" · ");
+        const dir2 = t.venceu ? "valor no vencimento" : t.ir || t.iof ? "líquido " + brl(t.liquido) : t.isento ? "isento de IR" : null;
+        const apagar = botao("Apagar", async () => {
+          if (!window.confirm("Apagar " + t.nome + (t.emissor ? " de " + t.emissor : "") + "?")) return;
+          try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+        }, "btn sm q");
+        lista.append(linha(t.nome, sub, brl(t.bruto), dir2, apagar));
+      }
+      caixa.append(lista);
     }
     const f = rendaFixa.fgc;
     if (f && f.grupos.length) {
-      const h = document.createElement("h3");
-      h.textContent = "Garantia do FGC por instituição";
-      h.style.marginTop = "16px";
-      caixa.append(h);
+      caixa.append(elem("h3", { estilo: "margin-top:18px", texto: "Garantia do FGC por instituição" }));
       for (const g of f.grupos) {
-        p(g.emissor + ": " + brl(g.total) + (g.descoberto > 0 ? ". Passa do limite de R$ 250 mil em " + brl(g.descoberto) + ", que fica sem garantia." : ", dentro do limite de R$ 250 mil."),
-          g.descoberto > 0 ? "small" : "sub small");
+        const cheio = Math.min(1, g.total / f.limitePorInstituicao), passou = g.descoberto > 0;
+        caixa.append(elem("div", { classe: "lg", estilo: "grid-template-columns:minmax(0,1fr) auto" },
+          elem("span", { classe: "tk", texto: g.emissor }),
+          elem("span", { classe: "money" + (passou ? " dn" : ""), estilo: "font-weight:600", texto: brl(g.total) + " de R$ 250 mil" }),
+          elem("div", { classe: "bar", role: "img", "aria-label": Math.round(cheio * 100) + "% do limite", estilo: "grid-column:1/-1;background:var(--s2);border-radius:2px;overflow:hidden" },
+            elem("i", { estilo: "display:block;height:100%;width:" + (cheio * 100).toFixed(1) + "%;background:" + (passou ? "var(--dn)" : "var(--c2, var(--sig))") })),
+          passou ? elem("span", { classe: "small dn", estilo: "grid-column:1/-1", texto: brl(g.descoberto) + " acima do limite ficam sem garantia se a instituição quebrar." }) : null));
       }
-      p("O FGC garante até R$ 250 mil por CPF em cada instituição ou conglomerado, e até R$ 1 milhão no total a cada 4 anos. Use o mesmo nome para bancos do mesmo grupo. Tesouro Direto, debêntures, CRI, CRA e LF não têm FGC.", "sub small");
-      if (f.passaDoTetoGlobal) p("O que está garantido passa de R$ 1 milhão, o teto global do FGC.", "small");
+      if (f.passaDoTetoGlobal) caixa.append(elem("div", { classe: "banner off", texto: "O total garantido passa de R$ 1 milhão, o teto do FGC por pessoa a cada 4 anos." }));
+      caixa.append(nota("Até R$ 250 mil por CPF em cada instituição ou grupo, R$ 1 milhão no total. Use o mesmo nome para bancos do mesmo grupo. Tesouro, debênture, CRI, CRA e LF não têm FGC."));
     }
-    const novo = document.createElement("button");
-    novo.type = "button"; novo.className = "btn sm"; novo.style.marginTop = "12px"; novo.textContent = "Adicionar título";
-    novo.addEventListener("click", novoTitulo);
-    caixa.append(novo);
-    p("Valores na curva, pela taxa contratada, com o CDI e o IPCA publicados. Vender antes do vencimento pode render mais ou menos que isto. Não entra no total nem na rentabilidade da carteira acima.", "sub small");
-    for (const a of rendaFixa.avisos || []) p(a.charAt(0).toUpperCase() + a.slice(1) + ".", "sub small");
+    if (formRF) caixa.append(formularioRF(caixa));
+    else caixa.append(elem("div", { estilo: "margin-top:14px" }, botao("Adicionar título", () => { formRF = true; preencherRendaFixa(caixa); caixa.querySelector("#rf-tipo")?.focus(); }, visiveis.length ? "btn sm" : "btn sm pri")));
+    if (ativos.length) caixa.append(nota("Na curva, pela taxa contratada com o CDI e o IPCA publicados. Vender antes do vencimento pode dar mais ou menos. Não entra no total da carteira lá em cima."));
+    for (const a of rendaFixa.avisos || []) caixa.append(elem("p", { classe: "note", estilo: "margin-top:6px", texto: a.charAt(0).toUpperCase() + a.slice(1) + "." }));
   }
 
-  async function novoTitulo() {
-    const t = (window.prompt("Tipo: CDB, LCI, LCA, LC, RDB, poupança, debênture, CRI, CRA, LF, Tesouro Selic, Tesouro IPCA ou Tesouro Prefixado:", "CDB") || "").trim().toLowerCase()
-      .normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\+/g, "").replace(/\s+/g, "-");
-    const tipo = { "tesouro-ipca": "tesouro-ipca", "tesouro-prefixado": "tesouro-pre", "tesouro-pre": "tesouro-pre", "tesouro-selic": "tesouro-selic", "letra-de-cambio": "lc" }[t] ?? t;
-    if (!TIPOS_RF[tipo]) { if (t) toast("Tipo não reconhecido."); return; }
-    const tesouro = tipo.startsWith("tesouro");
-    const emissor = tesouro ? "Tesouro Nacional" : (window.prompt("Banco ou empresa que emitiu (ex.: Banco Inter):") || "").trim();
-    let indexador = tesouro ? { "tesouro-selic": "cdi", "tesouro-ipca": "ipca", "tesouro-pre": "pre" }[tipo] : tipo === "poupanca" ? "poupanca" : null;
-    if (!indexador) {
-      const i = (window.prompt("Rende quanto? Responda CDI (ex.: 110% do CDI), IPCA (IPCA + taxa) ou PRE (taxa fixa ao ano):", "CDI") || "").trim().toLowerCase();
-      indexador = { cdi: "cdi", ipca: "ipca", pre: "pre", prefixado: "pre" }[i];
-      if (!indexador) { if (i) toast("Responda CDI, IPCA ou PRE."); return; }
-    }
-    let taxa = 0;
-    if (indexador !== "poupanca") {
-      const pergunta = tipo === "tesouro-selic" ? "Percentual do CDI (o Tesouro Selic rende perto de 100%):" : indexador === "cdi" ? "Percentual do CDI (ex.: 110):" : indexador === "ipca" ? "Juro acima do IPCA, % ao ano (ex.: 6,5):" : "Taxa fixa, % ao ano (ex.: 13,2):";
-      taxa = num(window.prompt(pergunta, tipo === "tesouro-selic" ? "100" : "") || "");
-      if (!Number.isFinite(taxa) || (indexador === "cdi" && !(taxa > 0))) return;
-    }
-    const aplicado = num(window.prompt("Quanto aplicou, em reais:") || "");
-    if (!(aplicado > 0)) return;
-    const X = window.KoiwardXlsx;
-    const d = (window.prompt("Data da aplicação (dd/mm/aaaa):", dataBr(hoje())) || "").trim();
-    const data = X ? X.data(d) : null;
-    if (!data) { if (d) toast("Data no formato dd/mm/aaaa."); return; }
-    const v = tipo === "poupanca" ? "" : (window.prompt("Vencimento (dd/mm/aaaa). Deixe vazio se tiver liquidez diária sem prazo:") || "").trim();
-    const vencimento = v ? (X ? X.data(v) : null) : null;
-    if (v && !vencimento) { toast("Vencimento no formato dd/mm/aaaa."); return; }
-    const nome = TIPOS_RF[tipo] + (indexador === "cdi" && tipo !== "tesouro-selic" ? " " + String(taxa).replace(".", ",") + "% CDI" : "");
-    try {
-      await api("POST", "/api/renda-fixa", { tipo, nome, emissor, indexador, taxa, aplicado, data, vencimento, carteira: carteiraDeLancar() });
-      rendaFixa = null; render(); toast("Título adicionado.");
-    } catch (e) { toast("O motor não aceitou: " + e.message); }
+  /** Formulário no próprio quadro: os campos mudam com o tipo (Tesouro não pede banco; poupança não pede taxa). */
+  function formularioRF(caixa) {
+    const campo = (rotulo, entrada, ajuda) => elem("label", { classe: "field" }, elem("span", { texto: rotulo }), entrada, ajuda ? elem("small", { classe: "sub small", texto: ajuda }) : null);
+    const tipo = elem("select", { id: "rf-tipo", name: "tipo" }, Object.entries(TIPOS_RF).map(([v, n]) => elem("option", { value: v, texto: n })));
+    const emissor = elem("input", { name: "emissor", autocomplete: "off", placeholder: "ex.: Banco Inter" });
+    const indexador = elem("select", { name: "indexador" }, elem("option", { value: "cdi", texto: "% do CDI" }), elem("option", { value: "ipca", texto: "IPCA + taxa" }), elem("option", { value: "pre", texto: "Prefixado" }));
+    const taxa = elem("input", { name: "taxa", inputmode: "decimal", autocomplete: "off" });
+    const aplicado = elem("input", { name: "aplicado", inputmode: "decimal", autocomplete: "off", placeholder: "R$", required: true });
+    const data = elem("input", { name: "data", type: "date", value: hoje(), max: hoje(), required: true });
+    const venc = elem("input", { name: "vencimento", type: "date" });
+    const erroEl = elem("div", { classe: "banner off", role: "alert", estilo: "display:none" });
+    const mostrar = (el, sim) => { el.style.display = sim ? "" : "none"; }; // .field e .banner têm display próprio; hidden não basta
+    const cEmissor = campo("Banco ou empresa que emitiu", emissor), cIndex = campo("Como rende", indexador), cTaxa = campo("Taxa", taxa), cVenc = campo("Vencimento", venc, "Deixe vazio se não tiver prazo.");
+    const ajustar = () => {
+      const t = tipo.value, tesouro = t.startsWith("tesouro");
+      if (tesouro) indexador.value = { "tesouro-selic": "cdi", "tesouro-ipca": "ipca", "tesouro-pre": "pre" }[t];
+      mostrar(cEmissor, !tesouro); mostrar(cIndex, !tesouro && t !== "poupanca"); mostrar(cTaxa, t !== "poupanca"); mostrar(cVenc, t !== "poupanca");
+      const i = indexador.value;
+      cTaxa.firstChild.textContent = i === "cdi" ? "Percentual do CDI" : i === "ipca" ? "Juro acima do IPCA (% ao ano)" : "Taxa fixa (% ao ano)";
+      taxa.placeholder = i === "cdi" ? (t === "tesouro-selic" ? "100" : "ex.: 110") : i === "ipca" ? "ex.: 6,5" : "ex.: 13,2";
+      if (t === "tesouro-selic" && !taxa.value) taxa.value = "100";
+    };
+    tipo.addEventListener("change", ajustar); indexador.addEventListener("change", ajustar);
+    const form = elem("form", { estilo: "margin-top:16px;padding-top:16px;border-top:1px solid var(--line)", "aria-label": "Adicionar título de renda fixa", novalidate: true },
+      elem("h3", { estilo: "margin-bottom:10px", texto: "Novo título" }),
+      elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px" },
+        campo("Tipo", tipo), cEmissor, cIndex, cTaxa, campo("Quanto aplicou", aplicado), campo("Data da aplicação", data), cVenc),
+      erroEl,
+      elem("div", { classe: "row", estilo: "gap:8px" }, elem("button", { type: "submit", classe: "btn pri", texto: "Adicionar" }),
+        botao("Cancelar", () => { formRF = false; preencherRendaFixa(caixa); }, "btn q")));
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const t = tipo.value, tesouro = t.startsWith("tesouro");
+      const falha = (m, campoEl) => { erroEl.textContent = m; mostrar(erroEl, true); campoEl?.focus(); };
+      const valor = num(aplicado.value), tx = t === "poupanca" ? 0 : num(taxa.value);
+      if (!tesouro && t !== "poupanca" && !emissor.value.trim()) return falha("Diga o banco ou a empresa: é ele que conta para o FGC.", emissor);
+      if (t !== "poupanca" && !Number.isFinite(tx)) return falha("Falta a taxa.", taxa);
+      if (!(valor > 0)) return falha("Falta quanto você aplicou.", aplicado);
+      if (!data.value) return falha("Falta a data da aplicação.", data);
+      if (venc.value && venc.value <= data.value) return falha("O vencimento tem de ser depois da aplicação.", venc);
+      const idx = t === "poupanca" ? "poupanca" : indexador.value;
+      const nome = TIPOS_RF[t] + (idx === "cdi" && t !== "tesouro-selic" ? " " + String(tx).replace(".", ",") + "% CDI" : idx === "ipca" && !tesouro ? " IPCA+" : idx === "pre" && !tesouro ? " pré" : "");
+      const enviar = form.querySelector("button[type=submit]");
+      enviar.disabled = true; enviar.textContent = "Adicionando…";
+      try {
+        await api("POST", "/api/renda-fixa", { tipo: t, nome, emissor: tesouro ? "Tesouro Nacional" : emissor.value.trim(), indexador: idx, taxa: tx, aplicado: valor, data: data.value, vencimento: venc.value || null, carteira: carteiraDeLancar() });
+        formRF = false; rendaFixa = null; render(); toast("Título adicionado.");
+      } catch (e) { enviar.disabled = false; enviar.textContent = "Adicionar"; falha("O motor não aceitou: " + e.message); }
+    });
+    ajustar();
+    return form;
   }
 
   // ---------- espelho das decisões ----------

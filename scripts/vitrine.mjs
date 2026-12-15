@@ -29,7 +29,14 @@ function funcao(nome) {
 }
 
 const cenarios = JSON.parse(readFileSync(new URL("./vitrine-dados.json", import.meta.url), "utf8"));
-const funcoes = [...new Set(cenarios.flatMap((c) => c.funcoes))].map(funcao).join("\n\n");
+/** Copia um trecho de dados.js entre duas linhas de comentário (inclui a primeira). */
+function trecho(de, ate) {
+  const i = dados.indexOf(de), j = dados.indexOf(ate, i + 1);
+  if (i < 0 || j < 0) throw new Error("trecho não achado: " + de);
+  return dados.slice(i, j);
+}
+const funcoes = [...new Set(cenarios.flatMap((c) => c.funcoes ?? []))].map(funcao).join("\n\n") + "\n" +
+  [...new Set(cenarios.flatMap((c) => (c.trechos ?? []).map((t) => t.join("\u0000"))))].map((t) => trecho(...t.split("\u0000"))).join("\n");
 
 const pagina = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>${css}</style></head><body><main id="main" style="padding:16px"></main>
@@ -38,10 +45,15 @@ const brl = (v) => "R$ " + Number(v || 0).toLocaleString("pt-BR", { minimumFract
 const dataBr = (iso) => String(iso).split("-").reverse().join("/");
 const pct = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%";
 const toast = () => {}; const api = async () => ({}); const render = () => {};
-let carteiraAtual = "todas";
+let carteiraAtual = "todas", usuario = {}, proventos = null, historico = null;
+const ST = { real: true, r: "carteira" };
+const NOME_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const hoje = () => "2026-12-15";
+const num = (x) => parseFloat(String(x).replace(/\./g, "").replace(",", "."));
+const carteiraDeLancar = () => "principal";
 ${funcoes}
 window.desenhar = (c) => { const m = document.getElementById("main"); m.replaceChildren();
-  for (const [k, v] of Object.entries(c.globais || {})) window[k] = v;
+  for (const [k, v] of Object.entries(c.globais || {})) eval(k + " = " + JSON.stringify(v)); // chega nos let do trecho copiado
   const caixa = document.createElement("div"); caixa.className = "surf"; m.append(caixa);
   const r = eval(c.chamada); if (r instanceof Node) caixa.append(r); };
 </script></body></html>`;
