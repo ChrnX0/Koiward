@@ -248,6 +248,38 @@ Pedido do Paulo: "facilidade em tudo... auto completar... o sistema tem q trabal
 - Fora da faixa vira item em Precisa de você, não aviso no celular. Motivo: o motor ainda não calcula o peso da carteira; prometer aviso seria mentir.
 - Desdobramento não mexe nos alertas sozinho; só avisa. Motivo: não dá para saber se o alerta foi criado antes ou depois da data ex.
 
+
+
+
+## 15/12/2026: identidade visual "lago à noite" (thread de design, v10)
+Pedido do Paulo: "tá genericão o design... usa o mobbin.... usa tudo o q der para dar vida ao koiward" e "e tb usa os plugins". Referências e fotos de antes e depois em /mnt/project-files/tickwell-fotos/v10-design.
+- **Diagnóstico do genérico.** Fonte Geist e cinza neutro (o visual padrão de painel da Vercel), todo bloco na mesma caixa arredondada com contorno e título do mesmo peso, botão principal branco igual ao de qualquer app, o koi pequeno e com a mancha da cor errada (âmbar na marca, vermelho no mascote), e o ícone do app ainda era a linha de gráfico do Tickwell.
+- **Ideia única: o koi num lago à noite.** Fundo verde-tinta (#0B1214) no escuro e papel washi (#F3EEE4) no claro, no lugar do cinza. Motivo: o nome é koi + ward (guardião); o lago dá matéria ao tema sem enfeite solto. Referência de calma: N26 e Wealthsimple no Mobbin.
+- **Vermelhão (#EF4B32) só no koi.** É a mancha do koi tancho. Nunca em botão, gráfico ou dado. Motivo: em finanças vermelho lê como perda; o âmbar continua só para "saiu do normal", e alta/baixa ficam em jade e coral.
+- **Duas vozes na tipografia.** Bricolage Grotesque (eixo de tamanho óptico) para tudo o que é interface e número; Newsreader itálico só para a frase do koi no Início ("Nada pede você agora."). Motivo: a frase é a voz do guardião, o resto é dado. A Schibsted Grotesk foi testada e descartada: o "tnum" dela troca ponto e vírgula por versões largas ("0 , 05"); a Bricolage só troca os algarismos (conferido com fonttools).
+- **Menos caixas.** Seção = linha fina em cima e respiro. Caixa só onde há camada de verdade: folhas, a faixa "Precisa de você" (borda âmbar) e grupos de Ajustes. Motivo: proximidade antes de contêiner; caixas iguais eram o principal sinal de "cara de IA".
+- **Patrimônio com R$ pequeno e alto e centavos menores; ondas atrás.** O número é o ponto focal. A onda anima só quando o valor muda de verdade (modo real) e some com "menos movimento". Motivo: movimento que explica mudança, não enfeite.
+- **Botões em pílula, avatares de ativo redondos (seixos), barra de baixo com o botão + redondo.** Motivo: uma forma só (a pedra do lago) no lugar do quadrado arredondado padrão.
+- **Ícone do app novo**: o koi tancho sobre ondas. Paleta padrão renomeada de Grafite para Lago. As outras 11 paletas continuam iguais (as cores que elas não definem não pegam as do Lago).
+- **Arquitetura**: camada app/vida.css + app/vida.js (como o facil.js), com o mínimo de mudança no index.html, para não conflitar com as outras threads e para as telas novas delas herdarem o visual pelas classes compartilhadas.
+- **Revisão independente** (outra sessão, sem ver meu raciocínio) achou 1 grave, 3 importantes e 8 menores; todos corrigidos: frase do koi quebrando em colunas, botão de alternar ilegível desligado, hover preso no toque, esqueletos dos Círculos sumindo, recuo no modo compacto, `:has()` derrubando a regra inteira em navegador antigo, cantos da folha no computador, desfoque de privacidade sem transição, preço ao vivo tremendo, onda disparando na demonstração, paletas herdando cores do Lago, amostra da paleta com o vermelhão.
+- **Ferramentas usadas**: Mobbin (5 buscas, ~50 telas), Stitch (tela de conferência da direção), Figma (arquivo com as cores do Lago em variáveis, escuro e claro), skills no-ai-design-slop, design-elevation, mobbin:search e best-practices.
+
+### Rodada 2 do design (15/12): cor e movimento
+Pedido do Paulo: "falta cor... COR, falta animação, falta transição". Vale só na paleta Lago; as outras 11 paletas ficam como estavam, menos o movimento.
+- **Os três koi do lago viram as cores das classes**: asagi turquesa (#2FD6C3) para Ações BR, lavanda (#8C9DFF) para EUA, ouro ogon (#FFB547) para Cripto. Motivo: cor com função (classe de ativo), não enfeite; o vermelhão continua só no koi.
+- **Ação principal em água**: botão "Lançar operação" e o + em degradê turquesa→azul com brilho; links, aba ativa, foco e chaves no mesmo turquesa. No claro o turquesa escureceu para #097166 (5,1:1 sobre o papel) porque #0B7F72 dava 4,2:1, abaixo do mínimo para texto.
+- **Luz no fundo do lago**: três manchas fracas (turquesa, lavanda, ouro) numa camada fixa que anda devagar uma vez e para. Primeira versão andava sem parar e usava fundo fixo no body; a revisão mostrou que isso repintava as duas barras desfocadas a cada quadro (bateria) e o iPhone ignora o fundo fixo.
+- **Número do patrimônio com a luz da água** (degradê só nos algarismos). R$ e centavos ficam fora do degradê porque, com opacidade própria, o texto recortado pode sumir.
+- **Cada seção com o ponto de um koi**, em rodízio de cor.
+- **Movimento** (some com "menos movimento" do sistema): as seções entram uma depois da outra só quando a tela muda (nunca a cada preço), barras crescem, o anel de classes gira para o lugar, folhas sobem como gaveta (no computador crescem do centro), aviso entra e sai por baixo, toque no + e nos ícones responde, trocar tema ou paleta é uma transição suave. O patrimônio conta até o valor uma vez por sessão, só com o valor de verdade (nem no esqueleto, nem na demonstração). Um koi-sombra nada algumas vezes atrás do número e para.
+- **Descartado**: a linha do gráfico "se desenhando", porque o gráfico já se revela da esquerda para a direita e as duas coisas juntas brigavam.
+- **Corrigido junto**: o anel de classes ficava todo cinza quando uma classe tinha 0% (traço negativo pintava o anel inteiro com a última cor).
+- **Revisão independente** achou 6 pontos, todos corrigidos: R$ e centavos podendo sumir no degradê, esqueleto de carregamento apagado pelo degradê e a contagem rodando nele, linha do gráfico que não rodava, animação sem fim debaixo do desfoque, cores do Lago vazando para as outras paletas (o ponto vermelho virava vermelhão em todas), iniciais do avatar com pouco contraste no claro.
+
+### Rodada 3 do design (15/12): Início do computador mais vivo
+- **O lugar do gráfico sem histórico** (modo real, hoje sempre vazio) virou um lago parado: três ondas nas cores dos koi e o koi "pensando" boiando, com o mesmo texto de antes. Motivo: era a maior área da tela e só tinha uma frase; o desenho diz "ainda vem" sem fingir dado nenhum.
+
 ## 15/12, madrugada: importar a B3 com prévia e pelo Compartilhar (rodada 8)
 
 - O arquivo compartilhado abre a prévia e espera o toque em Importar. Motivo: um arquivo que chega de fora não pode virar lançamento sozinho.
