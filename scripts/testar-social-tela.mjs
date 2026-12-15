@@ -31,7 +31,7 @@ w.TW.ST.real = true;
 w.KoiwardApi = { api: (m, c, b) => chamar(uid, m, c, b), logado: () => true, nome: () => "Paulo Eduardo" };
 // prompt/confirm falsos
 const respostas = [];
-w.prompt = () => respostas.shift() ?? null; w.confirm = () => true;
+w.prompt = () => { throw new Error("prompt do navegador não deve aparecer"); }; w.confirm = () => { throw new Error("confirm do navegador não deve aparecer"); };
 w.navigator.clipboard = { writeText: async () => {} };
 w.eval(readFileSync(R + "app/social.js", "utf8"));
 w.location.hash = "social"; await espera(80);
@@ -40,15 +40,36 @@ const clicar = async (sel) => { const el = d.querySelector(sel); if (!el) throw 
 const ok = (c, m) => { if (!c) { console.log("FALHOU:", m); process.exitCode = 1; } else console.log("ok:", m); };
 
 ok(main().includes("Crie o seu perfil"), "sem perfil mostra a criação");
-d.getElementById("kw-18").checked = true;
+ok(d.getElementById("kw-criar").disabled && main().includes("só para maiores de 18"), "criar perfil fica desligado até marcar 18 anos, e diz por quê");
+ok(main().includes("Exemplo do que um amigo vê de você") || main().includes("O que os amigos veriam da sua carteira hoje"), "prévia do retrato diz se é exemplo ou a carteira de verdade");
+d.getElementById("kw-18").checked = true; d.getElementById("kw-18").dispatchEvent(new w.Event("change", { bubbles: true })); await espera(20);
+ok(!d.getElementById("kw-criar").disabled, "marcou 18 anos: botão liga");
 await clicar('[data-kws="criar-perfil"]');
-ok(main().includes("Nenhum círculo ainda"), "perfil criado, sem círculo");
-respostas.push("Família");
-await clicar('[data-kws="novo-circulo"]'); await espera(100);
+ok(main().includes("Crie um círculo") && main().includes("Recebeu um convite?"), "perfil criado: criar círculo e usar convite lado a lado");
+// convite colado como link vira código e liga o Entrar
+await chamar("u-dani", "POST", "/perfil", { nome: "Dani", maior18: true });
+const cd = await chamar("u-dani", "POST", "/convites", {});
+{ const i = d.getElementById("kw-conv"); i.value = "oi, entra aqui: https://koiward.com/?convite=" + cd.codigo; i.dispatchEvent(new w.Event("input", { bubbles: true }));
+  ok(i.value === `KW-${cd.codigo.slice(0, 4)}-${cd.codigo.slice(4)}` && !d.getElementById("kw-conv-ok").disabled, "link colado vira KW-XXXX-XXXX e liga o Entrar"); }
+{ const i = d.getElementById("kw-conv"); const tecla = (v) => { i.value = v; i.setSelectionRange(v.length, v.length); i.dispatchEvent(new w.Event("input", { bubbles: true })); };
+  i.value = ""; for (const ch of "abcd2345") tecla(i.value + ch);
+  ok(i.value === "KW-ABCD-2345" && !d.getElementById("kw-conv-ok").disabled, "digitado tecla a tecla vira KW-ABCD-2345 (era KW-KWKW-…)");
+  tecla(i.value.slice(0, -1));
+  ok(i.value === "KW-ABCD-234" && d.getElementById("kw-conv-ok").disabled, "apagar uma letra tira só ela");
+  tecla("KW-ABCD-2340");
+  ok(d.getElementById("kw-conv-ok").disabled && d.getElementById("kw-conv-por").textContent.includes("0, O, 1 nem I"), "zero no código: avisa e não deixa entrar");
+  tecla("oi, entra aqui: https://koiward.com/?convite=" + cd.codigo); }
+await clicar('[data-kws="usar-convite"]'); await espera(60);
+ok((await chamar("u-paulo", "GET", "/")).amigos.some((a) => a.nome === "Dani"), "convite pelo campo: virou amigo da Dani");
+await clicar('[data-kws="sugestao"][data-n="Família"]');
+ok(d.getElementById("kw-ncirc").value === "Família" && !d.getElementById("kw-ncirc-ok").disabled, "sugestão preenche o nome do círculo");
+await clicar('[data-kws="criar-circulo"]'); await espera(100);
 ok(d.getElementById("shp").textContent.includes("KW-"), "folha de convite com código");
 const cod = d.getElementById("kw-cod").textContent.match(/KW-([A-Z0-9]{4})-([A-Z0-9]{4})/);
 ok(!!cod, "código no formato KW-XXXX-XXXX");
-w.TW.fechar();
+w.TW.fechar(); await espera(20);
+ok(main().includes("Convidar a primeira pessoa") && main().includes("Por enquanto, só você") && !main().includes("do círculo0"), "círculo só comigo: convite em destaque e quanto falta para 3");
+ok(!main().includes("Você e a mediana") && !main().includes("já aportaram"), "sozinho: sem mediana nem meta do mês");
 // duas pessoas entram pelo código
 await chamar("u-bia", "POST", "/perfil", { nome: "Bia Nunes", maior18: true });
 await chamar("u-bia", "POST", "/entrar", { codigo: cod[0] });
@@ -100,8 +121,10 @@ ok(main().includes("Taxa de juros alta") && !!d.querySelector('[data-kws="consid
 await clicar('[data-kws="considerei"]');
 ok(main().includes("considerado"), "marcado como considerado");
 ok(!!d.querySelector('[data-kws="tirar-contraponto"]'), "na minha tese aparece Tirar no outro lado");
-{ const antes = d.querySelectorAll('[data-kws="tirar-contraponto"]').length; w.confirm = () => true;
-  await clicar('[data-kws="tirar-contraponto"]'); await espera(80);
+{ const antes = d.querySelectorAll('[data-kws="tirar-contraponto"]').length;
+  await clicar('[data-kws="tirar-contraponto"]'); await espera(30);
+  ok(d.getElementById("shp").textContent.includes("Tirar este outro lado?"), "pergunta antes numa folha do app, não no confirm do navegador");
+  await clicar('[data-kws="confirmar-sim"]'); await espera(80);
   ok(d.querySelectorAll('[data-kws="tirar-contraponto"]').length === antes - 1, "Tirar remove o outro lado"); }
 ok(erros.length === 0, "sem erros no fim: " + erros.slice(0, 3).join(" | "));
 ok(/\d de \d já aportaram em dezembro/.test(main()), "mês do círculo aparece");
