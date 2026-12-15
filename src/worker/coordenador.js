@@ -27,6 +27,7 @@ import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao } from "../motor/decl
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
 import { simularVenda } from "../motor/simular-venda.js";
+import { montarCalendario, ics as calendarioIcs } from "../motor/calendario.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
 const SEG = 1000;
@@ -212,6 +213,7 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/ir") return this.imposto();
     if (metodo === "POST" && p === "/api/darf/pago") return this.marcarDarf(corpo);
     if (metodo === "POST" && p === "/api/simular-venda") return this.simular(corpo);
+    if (metodo === "GET" && p === "/api/calendario") return this.calendario();
     if (metodo === "GET" && p === "/api/declaracao") return this.declaracao(url.searchParams.get("ano"));
     if (metodo === "GET" && p === "/api/proventos") return this.listarProventos();
     if (metodo === "GET" && p === "/api/proventos/agenda") return this.agendaProventos();
@@ -1096,6 +1098,21 @@ export class Coordenador {
     await this.guardarLembretes(darfs);
     return { ...apuracao, darfs, isencaoDoMes: isencaoDoMes(apuracao, hoje),
       aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
+  }
+
+  /** As datas que mexem com o dinheiro da pessoa nos próximos 120 dias, e o .ics para o celular. */
+  async calendario() {
+    const hoje = this.hojeBr(), notas = [];
+    const parte = async (nome, f) => { try { return await f(); } catch (e) { notas.push(`Não consegui ler ${nome} agora (${mascarar(e.message)}).`); return null; } };
+    const [ir, rf, ag] = await Promise.all([
+      parte("o imposto", () => this.imposto()),
+      parte("a renda fixa", () => this.rendaFixa()),
+      parte("os proventos", () => this.agendaProventos()),
+    ]);
+    const cal = montarCalendario({ hoje, darfs: ir?.darfs ?? [], rendaFixa: rf?.titulos ?? [], proventos: ag?.proximos ?? [] });
+    if (ag?.semChave) notas.push("Com a sua chave grátis da brapi, as datas-com e os pagamentos de proventos das suas ações e FIIs entram aqui.");
+    for (const a of ag?.avisos ?? []) notas.push(a);
+    return { ...cal, notas: [...cal.notas, ...notas], ics: calendarioIcs(cal.eventos, { agora: new Date(this.agora()) }) };
   }
 
   /** O que muda no imposto se a pessoa vender hoje. Não grava nada. */

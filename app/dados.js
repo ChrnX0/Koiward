@@ -157,7 +157,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
-      rendaFixa = null; formRF = false; editarRF = false; window.KoiwardRF = null;
+      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; window.KoiwardRF = null;
       declaracao = null;
       agendaProv = null;
       disciplina = null;
@@ -1115,6 +1115,77 @@
   const focar = (caixa, seletor) => (caixa.querySelector(seletor) || caixa.querySelector("h2"))?.focus({ preventScroll: true });
   const diaMes = (iso) => iso ? +iso.slice(8, 10) + " " + NOME_MES[+iso.slice(5, 7) - 1] + (iso.slice(0, 4) !== String(new Date().getFullYear()) ? " " + iso.slice(0, 4) : "") : "sem data";
 
+  // ---------- calendário único ----------
+  // DARF, vencimentos da renda fixa, datas-com e pagamentos de proventos e o prazo da declaração,
+  // nos próximos 120 dias, num lugar só. O .ics leva as datas para o calendário do celular.
+  let calendario = null, calendarioTodos = false;
+  const ROTULO_CAL = { darf: "Imposto", "renda-fixa": "Renda fixa", "data-com": "Data-com", provento: "Provento", declaracao: "Declaração" };
+  const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  const NOME_MES_LONGO = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  function quadroCalendario() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-cal")) return;
+    const caixa = elem("section", { id: "tw-cal", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-cal-t" });
+    main.append(caixa);
+    const desenhar = () => { if (caixa.isConnected) preencherCalendario(caixa); };
+    if (calendario === null) {
+      calendario = "carregando";
+      api("GET", "/api/calendario").then((j) => { calendario = j; desenhar(); }).catch((e) => { calendario = { erro: e.message }; desenhar(); });
+    }
+    desenhar();
+  }
+
+  function preencherCalendario(caixa) {
+    const c = calendario;
+    const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-cal-t", texto: "Calendário", tabindex: "-1" }), elem("span", { classe: "lbl", texto: "próximos 120 dias" }));
+    if (c === "carregando" || c === null) { carregando(caixa, "Calendário"); caixa.querySelector("h2").id = "tw-cal-t"; return; }
+    if (c.erro) {
+      caixa.replaceChildren(titulo, elem("div", { classe: "banner off", role: "alert", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap" },
+        elem("span", { texto: "Não consegui montar o calendário: " + c.erro }), botao("Tentar de novo", () => { calendario = null; render(); })));
+      return;
+    }
+    const filhos = [titulo];
+    const ev = c.eventos || [];
+    if (!ev.length) {
+      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada marcado até " + dataBr(c.ate) + ". Aqui aparecem os DARFs, os vencimentos da renda fixa, as datas-com e os pagamentos de proventos e o prazo da declaração." }));
+    } else {
+      const limite = 8, mostrar = calendarioTodos ? ev : ev.slice(0, limite);
+      let mesAtual = null;
+      const lista = elem("div", { role: "list" });
+      for (const e of mostrar) {
+        const mes = e.atrasado ? "atrasado" : e.data.slice(0, 7);
+        if (mes !== mesAtual) {
+          mesAtual = mes;
+          lista.append(elem("div", { classe: "lbl", role: "presentation", estilo: "margin:14px 0 2px", texto: e.atrasado ? "Atrasado" : NOME_MES_LONGO[+mes.slice(5) - 1] + (mes.slice(0, 4) !== String(new Date().getFullYear()) ? " de " + mes.slice(0, 4) : "") }));
+        }
+        const d = new Date(e.data + "T12:00:00Z");
+        lista.append(elem("div", { classe: "hold", role: "listitem", estilo: "grid-template-columns:44px minmax(0,1fr) auto;padding:10px 0" },
+          elem("div", { estilo: "text-align:center;line-height:1.1", "aria-label": dataBr(e.data) },
+            elem("div", { estilo: "font-size:19px;font-weight:600;font-variant-numeric:tabular-nums" + (e.atrasado ? ";color:var(--dn)" : ""), texto: String(d.getUTCDate()) }),
+            elem("div", { classe: "sub small", texto: e.atrasado ? NOME_MES[d.getUTCMonth()] : SEMANA[d.getUTCDay()] })),
+          elem("div", {},
+            elem("div", { classe: "tk", texto: e.titulo }),
+            elem("div", { classe: "sub small" + temDinheiro(e.detalhe), texto: (e.atrasado ? "Venceu em " + dataBr(e.data) + ". " : "") + e.detalhe })),
+          elem("div", { estilo: "text-align:right" },
+            e.valor != null ? elem("div", { classe: "money" + (e.atrasado ? " dn" : ""), estilo: "font-weight:600;font-variant-numeric:tabular-nums", texto: brl(e.valor) }) : null,
+            elem("div", { classe: "sub small", texto: ROTULO_CAL[e.tipo] || "" }))));
+      }
+      filhos.push(lista);
+      if (ev.length > limite) filhos.push(botao(calendarioTodos ? "Mostrar menos" : "Ver todos (" + ev.length + ")", () => { calendarioTodos = !calendarioTodos; preencherCalendario(caixa); focar(caixa, "button.q"); }, "btn sm q"));
+      filhos.push(elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" },
+        botao("Adicionar ao meu calendário", () => {
+          const url = URL.createObjectURL(new Blob([c.ics], { type: "text/calendar;charset=utf-8" }));
+          const a = elem("a", { href: url, download: "koiward.ics" });
+          document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }, "btn sm")));
+      filhos.push(nota("O arquivo leva estas datas para o calendário do celular ou do computador, que avisa no dia. Se algo mudar, baixe de novo: cada data tem o mesmo código e é atualizada, nos calendários que seguem esse padrão."));
+    }
+    for (const n of c.notas || []) filhos.push(nota(n));
+    caixa.replaceChildren(...filhos);
+  }
+
   // ---------- agenda de proventos ----------
   // Com a chave da brapi da pessoa: o que vem por aí, o que já caiu e falta lançar, e os últimos 12 meses.
   let agendaProv = null;
@@ -1308,7 +1379,7 @@
         const dir2 = t.venceu ? "valor no vencimento" : t.ir || t.iof ? "líquido " + brl(t.liquido) : t.isento ? "isento de IR" : null;
         const apagar = botao("Apagar", async () => {
           if (!window.confirm("Apagar " + quem + "?")) return;
-          try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+          try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; calendario = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Apagar " + quem);
         lista.append(linha(t.nome, sub, brl(t.bruto), dir2, editarRF ? apagar : null));
       }
@@ -1401,7 +1472,7 @@
       enviar.disabled = true; enviar.textContent = "Adicionando…";
       try {
         await api("POST", "/api/renda-fixa", { tipo: t, nome, emissor: tesouro ? "Tesouro Nacional" : poup ? emissor.value.trim() || null : emissor.value.trim(), indexador: idx, taxa: tx, aplicado: valor, data: data.value, vencimento: vencimento || null, carteira: carteiraDeLancar() });
-        formRF = false; rendaFixa = null; render(); toast("Título adicionado.");
+        formRF = false; rendaFixa = null; calendario = null; render(); toast("Título adicionado.");
       } catch (e) { enviar.disabled = false; enviar.textContent = "Adicionar"; falha("O motor não aceitou: " + e.message); }
     });
     ajustar();
@@ -1875,7 +1946,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
