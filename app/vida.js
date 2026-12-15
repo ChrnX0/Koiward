@@ -3,7 +3,7 @@
 // 2) Marca o bloco do patrimônio como um lago (.lago), põe um koi-sombra nadando no fundo e solta
 //    uma onda quando o valor muda de verdade.
 // 3) Na primeira vez que o patrimônio aparece na sessão, o número conta até o valor.
-// 4) Ao trocar de tela, as seções entram uma depois da outra; barras crescem; a linha do gráfico se desenha.
+// 4) Ao trocar de tela, as seções entram uma depois da outra e as barras crescem (o gráfico já se revela pelo index.html).
 // 5) Trocar tema ou paleta vira uma transição suave da tela inteira (View Transitions, onde o navegador tem).
 // Não mexe em dado nenhum: só lê o texto que as telas já escreveram. "Menos movimento" desliga 3, 4 e 5.
 (() => {
@@ -32,6 +32,9 @@
   // Conta de 0 até o valor, uma vez por sessão (é o momento de "chegar" no app, não a cada toque).
   function contar(el) {
     if (calmo.matches || sessionStorage.getItem("kw-contou")) return;
+    // nem no esqueleto de carregamento, nem na demonstração: a conta é para o valor de verdade
+    const s = st();
+    if (el.classList.contains("sk") || (s && (s.state === "loading" || !s.real))) return;
     const vi = el.querySelector(".vi");
     if (!vi) return;
     const alvo = Number(vi.textContent.replace(/\./g, ""));
@@ -82,25 +85,10 @@
     fimEntrada = setTimeout(() => main.classList.remove("entra"), 1400);
   }
 
-  function linhas(main) {
-    if (!main.classList.contains("entra")) return;
-    main.querySelectorAll("svg.ch path:not(.traco)").forEach((p) => {
-      if (p.getAttribute("stroke-dasharray") || p.getAttribute("fill") && p.getAttribute("fill") !== "none") return;
-      let len = 0;
-      try { len = p.getTotalLength(); } catch { return; }
-      if (!len) return;
-      p.style.setProperty("--len", len);
-      p.style.strokeDasharray = len;
-      p.classList.add("traco");
-    });
-  }
-
   let pedido = 0;
   const passar = () => {
     pedido = 0;
     passarNumeros();
-    const main = document.getElementById("main");
-    if (main) linhas(main);
   };
   const agendar = () => { if (!pedido) pedido = requestAnimationFrame(passar); };
   new MutationObserver(agendar).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
