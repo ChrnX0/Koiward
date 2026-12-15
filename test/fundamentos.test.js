@@ -162,6 +162,12 @@ test("filtro: critérios em %, empresa sem o dado não passa, ordem escolhida", 
   assert.deepEqual(K.filtrar(base, { crescLuc: "10" }).map((x) => x.e.n).join(",").split(",").sort(), ["Alfa", "Beta"]);
   assert.deepEqual(K.filtrar(base, { setor: "Bancos" }).map((x) => x.e.n).join(",").split(","), ["Beta"]);
   assert.deepEqual([...K.setores(base)], ["Bancos", "Energia Elétrica"]);
+  // Saiu do prejuízo: passa em qualquer "cresceu ao menos" e vem primeiro na ordem de crescimento.
+  base.e.d = { ...empresa, n: "Delta", cresc: { luc: null, lucSinal: "lucro" } };
+  assert.deepEqual(K.filtrar(base, { crescLuc: "500", ordem: "crescLuc" }).map((x) => x.e.n).join(",").split(","), ["Delta"]);
+  assert.equal(K.filtrar(base, { ordem: "crescLuc" })[0].e.n, "Delta");
+  base.e.d.cresc = { luc: null, lucSinal: "prejuizo" };
+  assert.equal(K.filtrar(base, { crescLuc: "-100" }).some((x) => x.e.n === "Delta"), false);
 });
 
 test("a base publicada no app tem atribuição ODbL e o formato que o app lê", { skip: !existsSync(new URL("app/fundamentos.json", raiz)) }, () => {
@@ -169,6 +175,7 @@ test("a base publicada no app tem atribuição ODbL e o formato que o app lê", 
   assert.match(b.licenca, /Open Database License/);
   assert.ok(b.fontes.some((f) => /CVM/.test(f)));
   for (const [t, cnpj] of Object.entries(b.t)) assert.ok(b.e[cnpj] && b.e[cnpj].c.includes(t), t);
+  for (const e of Object.values(b.e)) if (e.doc) assert.match(e.doc.url, /^https:\/\/www\.rad\.cvm\.gov\.br\//);
   const f = JSON.parse(readFileSync(new URL("app/fatos.json", raiz), "utf8"));
   assert.match(f.licenca, /Open Database License/);
   for (const lista of Object.values(f.f)) for (const [d, a, u] of lista) {

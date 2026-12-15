@@ -109,7 +109,7 @@ for (const [cnpj, cods] of tickers) {
     cresc: atual && antes ? { ini: atual.ini, fim: atual.fim, iniAnt: antes.ini, fimAnt: antes.fim, rec: pctCresc(atual.receita, antes.receita), luc: crescLucro(atual.lucro, antes.lucro).pct, lucSinal: crescLucro(atual.lucro, antes.lucro).sinal } : null,
     at: bal.ativo, pl: bal.pl, div: bal.divida, cx: bal.caixa, fin: bal.financeira ? 1 : 0,
     acoes,
-    doc: link ? { tipo: link.CATEG_DOC, data: link.DT_RECEB, url: link.LINK_DOC.replace(/^http:\/\//, "https://") } : null,
+    doc: link && /^https?:\/\/www\.rad\.cvm\.gov\.br\//.test(link.LINK_DOC) ? { tipo: link.CATEG_DOC, data: link.DT_RECEB, url: link.LINK_DOC.replace(/^http:\/\//, "https://") } : null,
   };
   if (!e.fin) delete e.fin;
   empresas[cnpj] = e;

@@ -29,6 +29,7 @@
       pvp: preco > 0 && vpa > 0 ? preco / vpa : null,
       crescRec: e.cresc ? e.cresc.rec : null,
       crescLuc: e.cresc ? e.cresc.luc : null,
+      lucSinal: e.cresc ? e.cresc.lucSinal || null : null,
     };
   }
 
@@ -78,12 +79,13 @@
       const i = indicadores(e);
       if (crit.setor && e.s !== crit.setor) continue;
       if (!min(i.roe, crit.roe) || !min(i.margem, crit.margem)) continue;
-      if (!(crit.crescLuc == null || crit.crescLuc === "" || (i.crescLuc != null && i.crescLuc >= +crit.crescLuc))) continue;
+      // Quem saiu do prejuízo cresceu mais que qualquer %: entra; quem virou prejuízo não entra.
+      if (!(crit.crescLuc == null || crit.crescLuc === "" || i.lucSinal === "lucro" || (i.crescLuc != null && i.crescLuc >= +crit.crescLuc))) continue;
       if (!(crit.divLiqPl == null || crit.divLiqPl === "" || (i.divLiqPl != null && i.divLiqPl <= +crit.divLiqPl))) continue;
       if (crit.lucroPositivo && !(e.luc > 0)) continue;
       out.push({ cnpj, e, i });
     }
-    const chave = { roe: (x) => x.i.roe, margem: (x) => x.i.margem, crescLuc: (x) => x.i.crescLuc, divLiqPl: (x) => (x.i.divLiqPl == null ? null : -x.i.divLiqPl), receita: (x) => x.e.rec }[crit.ordem || "receita"];
+    const chave = { roe: (x) => x.i.roe, margem: (x) => x.i.margem, crescLuc: (x) => (x.i.lucSinal === "lucro" ? Infinity : x.i.crescLuc), divLiqPl: (x) => (x.i.divLiqPl == null ? null : -x.i.divLiqPl), receita: (x) => x.e.rec }[crit.ordem || "receita"];
     out.sort((a, b) => {
       const va = chave(a), vb = chave(b);
       if (va == null && vb == null) return a.e.n.localeCompare(b.e.n, "pt-BR");
