@@ -429,9 +429,84 @@
       return `<div class="kw-linha"><span class="kw-tipo">${o.tipo === "venda" ? "Venda" : "Compra"}</span><div><b>${esc(o.ativo || "?")}</b> <span class="sub small">${o.quantidade ? fmtNum(o.quantidade) : "?"} × ${o.preco ? m + fmtPreco(o.preco) : "?"}${o.data && o.data !== data ? " · " + dataBr(o.data) : ""}</span>${falta}</div><span class="kw-val small">${o.taxas ? "taxas " + m + fmtPreco(o.taxas) : ""}</span></div>`;
     }).join("");
     const prontas = ops.filter((o) => o.ativo && o.quantidade > 0 && o.preco > 0).length;
-    box.innerHTML = `<b>${origem === "nota" ? `Nota${data ? " de " + dataBr(data) : ""}: ${ops.length} ${ops.length > 1 ? "operações" : "operação"}` : `${ops.length} operações`}</b>${lote.taxas ? `<div class="sub small">Taxas da nota, R$ ${fmtPreco(lote.taxas)}, divididas pelo valor de cada operação e somadas ao custo.</div>` : ""}<div style="margin-top:6px">${linhas}</div><button class="btn pri wide" type="button" data-kw-lancar-lote ${prontas === ops.length ? "" : "disabled"} style="margin-top:10px">${prontas === ops.length ? `Lançar ${ops.length > 1 ? "as " + ops.length : "esta"}` : `Complete ${ops.length - prontas === 1 ? "a linha marcada" : "as linhas marcadas"}`}</button><p class="note" style="margin-top:6px">Data: ${data ? dataBr(data) : "a do campo Data abaixo"}. Conta: a escolhida abaixo.</p>`;
+    const datasProprias = !data && ops.every((o) => o.data);
+    box.innerHTML = `<b>${origem === "nota" ? `${lote.notas > 1 ? lote.notas + " notas" : "Nota"}${data ? " de " + dataBr(data) : ""}: ${ops.length} ${ops.length > 1 ? "operações" : "operação"}` : `${ops.length} operações`}</b>${lote.taxas ? `<div class="sub small">Taxas ${lote.notas > 1 ? "das " + lote.notas + " notas" : "da nota"}, R$ ${fmtPreco(lote.taxas)}, divididas pelo valor de cada operação e somadas ao custo.</div>` : ""}<div style="margin-top:6px">${linhas}</div><button class="btn pri wide" type="button" data-kw-lancar-lote ${prontas === ops.length ? "" : "disabled"} style="margin-top:10px">${prontas === ops.length ? `Lançar ${ops.length > 1 ? "as " + ops.length : "esta"}` : `Complete ${ops.length - prontas === 1 ? "a linha marcada" : "as linhas marcadas"}`}</button><p class="note" style="margin-top:6px">Data: ${data ? dataBr(data) : datasProprias ? (origem === "nota" ? "a de cada nota" : "a de cada linha") : ops.some((o) => o.data) ? "a de cada linha; sem data, a do campo Data abaixo" : "a do campo Data abaixo"}. Conta: a escolhida abaixo.</p>`;
     box.querySelectorAll("[data-kw-lote]").forEach((inp) => autocompletar(inp, { aoEscolher: (it) => { ops[+inp.dataset.kwLote].ativo = it.t; mostrarLote(loteAtual, origem); } }));
   }
+
+  // ---------- nota de corretagem em PDF (lida neste aparelho) ----------
+  function botaoNotaPdf(P) {
+    const caixa = document.createElement("div");
+    caixa.className = "kw-pdf";
+    caixa.style.cssText = "margin:-6px 0 14px";
+    const entrada = document.createElement("input");
+    entrada.type = "file"; entrada.accept = ".pdf,application/pdf"; entrada.hidden = true;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn sm"; b.textContent = "Ler nota em PDF";
+    const msg = document.createElement("p");
+    msg.className = "sub small"; msg.setAttribute("role", "status"); msg.style.marginTop = "6px";
+    b.addEventListener("click", () => { if (!caixa.dataset.lendo) entrada.click(); });
+    entrada.addEventListener("change", async () => {
+      const arq = entrada.files && entrada.files[0];
+      entrada.value = "";
+      if (!arq) return;
+      if (arq.size > 15 * 1024 * 1024) { msg.textContent = "Arquivo grande demais (até 15 MB)."; return; }
+      if (caixa.dataset.lendo) return;
+      caixa.dataset.lendo = "1"; b.setAttribute("aria-disabled", "true"); msg.textContent = "Lendo " + arq.name + " neste aparelho…";
+      let foiPara = null;
+      try {
+        const { paginas, total } = await window.KoiwardNotaPdf.textoDoPdf(await arq.arrayBuffer(), (errou) => pedirSenhaPdf(caixa, errou));
+        if (!caixa.isConnected) return;
+        const lote = window.KoiwardNotaPdf.lerNotasDoPdf(paginas, KB.lerNota, ajudaFrase());
+        const cortou = total > paginas.length ? " Li só as primeiras " + paginas.length + " de " + total + " folhas; divida o PDF para ler o resto." : "";
+        if (!lote) { msg.textContent = "Não achei compras ou vendas à vista neste PDF. Ele é uma nota de corretagem (padrão Sinacor)? Opções, termo e futuros ficam de fora." + cortou; return; }
+        msg.textContent = cortou.trim();
+        mostrarLote(lote, "nota");
+        foiPara = document.getElementById("kw-lote")?.querySelector("input,button");
+        foiPara?.focus();
+      } catch (e) {
+        msg.textContent = e.codigo === "senha" ? "Sem a senha, o PDF não abre. A senha costuma ser os 3 primeiros dígitos do CPF; confira no site da corretora."
+          : e.codigo === "sem-texto" ? "Este PDF é uma imagem (escaneado), sem texto para ler. Baixe a nota de novo no site da corretora, ou copie o texto e cole acima."
+          : e.codigo === "sem-rede" ? "O leitor de PDF não carregou. Confira a internet e tente de novo."
+          : "Não consegui ler este PDF (" + e.message + ").";
+      } finally {
+        delete caixa.dataset.lendo; b.removeAttribute("aria-disabled");
+        caixa.fecharSenha?.();
+        const a = document.activeElement;
+        if (!foiPara && caixa.isConnected && (!a || a === document.body || !a.isConnected)) b.focus();
+      }
+    });
+    caixa.append(b, entrada, msg);
+    (document.getElementById("nlok") || document.getElementById("nl")).after(caixa);
+  }
+  /** Senha do PDF num campo da própria folha: fica neste aparelho, só para abrir o arquivo, e não é guardada. */
+  function pedirSenhaPdf(caixa, errou) {
+    return new Promise((resolver) => {
+      caixa.fecharSenha?.(); // pedido anterior, se houver, termina como "desistiu"
+      if (!caixa.isConnected) { resolver(null); return; }
+      const f = document.createElement("div");
+      f.className = "kw-senha"; f.style.marginTop = "8px";
+      const id = "kw-senha-pdf";
+      f.innerHTML = `<label class="field" style="margin-bottom:6px"><span>${errou ? "Senha errada. Tente de novo" : "Este PDF tem senha"}</span><input id="${id}" type="password" autocomplete="one-time-code" enterkeyhint="go" aria-describedby="${id}-d"></label><small class="kw-dica" id="${id}-d">Costuma ser os 3 primeiros dígitos do CPF. Fica só neste aparelho, para abrir o arquivo.</small><div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn sm pri" data-ok>Abrir</button><button type="button" class="btn sm q" data-nao>Cancelar</button></div>`;
+      caixa.append(f);
+      const campo = f.querySelector("input");
+      let vigia = null;
+      // A senha só passa para o pdf.js; o campo some (e com ele o texto) assim que a pessoa responde.
+      const fim = (v) => { if (vigia) vigia.disconnect(); caixa.fecharSenha = null; campo.value = ""; f.remove(); resolver(v); };
+      caixa.fecharSenha = () => fim(null);
+      const abrir = () => { const v = campo.value; if (!v) { campo.setAttribute("aria-invalid", "true"); campo.focus(); return; } fim(v); };
+      f.querySelector("[data-ok]").addEventListener("click", abrir);
+      f.querySelector("[data-nao]").addEventListener("click", () => fim(null));
+      campo.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); abrir(); } });
+      // Folha fechada (Esc ou ✕) no meio da pergunta: a leitura termina como "desistiu", sem ficar pendurada.
+      vigia = new MutationObserver(() => { if (!caixa.isConnected || !document.getElementById("sh")?.classList.contains("open")) fim(null); });
+      vigia.observe(document.getElementById("sh") || document.body, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
+      if (errou) campo.setAttribute("aria-invalid", "true");
+      setTimeout(() => campo.focus(), 0);
+    });
+  }
+  KW.lerNotaPdf = () => { const i = document.querySelector(".kw-pdf input[type=file]"); if (i && !i.closest(".kw-pdf").dataset.lendo) i.click(); return !!i; };
+  KW.abrirLancamento = () => { pedidoT = null; pedidoNl = null; TW.sheet("lanc"); };
 
   async function lancarLote(botao) {
     if (!loteAtual) return;
@@ -593,6 +668,7 @@
       nl.addEventListener("input", crescer);
       crescer();
     }
+    if (nl && window.KoiwardNotaPdf && logado() && !P.querySelector(".kw-pdf")) botaoNotaPdf(P);
     TW.prevLanc();
     if (!pedidoT && !pedidoNl) focarDepois(ST.real ? ftk : (nl || ftk), { preventScroll: true });
     else if (pedidoT && !pedidoNl) focarDepois(fq, { preventScroll: true });
