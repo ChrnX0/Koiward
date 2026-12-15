@@ -182,7 +182,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
-      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; resetNotas(); guardioes = null; acompanho = null; codigoNovo = null; window.KoiwardRF = null;
+      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; resetNotas(); guardioes = null; acompanho = null; codigoNovo = null; window.KoiwardRF = null; simuladas = null;
       declaracao = null;
       agendaProv = null;
       disciplina = null;
@@ -1564,6 +1564,186 @@
     return [elem("div", { classe: "tw-precos-graf" }, leitura, svg, eixo, legendaMedio), numerosDet, origem];
   }
 
+  // ---------- carteira simulada ----------
+  // Compras de mentira para acompanhar uma ideia. O motor guarda em separado: não entram no total,
+  // no imposto, nas metas, no histórico, na parte social nem no que o guardião vê.
+  let editarSim = null; // id da carteira simulada com os botões de tirar à mostra
+  let simuladas = null; // null | "carregando" | { erro } | [ { id, nome, itens } ]
+  function quadroSimuladas() {
+    if (!usuario || !ST.real || ST.r !== "carteira") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-sim")) return;
+    const caixa = elem("section", { id: "tw-sim", classe: "surf", estilo: "margin-top:14px" });
+    main.append(caixa);
+    if (simuladas === null) lerSimuladas();
+    preencherSimuladas(caixa);
+  }
+  let geracaoSim = 0;
+  function lerSimuladas(focoDepois) {
+    simuladas = "carregando";
+    const minha = ++geracaoSim; // resposta de antes de sair da conta (ou de uma leitura mais nova) não vale
+    return api("GET", "/api/simuladas")
+      .then((j) => { if (minha === geracaoSim) simuladas = j.simuladas || []; })
+      .catch((e) => { if (minha === geracaoSim) simuladas = { erro: e.message }; })
+      .finally(() => {
+        if (minha !== geracaoSim) return;
+        const c = document.getElementById("tw-sim");
+        if (c) preencherSimuladas(c, focoDepois);
+        // Cotação de agora dos ativos que ainda não têm (busca uma vez; o desenho refaz quando chega).
+        if (Array.isArray(simuladas)) {
+          const falta = [...new Set(simuladas.flatMap((s) => s.itens.map((i) => i.ativo)))].filter((t) => !(A[t] && A[t].real) && !cotandoSim.has(t));
+          if (falta.length) {
+            falta.forEach((t) => cotandoSim.add(t));
+            cotar(falta).finally(() => {
+              falta.forEach((t) => cotandoSim.delete(t));
+              // Código só da simulação não entra no aviso "Sem cotação agora" do topo, que é da carteira e das listas.
+              const nasListas = (t) => (window.TW.LISTS?.() || []).some((l) => (l.itens || []).includes(t));
+              let mudou = false;
+              for (const t of falta) if (!POS[t] && !nasListas(t) && semPreco.delete(t)) mudou = true;
+              if (mudou) atualizarFaixa();
+              const c2 = document.getElementById("tw-sim");
+              if (!c2 || !Array.isArray(simuladas)) return;
+              const id = c2.contains(document.activeElement) ? document.activeElement.id : "";
+              preencherSimuladas(c2, id ? "#" + CSS.escape(id) : null);
+            });
+          }
+        }
+      });
+  }
+  const cotandoSim = new Set();
+  const dinSim = (v, moeda) => (moeda === "BRL" ? brl(v) : "US$ " + Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: v >= 1 ? 2 : 6 }));
+  // Preço de agora na moeda da compra (cripto e EUA em dólar, B3 em reais); sem cotação, null.
+  function precoAgoraSim(item) {
+    const a = A[item.ativo];
+    if (!(a && a.real && a.p > 0)) return null;
+    const moedaCot = a.moedaCot || (a.m === "B3" ? "BRL" : "USD");
+    return moedaCot === item.moeda ? a.p : null;
+  }
+  /** Resultado de uma carteira simulada, por moeda (sem converter: o câmbio mudaria a pergunta). */
+  function contaSimulada(itens, precoDe) {
+    const por = {};
+    for (const i of itens) {
+      const m = (por[i.moeda] ||= { custo: 0, agora: 0, semPreco: 0, n: 0 });
+      const p = precoDe(i);
+      m.n++;
+      if (p == null) { m.semPreco++; continue; }
+      m.custo += i.quantidade * i.preco; m.agora += i.quantidade * p;
+    }
+    return por;
+  }
+  // fim de contaSimulada
+  function preencherSimuladas(caixa, focoDepois) {
+    if (simuladas === "carregando" || simuladas === null) return carregando(caixa, "Carteira simulada");
+    caixa.replaceChildren(cabecalho("Carteira simulada", Array.isArray(simuladas) && simuladas.length > 1 ? simuladas.length + " carteiras" : null));
+    caixa.querySelector("h2").tabIndex = -1;
+    if (simuladas.erro) {
+      caixa.append(elem("div", { classe: "banner off", role: "alert", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap" },
+        elem("span", { texto: "Não deu para carregar as carteiras simuladas agora." }),
+        elem("button", { type: "button", id: "sim-tentar", classe: "btn sm", texto: "Tentar de novo", onclick: () => lerSimuladas("#sim-tentar") })));
+      if (focoDepois) focar(caixa, "#sim-tentar");
+      return;
+    }
+    caixa.append(elem("p", { classe: "sub small", texto: "Compras de mentira para acompanhar uma ideia sem pôr dinheiro. Ficam fora do total, do imposto, das metas e do que você compartilha." }));
+    for (const s of simuladas) {
+      const bloco = elem("div", { estilo: "margin-top:16px;padding-top:14px;border-top:1px solid var(--line)" });
+      const conta = contaSimulada(s.itens, precoAgoraSim);
+      bloco.append(elem("div", { classe: "row", estilo: "justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap" },
+        elem("h3", { id: "sim-t-" + s.id, tabIndex: -1, estilo: "margin:0", texto: s.nome }),
+        elem("div", { classe: "row", estilo: "gap:4px" },
+          botao("Renomear", () => renomearSimulada(s), "btn sm q", "Renomear " + s.nome),
+          botao("Apagar", () => apagarSimulada(s), "btn sm q", "Apagar " + s.nome))));
+      const moedas = Object.keys(conta);
+      if (moedas.length) bloco.append(numeros(moedas.map((m) => {
+        const c = conta[m];
+        if (!c.custo) return ["Em " + (m === "BRL" ? "reais" : "dólar"), "sem cotação", c.n + (c.n > 1 ? " compras" : " compra")];
+        const r = c.agora - c.custo, pct = (c.agora / c.custo - 1) * 100;
+        return ["Resultado em " + (m === "BRL" ? "reais" : "dólar") + (c.semPreco ? " (" + (c.n - c.semPreco) + " de " + c.n + ")" : ""),
+          (r >= 0 ? "+" : "−") + dinSim(Math.abs(r), m),
+          (pct >= 0 ? "+" : "−") + Math.abs(pct).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "% · vale " + dinSim(c.agora, m), r > 0.005 ? "money up" : r < -0.005 ? "money dn" : "money"];
+      })));
+      if (s.itens.length) {
+        const lista = elem("div", { classe: "list", estilo: "margin-top:8px" });
+        for (const i of s.itens) {
+          const p = precoAgoraSim(i), qtd = i.quantidade.toLocaleString("pt-BR", { maximumFractionDigits: 8 });
+          const pct = p != null ? (p / i.preco - 1) * 100 : null;
+          lista.append(linha(i.ativo, qtd + " × " + dinSim(i.preco, i.moeda) + " em " + dataBr(i.data),
+            p != null ? dinSim(i.quantidade * p, i.moeda) : "–",
+            pct != null ? (pct >= 0 ? "+" : "−") + Math.abs(pct).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "% desde a compra" : cotandoSim.has(i.ativo) && !(A[i.ativo] && A[i.ativo].real) ? "buscando a cotação…" : "sem a cotação de agora",
+            editarSim === s.id ? botao("Tirar", () => tirarItemSim(s, i), "btn sm q", "Tirar " + i.ativo + " de " + s.nome) : null));
+        }
+        bloco.append(lista);
+      } else bloco.append(elem("p", { classe: "sub small", estilo: "margin-top:8px", texto: "Ainda sem compras. Simule a primeira para acompanhar daqui para a frente." }));
+      bloco.append(elem("div", { classe: "row", estilo: "margin-top:10px;gap:8px" },
+        elem("button", { type: "button", id: "sim-comprar-" + s.id, classe: "btn sm", texto: "Simular compra", onclick: () => simularCompraSim(s) }),
+        s.itens.length ? elem("button", { type: "button", id: "sim-editar-" + s.id, classe: "btn sm q", "aria-pressed": String(editarSim === s.id), texto: editarSim === s.id ? "Pronto" : "Editar",
+          onclick: () => { editarSim = editarSim === s.id ? null : s.id; preencherSimuladas(caixa, "#sim-editar-" + s.id); } }) : null));
+      caixa.append(bloco);
+    }
+    caixa.append(elem("div", { classe: "row", estilo: "margin-top:14px" },
+      elem("button", { type: "button", id: "sim-nova", classe: simuladas.length ? "btn sm q" : "btn sm pri", texto: simuladas.length ? "Nova carteira simulada" : "Criar carteira simulada", onclick: novaSimulada })));
+    if (simuladas.some((s) => s.itens.some((i) => A[i.ativo] && A[i.ativo].real && precoAgoraSim(i) == null)))
+      caixa.append(nota("Compra feita numa moeda e cotada em outra (por exemplo, cripto lançada em reais) fica sem resultado: o Koiward não mistura moedas."));
+    if (focoDepois) focar(caixa, focoDepois);
+  }
+  async function novaSimulada() {
+    const r = await window.KW.formulario({ titulo: "Nova carteira simulada", texto: "Dê um nome à ideia. As compras de mentira ficam separadas da sua carteira.",
+      campos: [{ id: "nome", rotulo: "Nome", tipo: "texto", obrigatorio: true, placeholder: "Ex.: Só dividendos", faltou: "Dê um nome à carteira simulada.",
+        validar: (v) => (v.length > 40 ? "Use até 40 letras." : "") }],
+      botao: "Criar", erro: "O motor não aceitou", enviar: (v) => api("POST", "/api/simuladas", { nome: v.nome }) });
+    if (r && r.id) { await lerSimuladas("#sim-comprar-" + r.id); toast("Carteira simulada criada."); }
+  }
+  async function renomearSimulada(s) {
+    const r = await window.KW.formulario({ titulo: "Renomear " + s.nome, campos: [{ id: "nome", rotulo: "Nome", tipo: "texto", valor: s.nome, obrigatorio: true, faltou: "Dê um nome à carteira simulada.", validar: (v) => (v.length > 40 ? "Use até 40 letras." : "") }],
+      botao: "Salvar", erro: "O motor não aceitou", enviar: (v) => api("PATCH", "/api/simuladas/" + s.id, { nome: v.nome }) });
+    if (r) await lerSimuladas("#sim-t-" + s.id);
+  }
+  async function apagarSimulada(s) {
+    try { await api("DELETE", "/api/simuladas/" + s.id); }
+    catch (e) { toast("O motor não aceitou: " + e.message); return; }
+    await lerSimuladas("h2");
+    // Desfazer recria com as mesmas compras (a carteira volta com outro número, o que não aparece na tela).
+    toast(s.nome + " apagada.", async () => {
+      try { const r = await api("POST", "/api/simuladas", { nome: s.nome, itens: s.itens.map(({ id, ...i }) => i) }); await lerSimuladas("#sim-t-" + r.id); toast(s.nome + " voltou."); }
+      catch (e) { toast("Não consegui desfazer: " + e.message); }
+    });
+  }
+  async function tirarItemSim(s, i) {
+    try { await api("DELETE", "/api/simuladas/" + s.id + "/itens/" + i.id); }
+    catch (e) { toast("O motor não aceitou: " + e.message); return; }
+    await lerSimuladas("#sim-comprar-" + s.id);
+    toast(i.ativo + " saiu de " + s.nome + ".", async () => {
+      try { await api("POST", "/api/simuladas/" + s.id + "/itens", { ativo: i.ativo, quantidade: i.quantidade, preco: i.preco, moeda: i.moeda, data: i.data }); await lerSimuladas("#sim-comprar-" + s.id); toast(i.ativo + " voltou."); }
+      catch (e) { toast("Não consegui desfazer: " + e.message); }
+    });
+  }
+  async function simularCompraSim(s) {
+    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    const r = await window.KW.formulario({ titulo: "Simular compra em " + s.nome, texto: "Nada é comprado de verdade. Serve para acompanhar a ideia daqui para a frente.",
+      campos: [
+        { id: "ativo", rotulo: "Ativo", tipo: "ativo", obrigatorio: true, placeholder: "Ex.: TAEE11, AAPL, BTC", faltou: "Escolha o ativo." },
+        { id: "quantidade", rotulo: "Quantidade", tipo: "numero", obrigatorio: true, placeholder: "100", validar: (v) => (v > 0 ? "" : "A quantidade precisa ser maior que zero.") },
+        { id: "preco", rotulo: "Preço por unidade", tipo: "dinheiro", dica: "Vazio usa o preço de agora (só para compra de hoje). Na moeda da cotação: B3 em reais; EUA e cripto em dólar." },
+        { id: "data", rotulo: "Data", tipo: "data", valor: hoje, obrigatorio: true, validar: (v) => (v > hoje ? "A data não pode ser no futuro." : "") },
+      ],
+      botao: "Simular", erro: "O motor não aceitou",
+      enviar: async (v) => {
+        const ativo = v.ativo.trim().toUpperCase().replace(/-USD$/, "");
+        let preco = v.preco;
+        if (!(preco > 0) && v.data < hoje) throw new Error("para uma compra em " + dataBr(v.data) + ", escreva o preço daquele dia (o vazio usa o preço de agora)");
+        // A moeda da compra é a da cotação, para o resultado sair: B3 e câmbio em reais; EUA e cripto em dólar.
+        if (!(A[ativo] && A[ativo].real)) await cotar([ativo]);
+        const a = A[ativo], mkt = mercado(ativo);
+        const moeda = a && a.real && a.moedaCot ? a.moedaCot : mkt === "B3" || mkt === "Câmbio" ? "BRL" : "USD";
+        if (!(preco > 0)) {
+          if (!(a && a.real && a.p > 0)) throw new Error("não achei o preço de agora de " + ativo + "; escreva o preço");
+          preco = a.p;
+        }
+        return api("POST", "/api/simuladas/" + s.id + "/itens", { ativo, quantidade: v.quantidade, preco, moeda, data: v.data });
+      },
+    });
+    if (r) { await lerSimuladas("#sim-comprar-" + s.id); toast("Compra simulada em " + s.nome + "."); }
+  }
+
   // ---------- comparar ativos na página do ativo ----------
   // Até 3 linhas (o ativo da página e mais 2), em % desde o primeiro dia que todas têm, cada uma na própria moeda.
   // Cores: as 3 primeiras do conjunto categórico validado (azul, laranja, verde-água), sempre nessa ordem;
@@ -2012,8 +2192,8 @@
   }
   const cabecalho = (titulo, direita) => elem("div", { classe: "hd" }, elem("h2", { texto: titulo }), direita ? elem("span", { classe: "lbl", texto: direita }) : null);
   const numeros = (itens) => elem("div", { classe: "kv", estilo: "grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:4px" },
-    itens.filter(Boolean).map(([rotulo, valor, legenda, cls]) => elem("div", {}, elem("span", { texto: rotulo }), elem("strong", { texto: valor, classe: cls ?? "money" }), legenda ? elem("span", { texto: legenda, classe: /R\$/.test(legenda) ? "money" : null }) : null)));
-  const temDinheiro = (t) => (/R\$/.test(t || "") ? " money" : ""); // o modo privado borra o que tem .money
+    itens.filter(Boolean).map(([rotulo, valor, legenda, cls]) => elem("div", {}, elem("span", { texto: rotulo }), elem("strong", { texto: valor, classe: cls ?? "money" }), legenda ? elem("span", { texto: legenda, classe: /R\$|US\$/.test(legenda) ? "money" : null }) : null)));
+  const temDinheiro = (t) => (/R\$|US\$/.test(t || "") ? " money" : ""); // o modo privado borra o que tem .money
   const nota = (texto) => elem("p", { classe: "note", estilo: "margin-top:12px", texto });
   const linha = (esquerda, sub, direita, subDireita, acao) => elem("div", { classe: "hold", estilo: "grid-template-columns:minmax(0,1fr) auto" },
     elem("div", {}, elem("div", { classe: "tk", texto: esquerda }), sub ? elem("div", { classe: "sub small" + temDinheiro(sub), texto: sub }) : null),
@@ -3542,7 +3722,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
@@ -3601,7 +3781,7 @@
       if (usuario && u && u.uid !== usuario.uid) { location.reload(); return; }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
-      else { conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
+      else { simuladas = null; geracaoSim++; cotandoSim.clear(); conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
     });
   }
 

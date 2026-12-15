@@ -98,7 +98,7 @@ Legenda da coluna "Lacuna":
 | 33 | Exportar | Gorila (PDF e Excel), Meus Dividendos, Yahoo, Snowball (CSV), Stock Events, Delta (CSV), Ghostfolio, Tickertape, Finanzfluss | Tem (planilha e CSV); PDF não | Construível (PDF) | Depois |
 | 34 | Conversa com IA sobre a carteira | Gorila, Google, Stock Events (5 por dia), Simply Wall St (2 por dia), CoinGecko (7) | **Tem:** pergunta no Início; sem IA entende perguntas simples; IA da própria pessoa em Ajustes | Construível | Feito (item F, PR #56) |
 | 35 | Patrimônio fora da bolsa (conta, imóvel, outros bens) | getquin, Empower, Parqet (5 outros ativos), Moneycontrol (ouro, imóvel), Money Forward, Finanzfluss | Parcial: só renda fixa | Construível | Depois |
-| 36 | Carteira simulada | moomoo, Tiger, Xueqiu | Não | Construível (carteira marcada como simulada, fora dos totais) | Depois |
+| 36 | Carteira simulada | moomoo, Tiger, Xueqiu | **Tem** (15/12): até 10 carteiras de compras de mentira, com resultado por moeda, fora de total, imposto, metas e social | — | Feito em 15/12 |
 | 37 | Resumo periódico | Simply Wall St (semanal por e-mail), Google (resumos agendados) | Não | Construível | Depois |
 | 38 | App na loja (Android e iOS) | quase todos | Parcial: app instalável pelo navegador, com push | Conta/dinheiro: a conta da Play existe; a da Apple custa US$ 99/ano | Decisão do Paulo |
 | 39 | Sem anúncios | Stock Events | Tem | — | — |
