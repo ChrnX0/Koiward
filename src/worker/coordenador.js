@@ -24,6 +24,7 @@ import { risco } from "../motor/risco.js";
 import { pendentes as darfsPendentes, isencaoDoMes, lembretes as lembretesDarf } from "../motor/darf.js";
 import { eventosDaBrapi, agenda as agendaDoAtivo } from "../motor/agenda-proventos.js";
 import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao, custoEmReais } from "../motor/declaracao.js";
+import { validarBem, resumoBens } from "../motor/bens.js";
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
 import { simularVenda } from "../motor/simular-venda.js";
@@ -79,6 +80,7 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS metas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, alvo REAL NOT NULL, prazo TEXT NOT NULL, aporte REAL NOT NULL, inicial REAL, criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS renda_fixa (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, tipo TEXT NOT NULL, emissor TEXT, indexador TEXT NOT NULL,
         taxa REAL NOT NULL, aplicado REAL NOT NULL, data TEXT NOT NULL, vencimento TEXT, isento INTEGER NOT NULL, carteira TEXT NOT NULL DEFAULT 'principal', criada INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS bens (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, tipo TEXT NOT NULL, valor REAL NOT NULL, data TEXT NOT NULL, criado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS darf_pagos (chave TEXT PRIMARY KEY, valor REAL NOT NULL, pago_em INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS custos_anuais (ativo TEXT PRIMARY KEY, pct REAL NOT NULL);
       CREATE TABLE IF NOT EXISTS darf_lembretes (chave TEXT PRIMARY KEY, quando INTEGER NOT NULL, titulo TEXT NOT NULL, ate INTEGER NOT NULL, enviado INTEGER NOT NULL DEFAULT 0);
@@ -231,6 +233,10 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/metas") return this.metas();
     if (metodo === "POST" && p === "/api/metas") return this.criarMeta(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/metas\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM metas WHERE id = ?", Number(m[1])); return { ok: true }; }
+    if (metodo === "GET" && p === "/api/bens") return this.listarBens();
+    if (metodo === "POST" && p === "/api/bens") return this.salvarBem(null, corpo);
+    if (metodo === "PUT" && (m = p.match(/^\/api\/bens\/(\d{1,12})$/))) return this.salvarBem(Number(m[1]), corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/bens\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM bens WHERE id = ?", Number(m[1])); return { ok: true, ...this.listarBens() }; }
     if (metodo === "GET" && p === "/api/renda-fixa") return this.rendaFixa();
     if (metodo === "POST" && p === "/api/renda-fixa") return this.criarRendaFixa(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/renda-fixa\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM renda_fixa WHERE id = ?", Number(m[1])); return { ok: true }; }
@@ -615,6 +621,7 @@ export class Coordenador {
       proventos: this.sql.exec("SELECT data, ativo, tipo, valor, quantidade, moeda, carteira, origem FROM proventos ORDER BY data, id").toArray(),
       rendaFixa: this.sql.exec("SELECT nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento, carteira FROM renda_fixa ORDER BY data, id").toArray(),
       carteiras: this.listarCarteiras(),
+      bens: this.sql.exec("SELECT nome, tipo, valor, data FROM bens ORDER BY id").toArray(),
       simuladas: this.listarSimuladas(),
       historico: this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray(),
       alertas: this.listarAlertas(),
@@ -1168,6 +1175,24 @@ export class Coordenador {
     this.sql.exec("INSERT INTO renda_fixa (nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento, carteira, criada) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento ? 1 : 0, carteira, this.agora());
     return { ok: true };
+  }
+
+  // ---------- patrimônio fora da bolsa (ver motor/bens.js) ----------
+  listarBens() {
+    const bens = this.sql.exec("SELECT id, nome, tipo, valor, data FROM bens ORDER BY tipo = 'divida', valor DESC, id").toArray();
+    return { bens, totais: resumoBens(bens, this.hojeBr()) };
+  }
+  salvarBem(id, corpo = {}) {
+    let b;
+    try { b = validarBem(corpo, this.hojeBr()); } catch (e) { throw erro(400, e.message); }
+    if (id == null) {
+      if (this.sql.exec("SELECT COUNT(*) AS n FROM bens").toArray()[0].n >= 200) throw erro(400, "no máximo 200 bens");
+      this.sql.exec("INSERT INTO bens (nome, tipo, valor, data, criado) VALUES (?, ?, ?, ?, ?)", b.nome, b.tipo, b.valor, b.data, this.agora());
+    } else {
+      if (!this.sql.exec("SELECT COUNT(*) AS n FROM bens WHERE id = ?", id).toArray()[0].n) throw erro(404, "bem não encontrado");
+      this.sql.exec("UPDATE bens SET nome = ?, tipo = ?, valor = ?, data = ? WHERE id = ?", b.nome, b.tipo, b.valor, b.data, id);
+    }
+    return { ok: true, ...this.listarBens() };
   }
 
   /** Títulos na curva (CDI e IPCA do cofre compartilhado), o total e a cobertura do FGC por instituição. */

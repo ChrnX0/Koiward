@@ -314,3 +314,11 @@ Pedido do coordenador para a rodada da madrugada: para cada item barrado por lic
 - Se o prazo já passou depois que a base foi montada, a página diz que o resultado "pode já ter saído"; se passou antes e não está na base, diz só isso, sem chamar de atraso. O calendário pula para o prazo seguinte. Motivo: a base é montada à mão e envelhece; a empresa não pode sumir do calendário por isso, e o app não acusa ninguém com dado velho.
 - As contas são no aparelho, sobre a base pública da CVM, e os eventos entram no .ics com o mesmo formato e o mesmo sufixo por pessoa do motor (o motor agora devolve o sufixo). Motivo: nada de dado da carteira sai do aparelho para isso, e dois calendários na mesma agenda da família não se atropelam.
 
+## 15/12/2026: patrimônio fora da bolsa (paridade, item 35)
+
+- Bens e dívidas entram à mão, com o valor e a data do valor; o app não estima preço de imóvel, carro ou empresa. Motivo: não há fonte aberta e confiável para isso, e um número inventado parece verdade.
+- Dívida entra como item próprio e sai do "Patrimônio somando tudo" uma vez só; na divisão por setor e país entram só os bens, e a nota diz isso. Motivo: a divisão mostra onde o dinheiro está, não quanto a pessoa deve.
+- Valor com mais de um ano ganha o aviso "vale atualizar"; ao atualizar, a data vai para hoje quando o valor muda. Motivo: patrimônio com valor velho engana sem ninguém perceber.
+- O quadro aparece só em "Todas as carteiras" e não entra na divisão de uma carteira só. Motivo: um imóvel não é de uma corretora.
+- Fica fora do total e da rentabilidade da carteira lá em cima. Motivo: a rentabilidade vem dos lançamentos; um valor informado à mão mexeria nela sem operação nenhuma.
+

@@ -154,7 +154,7 @@
    */
   // Mesma lista de app/dolar.js: ETFs da B3 de índices de fora e de cripto.
   const ETF_FORA = { IVVB11: "eua", SPXI11: "eua", NASD11: "eua", WRLD11: "eua", XINA11: "eua", HASH11: "cripto", QBTC11: "cripto", BITH11: "cripto", QETH11: "cripto", ETHE11: "cripto" };
-  function alocacao({ linhas = [], caixa = 0, rendaFixa = 0 }, base, semBase) {
+  function alocacao({ linhas = [], caixa = 0, rendaFixa = 0, bens = 0 }, base, semBase) {
     const pais = new Map(), setor = new Map();
     const somar = (m, nome, v, t) => { const g = m.get(nome) || { nome, valor: 0, ativos: [] }; g.valor += v; if (t) g.ativos.push(t); m.set(nome, g); };
     for (const { t, v, m } of linhas) {
@@ -174,6 +174,8 @@
     }
     const fixo = (caixa > 0 ? caixa : 0) + (rendaFixa > 0 ? rendaFixa : 0);
     if (fixo > 0) { somar(pais, "Brasil", fixo, null); somar(setor, "Caixa e renda fixa", fixo, null); }
+    // Imóvel, conta, previdência e outros bens informados à mão; o país não é perguntado, então fica à parte.
+    if (bens > 0) { somar(pais, "Bens fora da bolsa (sem país)", bens, null); somar(setor, "Bens fora da bolsa", bens, null); }
     const total = [...pais.values()].reduce((a, g) => a + g.valor, 0);
     const ordem = (m) => [...m.values()].sort((a, b) => b.valor - a.valor);
     return { total, pais: ordem(pais), setor: ordem(setor) };

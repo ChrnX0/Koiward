@@ -191,7 +191,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
-      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; resetNotas(); guardioes = null; acompanho = null; codigoNovo = null; window.KoiwardRF = null; simuladas = null; for (const k of Object.keys(resumoCache)) delete resumoCache[k];
+      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; resetNotas(); guardioes = null; acompanho = null; codigoNovo = null; window.KoiwardRF = null; bens = null; formBem = null; editarBens = false; window.KoiwardBens = null; simuladas = null; for (const k of Object.keys(resumoCache)) delete resumoCache[k];
       declaracao = null;
       agendaProv = null;
       disciplina = null;
@@ -2868,7 +2868,7 @@
     const linhas = T.r.filter((x) => !x.ign).map((x) => ({ t: x.t, v: x.v, m: A[x.t]?.m }));
     if (linhas.some((x) => x.m === "B3")) lerBaseFund("fund");
     const baseOk = fundBase && fundBase.e ? fundBase : null;
-    const r = K.alocacao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0 }, baseOk, !baseOk);
+    const r = K.alocacao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0, bens: carteiraAtual === "todas" ? window.KoiwardBens?.valor || 0 : 0 }, baseOk, !baseOk);
     if (!(r.total > 0)) { caixa.hidden = true; return; }
     caixa.hidden = false;
     const focoAba = caixa.contains(document.activeElement) && document.activeElement.dataset?.aba;
@@ -2893,7 +2893,7 @@
       : fundBase && fundBase.erro ? elem("p", { classe: "sub small" }, "Não consegui abrir os setores da CVM agora. ", botao("Tentar de novo", () => { fundBase = null; preencherSetor(caixa); caixa.querySelector('[data-aba="setor"]')?.focus(); }, "btn sm q"))
       : elem("p", { classe: "sub small", role: "status", texto: "Carregando os setores da CVM…" });
     caixa.replaceChildren(...[elem("div", { classe: "hd" }, elem("h2", { id: "tw-setor-t", texto: "Onde está o seu dinheiro" })), abas, carregando, lista, resto,
-      nota((abaSetor === "setor" ? "Setor das ações da B3 como a empresa informa à CVM. Ações dos EUA, ETFs e fundos ainda não têm setor aqui. " : "País de onde vem o que está por baixo do ativo: BDR e ETF da B3 de índice de fora contam como exterior. ") + (window.KoiwardRF == null ? "A renda fixa ainda não carregou e não entrou. " : "Inclui caixa e renda fixa. ") + "Mostra a divisão; não é recomendação.")].filter(Boolean));
+      nota((abaSetor === "setor" ? "Setor das ações da B3 como a empresa informa à CVM. Ações dos EUA, ETFs e fundos ainda não têm setor aqui. " : "País de onde vem o que está por baixo do ativo: BDR e ETF da B3 de índice de fora contam como exterior. ") + (window.KoiwardRF == null ? "A renda fixa ainda não carregou e não entrou. " : "Inclui caixa e renda fixa. ") + (carteiraAtual === "todas" && window.KoiwardBens?.valor ? "Inclui os bens fora da bolsa (sem descontar dívidas). " : "") + "Mostra a divisão; não é recomendação.")].filter(Boolean));
     if (focoAba) caixa.querySelector('[data-aba="' + focoAba + '"]')?.focus();
   }
 
@@ -3558,6 +3558,7 @@
       window.TW.redesenharAporte?.();
       const d = document.getElementById("tw-dolar"); if (d) preencherDolar(d);
       const se = document.getElementById("tw-setor"); if (se && !se.contains(document.activeElement)) preencherSetor(se);
+      const bn = document.getElementById("tw-bens"); if (bn && !bn.contains(document.activeElement)) preencherBens(bn);
       // O teste de estresse soma a renda fixa no total: refaz, sem tirar o foco de quem estiver digitando.
       const e = document.getElementById("tw-estresse");
       if (e && !e.contains(document.activeElement)) preencherEstresse(e);
@@ -3679,6 +3680,146 @@
         await api("POST", "/api/renda-fixa", { tipo: t, nome, emissor: tesouro ? "Tesouro Nacional" : poup ? emissor.value.trim() || null : emissor.value.trim(), indexador: idx, taxa: tx, aplicado: valor, data: data.value, vencimento: vencimento || null, carteira: carteiraDeLancar() });
         formRF = false; rendaFixa = null; calendario = null; taxas = null; render(); toast("Título adicionado.");
       } catch (e) { enviar.disabled = false; enviar.textContent = "Adicionar"; falha("O motor não aceitou: " + e.message); }
+    });
+    ajustar();
+    return form;
+  }
+
+  // ---------- patrimônio fora da bolsa ----------
+  // Conta, imóvel, carro, previdência, FGTS, participação em empresa e dívidas, com o valor que a pessoa
+  // informa e a data desse valor. O app não estima preço de nada disso.
+  let bens = null, formBem = null, editarBens = false; // formBem: null | "novo" | id do bem em edição
+  const TIPOS_BEM = { conta: "Conta e poupança", imovel: "Imóvel", veiculo: "Veículo", previdencia: "Previdência", fgts: "FGTS", negocio: "Participação em empresa", outro: "Outro bem", divida: "Dívida" };
+  function quadroBens() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-bens")) return;
+    const caixa = elem("section", { id: "tw-bens", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-bens-t" });
+    main.append(caixa);
+    const desenhar = () => { const atual = document.getElementById("tw-bens"); if (atual) preencherBens(atual); };
+    if (bens === null) {
+      bens = "carregando";
+      api("GET", "/api/bens").then((j) => { bens = j; desenhar(); }).catch((e) => { bens = { erro: e.message }; desenhar(); });
+    }
+    desenhar();
+  }
+  /** Avisa os quadros que somam o patrimônio quando o total fora da bolsa muda. */
+  function publicarBens() {
+    const t = bens && bens.totais;
+    const antes = window.KoiwardBens?.valor;
+    window.KoiwardBens = t ? { valor: t.bens, dividas: t.dividas } : null;
+    if (antes !== window.KoiwardBens?.valor) {
+      const se = document.getElementById("tw-setor"); if (se && !se.contains(document.activeElement)) preencherSetor(se);
+    }
+  }
+  function preencherBens(caixa) {
+    const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-bens-t", texto: "Fora da bolsa", tabindex: "-1" }),
+      bens && bens.bens && bens.bens.length ? elem("span", { classe: "lbl", texto: bens.bens.length + (bens.bens.length > 1 ? " itens" : " item") }) : null);
+    if (bens === "carregando" || bens === null) { carregando(caixa, "Fora da bolsa"); caixa.querySelector("h2").id = "tw-bens-t"; return; }
+    if (bens.erro) {
+      caixa.replaceChildren(titulo, elem("div", { classe: "banner off", role: "alert", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap" },
+        elem("span", { texto: "Não deu para carregar o que está fora da bolsa: " + bens.erro }), botao("Tentar de novo", () => { bens = null; render(); }, "btn sm")));
+      return;
+    }
+    publicarBens();
+    const lista = bens.bens || [], t = bens.totais || { bens: 0, dividas: 0, liquido: 0, velhos: 0 };
+    const filhos = [titulo];
+    if (!lista.length) filhos.push(elem("p", { classe: "sub", texto: "Conta, imóvel, carro, previdência, FGTS e dívidas, com o valor que você informar. Assim o patrimônio aparece inteiro, não só o que está na bolsa." }));
+    else {
+      const T = window.TW.totais();
+      const investido = (T.v || 0) + (window.KoiwardRF?.valor || 0);
+      filhos.push(numeros([
+        ["Bens", brl(t.bens), null],
+        t.dividas ? ["Dívidas", "− " + brl(t.dividas), null] : null,
+        ["Patrimônio somando tudo", brl(investido + t.liquido), "investimentos " + brl(investido) + (window.KoiwardRF == null ? " (sem a renda fixa, ainda carregando)" : "")],
+      ]));
+      const umAno = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+      const box = elem("div", { classe: "list", estilo: "margin-top:10px" });
+      for (const b of lista) {
+        const velho = b.data < umAno;
+        const sub = [TIPOS_BEM[b.tipo] && b.nome !== TIPOS_BEM[b.tipo] ? TIPOS_BEM[b.tipo] : null, "valor de " + dataBr(b.data) + (velho ? ", vale atualizar" : "")].filter(Boolean).join(" · ");
+        const acoes = editarBens ? elem("span", { classe: "row", estilo: "gap:6px;flex-wrap:wrap;justify-content:flex-end" },
+          botao("Atualizar", () => { formBem = b.id; editarBens = false; preencherBens(caixa); focar(caixa, "#bem-valor"); }, "btn sm q", "Atualizar o valor de " + b.nome),
+          botao("Apagar", async () => {
+            if (!(await window.KW.confirmar({ titulo: "Apagar " + b.nome + "?", texto: "Sai do patrimônio fora da bolsa. Para voltar, é preciso lançar de novo.", botao: "Apagar", perigo: true }))) return;
+            try {
+              bens = await api("DELETE", "/api/bens/" + b.id);
+              if (!bens.bens.length) editarBens = false;
+              if (formBem === b.id) formBem = null;
+              // A página pode ter sido redesenhada enquanto esperava: desenha na caixa que está na tela.
+              const atual = document.getElementById("tw-bens") || caixa;
+              preencherBens(atual); focar(atual, formBem != null ? "#bem-valor" : bens.bens.length ? "#bens-editar" : "#bens-adicionar"); toast(b.nome + " apagado.");
+            }
+            catch (e) { toast("O motor não aceitou: " + e.message); }
+          }, "btn sm q", "Apagar " + b.nome)) : null;
+        box.append(linha(b.nome, sub, b.tipo === "divida" ? "− " + brl(b.valor) : brl(b.valor), null, acoes));
+      }
+      filhos.push(box);
+    }
+    if (formBem != null) filhos.push(formularioBem(caixa));
+    else filhos.push(elem("div", { classe: "row", estilo: "margin-top:14px;gap:8px" },
+      elem("button", { type: "button", id: "bens-adicionar", classe: lista.length ? "btn sm" : "btn sm pri", texto: "Adicionar",
+        onclick: () => { formBem = "novo"; editarBens = false; preencherBens(caixa); focar(caixa, "#bem-tipo"); } }),
+      lista.length ? elem("button", { type: "button", id: "bens-editar", classe: "btn sm q", "aria-pressed": String(editarBens), texto: editarBens ? "Pronto" : "Editar",
+        onclick: () => { editarBens = !editarBens; preencherBens(caixa); focar(caixa, "#bens-editar"); } }) : null));
+    if (lista.length) filhos.push(nota((t.velhos ? (t.velhos === 1 ? "Um valor tem" : t.velhos + " valores têm") + " mais de um ano; vale atualizar. " : "") +
+      "Os valores são os que você informou; o app não estima preço de imóvel, carro ou empresa. Ficam fora do total e da rentabilidade da carteira lá em cima."));
+    caixa.replaceChildren(...filhos);
+  }
+  function formularioBem(caixa) {
+    const atual = formBem === "novo" ? null : (bens.bens || []).find((b) => b.id === formBem);
+    const campo = (rotulo, entrada, ajuda) => {
+      const c = elem("label", { classe: "field" }, elem("span", { texto: rotulo }), entrada);
+      if (ajuda) { const a = elem("small", { classe: "sub small", id: entrada.id + "-ajuda", texto: ajuda }); entrada.setAttribute("aria-describedby", a.id); c.append(a); }
+      return c;
+    };
+    const tipo = elem("select", { id: "bem-tipo", name: "tipo" }, Object.entries(TIPOS_BEM).map(([v, n]) => elem("option", { value: v, texto: n })));
+    if (atual) tipo.value = atual.tipo;
+    const nome = elem("input", { id: "bem-nome", name: "nome", autocomplete: "off", maxlength: "60", placeholder: "ex.: Apartamento, Reserva no Nubank", value: atual ? atual.nome : "" });
+    const valor = elem("input", { id: "bem-valor", name: "valor", inputmode: "decimal", autocomplete: "off", placeholder: "ex.: 350.000,00", value: atual ? atual.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "" });
+    // Ao atualizar, a data começa na do valor antigo e vai para hoje quando o valor muda (dá para trocar).
+    const data = elem("input", { id: "bem-data", name: "data", type: "date", value: atual ? atual.data : hoje(), max: hoje() });
+    let dataMexida = false;
+    data.addEventListener("input", () => { dataMexida = true; });
+    if (atual) valor.addEventListener("input", () => { if (!dataMexida) data.value = hoje(); });
+    const erroEl = elem("div", { classe: "banner off", id: "bem-erro", role: "alert", estilo: "display:none" });
+    const cValor = campo("Valor (R$)", valor, " ");
+    const ajuda = cValor.querySelector("small");
+    const ajustar = () => { ajuda.textContent = tipo.value === "divida" ? "Quanto falta pagar hoje." : tipo.value === "imovel" || tipo.value === "veiculo" || tipo.value === "negocio" ? "Quanto você acha que vale hoje; o app não busca preço." : "Saldo de hoje."; };
+    tipo.addEventListener("change", ajustar);
+    const fechar = () => {
+      formBem = null;
+      const tela = document.getElementById("tw-bens") || caixa; // pode ter sido redesenhada durante o envio
+      preencherBens(tela); focar(tela, "#bens-adicionar");
+    };
+    const form = elem("form", { estilo: "margin-top:16px;padding-top:16px;border-top:1px solid var(--line)", "aria-label": atual ? "Atualizar " + atual.nome : "Adicionar bem ou dívida", novalidate: true },
+      elem("h3", { estilo: "margin-bottom:10px", texto: atual ? "Atualizar " + atual.nome : "Novo item" }),
+      elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px" },
+        campo("Tipo", tipo), campo("Nome", nome), cValor, campo("Valor em", data)),
+      erroEl,
+      elem("div", { classe: "row", estilo: "gap:8px" }, elem("button", { type: "submit", classe: "btn pri", texto: atual ? "Salvar" : "Adicionar" }),
+        elem("button", { type: "button", classe: "btn q", texto: "Cancelar", onclick: fechar })));
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      for (const el of form.querySelectorAll("[aria-invalid]")) {
+        el.removeAttribute("aria-invalid");
+        const resto = (el.getAttribute("aria-describedby") || "").replace(/\bbem-erro\b/g, "").trim();
+        if (resto) el.setAttribute("aria-describedby", resto); else el.removeAttribute("aria-describedby");
+      }
+      const falha = (m, el) => {
+        erroEl.textContent = m; erroEl.style.display = "";
+        if (el) { el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", ((el.getAttribute("aria-describedby") || "") + " bem-erro").trim()); el.focus(); }
+      };
+      const v = num(valor.value.replace(/R\$|\s/g, ""));
+      if (!(v > 0)) return falha(valor.value.trim() ? "Valor inválido: escreva só o número, como 350.000,00." : "Falta o valor.", valor);
+      if (!data.value) return falha("Falta a data do valor.", data);
+      const enviar = form.querySelector("button[type=submit]");
+      enviar.disabled = true;
+      try {
+        bens = await api(atual ? "PUT" : "POST", "/api/bens" + (atual ? "/" + atual.id : ""), { tipo: tipo.value, nome: nome.value.trim(), valor: v, data: data.value });
+        const foi = atual ? "Valor atualizado." : "Adicionado.";
+        fechar(); toast(foi);
+      } catch (e) { enviar.disabled = false; falha("O motor não aceitou: " + e.message); }
     });
     ajustar();
     return form;
@@ -4294,7 +4435,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroSetor(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroFund(); quadroFiltro(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroResumo(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroBens(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroSetor(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroFund(); quadroFiltro(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroResumo(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
