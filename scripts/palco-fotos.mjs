@@ -99,7 +99,8 @@ const CENAS = [
   ["05-lancar-nota-colada", async () => { await abrirFolha("lanc"); await focar("#nl");
     // colar = o texto inteiro de uma vez (insertText com quebras de linha simula Enter tecla a tecla)
     await p.js(`const n=document.getElementById('nl');n.value=${JSON.stringify(NOTA)};n.dispatchEvent(new Event('input',{bubbles:true}));`); await espera(600);
-    conferir(await p.js("return document.activeElement?.id") === "nl", "colar a nota não tira o foco do campo");
+    const foco = await p.js("const a=document.activeElement;return a?(a.id||a.tagName+'.'+a.className):''");
+    conferir(foco === "nl", "colar a nota não tira o foco do campo (" + foco + ")");
     const t = await p.js("return document.getElementById('kw-lote')?.textContent||''");
     conferir(t.includes("3 operações") && t.includes("PETR4") && t.includes("ITUB4") && t.includes("WEGE3"), "nota colada vira 3 operações com os códigos certos"); }],
   ["06-lancar-venda-maior", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("WEGE3"); await p.tecla("Enter");
