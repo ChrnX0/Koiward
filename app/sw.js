@@ -1,6 +1,8 @@
 // Service worker do Koiward: guarda a "casca" do app para abrir sem rede.
 // Só guarda arquivos do próprio app; os dados (motor na Cloudflare) nunca ficam aqui.
-const CASCA = "koiward-casca-v45";
+const CASCA = "koiward-casca-v46";
+// Extrato que chega pelo "Compartilhar" do celular (share_target do manifest): fica aqui até o app abrir a prévia.
+const GUARDA = "koiward-compartilhado";
 const ARQUIVOS = ["/", "/config.js", "/aporte.js", "/dolar.js", "/estresse.js", "/aparelho.js", "/xlsx.js", "/planilha.js", "/exportar.js", "/nota-pdf.js", "/dados.js", "/busca-ativos.js", "/facil.js", "/ativos.json", "/manifest.webmanifest", "/icone.svg", "/icone-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -8,10 +10,24 @@ self.addEventListener("install", (e) => {
 });
 self.addEventListener("activate", (e) => {
   // apaga cascas de versões antigas
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CASCA).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CASCA && k !== GUARDA).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
+  if (e.request.method === "POST" && url.origin === location.origin && url.pathname === "/compartilhar") {
+    e.respondWith((async () => {
+      try {
+        const f = (await e.request.formData()).get("extrato");
+        // Só um arquivo, até 10 MB; o app confere o tipo e mostra a prévia antes de importar.
+        if (f && typeof f !== "string" && f.size > 0 && f.size <= 10 * 1024 * 1024) {
+          const c = await caches.open(GUARDA);
+          await c.put("/compartilhado", new Response(f, { headers: { "x-nome": encodeURIComponent(f.name || "extrato.xlsx") } }));
+        }
+      } catch { /* sem arquivo: o app avisa */ }
+      return Response.redirect("/?compartilhado=1#carteira", 303);
+    })());
+    return;
+  }
   if (e.request.method !== "GET" || url.origin !== location.origin) return; // API e Google passam direto
   // Rede primeiro (versão nova assim que publicada); sem rede, a cópia guardada.
   e.respondWith(

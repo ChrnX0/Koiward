@@ -7,7 +7,7 @@
 // Com --testar, cada cena confere o que a tela deveria mostrar e o script sai com erro se
 // algo falhar. Sem ele, só fotografa (serve para o "antes", com o código antigo).
 // Fala com o navegador pelo protocolo de depuração (CDP), com o WebSocket do próprio Node.
-import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
@@ -215,6 +215,25 @@ const CENAS = [
     conferir((await p.js("return document.body.textContent")).includes("PETR4 acima da sua faixa"), "quem sai da faixa aparece em Precisa de você");
     await p.js("location.hash='ativo-petr4'"); await espera(1500);
     conferir((await p.js("return document.body.textContent")).includes("acima da faixa"), "a página do ativo mostra o peso contra o alvo"); }],
+  ["21-extrato-compartilhado", async () => {
+    // O "Compartilhar" do celular manda o .xlsx por POST para /compartilhar; o sw.js guarda e abre a prévia.
+    const b64 = readFileSync(new URL("./fixtures/extrato-b3.xlsx", import.meta.url)).toString("base64");
+    const via = await p.js(`await navigator.serviceWorker.ready;for(let i=0;i<30&&!navigator.serviceWorker.controller;i++)await new Promise(r=>setTimeout(r,200));
+      if(!navigator.serviceWorker.controller)return 'sem sw';const b=Uint8Array.from(atob('${b64}'),c=>c.charCodeAt(0));const fd=new FormData();
+      fd.append('extrato',new File([b],'Negociacao-2026.xlsx'));const r=await fetch('/compartilhar',{method:'POST',body:fd});return r.url`);
+    conferir(String(via).includes("compartilhado=1"), "o service worker recebe o arquivo e manda para a prévia (" + via + ")");
+    await p.js("location.href='/?compartilhado=1#carteira'"); await espera(3500);
+    const sht = await p.js("return document.getElementById('sht')?.textContent||''");
+    conferir(sht === "Importar 3 operações?", "o extrato compartilhado abre a prévia, sem importar sozinho (" + sht + ")");
+    const prev = await p.js("return document.getElementById('shp')?.textContent||''");
+    conferir(prev.includes("Compra VALE3") && prev.includes("Entram na carteira: VALE3, ITUB4, WEGE3"), "a prévia mostra as operações e quem entra na carteira");
+    conferir(!(await p.js("return location.search")), "o endereço fica limpo depois de abrir");
+    await p.js("document.querySelector('[data-kwc=ok]').click()"); await espera(2500);
+    conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("3 operações importadas"), "importar dá o aviso com Desfazer");
+    await p.js("document.getElementById('undo').click()"); await espera(2500);
+    conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("Importação desfeita: 3 operações saíram"), "Desfazer tira a importação inteira");
+    const n = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos');return r.lancamentos.filter(x=>x.origem==='b3').length");
+    conferir(n === 0, "nenhum lançamento da importação ficou (" + n + ")"); }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];

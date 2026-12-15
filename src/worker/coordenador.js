@@ -269,6 +269,7 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/historico") return this.fotografar(corpo);
     if (metodo === "GET" && p === "/api/historico") return this.historico();
     if (metodo === "POST" && p === "/api/ir/classe") return this.eDepois(await this.salvarClasse(corpo));
+    if (metodo === "POST" && p === "/api/lancamentos/desfazer-lote") return this.eDepois(this.desfazerLote(corpo));
     if (metodo === "POST" && p === "/api/lancamentos/lote") return this.eDepois(await this.importarLancamentos(corpo));
     if (metodo === "POST" && p === "/api/lancamentos/desdobramento") return this.eDepois(this.desdobrar(corpo));
     if (metodo === "DELETE" && (m = p.match(/^\/api\/lancamentos\/desdobramento\/(\d{1,12})$/))) return this.eDepois(this.desfazerDesdobramento(Number(m[1])));
@@ -1982,7 +1983,7 @@ desdobrar(corpo = {}) {
       catch (e) { throw erro(409, `${ativo}: ${e.message}`); }
     }
     // Separar por corretora: cada instituição do extrato vira (ou reusa) uma carteira.
-    const daInst = new Map();
+    const daInst = new Map(), ids = [];
     for (const l of entram) {
       let c = carteira;
       if (l.inst) {
@@ -1991,9 +1992,28 @@ desdobrar(corpo = {}) {
       }
       this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         l.ativo, l.tipo, l.quantidade, l.preco, l.data, l.taxas, l.moeda, origem, c);
+      ids.push(this.sql.exec("SELECT last_insert_rowid() AS id").one().id);
     }
     for (const [ativo, pos] of posicoes) this.gravarPosicao(ativo, pos);
-    return { ok: true, importados: entram.length, repetidos, ativos: [...posicoes.keys()].sort() };
+    // Os ids voltam para o app oferecer "Desfazer" da importação inteira.
+    return { ok: true, importados: entram.length, repetidos, ativos: [...posicoes.keys()].sort(), ids };
+  }
+
+  /** Desfaz uma importação: apaga estes lançamentos e refaz as posições. Tudo ou nada. */
+  desfazerLote({ ids } = {}) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 5000 || !ids.every((x) => Number.isInteger(x) && x > 0)) throw erro(400, "ids: a lista de lançamentos importados");
+    const fora = new Set(ids);
+    const linhas = [];
+    for (const id of fora) { const l = this.sql.exec("SELECT id, ativo FROM lancamentos WHERE id = ?", id).toArray()[0]; if (l) linhas.push(l); }
+    const ativos = [...new Set(linhas.map((l) => l.ativo))];
+    const posicoes = new Map();
+    for (const ativo of ativos) {
+      try { posicoes.set(ativo, this.refazerPosicao(this.listarLancamentos(ativo).filter((x) => !fora.has(x.id)))); }
+      catch (e) { throw erro(409, `${ativo}: ${e.message}`); } // uma venda lançada depois depende destas compras
+    }
+    for (const l of linhas) { this.sql.exec("DELETE FROM lancamentos WHERE id = ?", l.id); this.sql.exec("DELETE FROM notas WHERE lancamento = ?", l.id); }
+    for (const [ativo, pos] of posicoes) this.gravarPosicao(ativo, pos);
+    return { ok: true, apagados: linhas.length, ativos };
   }
 
   /** Apaga um lançamento e refaz a posição. Se a conta não fecha sem ele, nada muda. */
