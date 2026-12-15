@@ -279,3 +279,11 @@ Pedido do Paulo: "falta cor... COR, falta animação, falta transição". Vale s
 
 ### Rodada 3 do design (15/12): Início do computador mais vivo
 - **O lugar do gráfico sem histórico** (modo real, hoje sempre vazio) virou um lago parado: três ondas nas cores dos koi e o koi "pensando" boiando, com o mesmo texto de antes. Motivo: era a maior área da tela e só tinha uma frase; o desenho diz "ainda vem" sem fingir dado nenhum.
+
+### Rodada 4 do design (15/12): cada tela tem o seu koi
+Pedido: "falta cor" valia para as telas além do Início. Só na paleta Lago.
+- **Uma cor por tela**, usada só para dizer onde você está: título com uma onda embaixo, pontos das seções, item do menu, aba escolhida e a linha principal do gráfico. Início turquesa, Listas lavanda, Carteira azul, Alertas violeta, Círculos sakura (rosa), Ajustes turquesa; na tela de um ativo, a cor da classe dele (Ações BR turquesa, EUA lavanda, Cripto ouro). Botões continuam turquesa, porque a cor da ação é uma só.
+- **Carteira começou em ouro** e a revisão independente mostrou que se confundia com Cripto (ouro no anel) e com o âmbar de "fora do normal"; virou azul. Alertas foi para violeta para não repetir o azul.
+- **Total da Carteira** com a mesma luz do patrimônio do Início, na cor da tela.
+- **Movimento**: a onda do título se desenha ao entrar na tela; menu e abas trocam de cor com transição. A luz do fundo e o koi-sombra ficam parados com "menos movimento".
+- **Contraste** no claro: todas as cores de tela entre 5,1:1 e 5,5:1 sobre o papel.
