@@ -1400,7 +1400,7 @@
         const c = document.getElementById("tw-precos");
         if (c && c.dataset.t === ativo && periodoPor[fonteDe(ativo)] === periodo) preencherPrecos(c, null, true);
         const cc = document.getElementById("tw-comparar");
-        if (cc) preencherComparar(cc, null, true);
+        if (cc && periodo === periodoComp && [cc.dataset.t, ...(comparaCom[cc.dataset.t] || [])].includes(ativo)) preencherComparar(cc, null, true);
       });
   }
   function preencherPrecos(caixa, focoDepois, chegou) {
@@ -1568,8 +1568,12 @@
   // o nome de cada linha fica no fim dela e a tabela tem todos os números, para não depender da cor.
   const COR_COMP = ["light-dark(#257de0,#338ced)", "light-dark(#f47230,#e76624)", "light-dark(#00b894,#00a888)"];
   const comparaCom = {}; // ativo -> [até 2 outros]
-  let periodoComp = "3m", rascunhoComp = "";
-  try { const g = JSON.parse(localStorage.getItem("kw-comparar") || "{}"); if (g && typeof g === "object") for (const [k, v] of Object.entries(g)) if (Array.isArray(v)) comparaCom[k] = v.filter((x) => typeof x === "string").slice(0, 2); } catch {}
+  let periodoComp = "3m";
+  const rascunhos = new Map(); // código meio escrito, por ativo da página
+  // O motor aceita até 12 letras, números e ponto; tira o -USD da cripto e o F do fracionário (o motor também tira).
+  const CODIGO_COMP = /^[A-Z0-9.]{1,12}$/;
+  const codigoComp = (t) => { t = String(t || "").trim().toUpperCase().replace(/\s+/g, "").replace(/-USD$/, ""); return /^[A-Z]{4}\d{1,2}F$/.test(t) ? t.slice(0, -1) : t; };
+  try { const g = JSON.parse(localStorage.getItem("kw-comparar") || "{}"); if (g && typeof g === "object") for (const [k, v] of Object.entries(g)) if (Array.isArray(v)) comparaCom[k] = v.filter((x) => typeof x === "string" && CODIGO_COMP.test(x)).slice(0, 2); } catch {}
   function salvarComparacao() { try { localStorage.setItem("kw-comparar", JSON.stringify(comparaCom)); } catch {} }
   const ORDEM_PERIODO = PERIODOS.map((p) => p[0]);
   // Períodos que cabem no plano grátis de todas as fontes da comparação.
@@ -1594,7 +1598,7 @@
       .catch((e) => precosCache.set(k, { erro: e.message || "falha", status: e.status }))
       .finally(() => {
         const c = document.getElementById("tw-comparar");
-        if (c) preencherComparar(c, null, true);
+        if (c && periodo === periodoComp && [c.dataset.t, ...(comparaCom[c.dataset.t] || [])].includes(ativo)) preencherComparar(c, null, true);
         const p = document.getElementById("tw-precos");
         if (p && p.dataset.t === ativo && periodoPor[fonteDe(ativo)] === periodo) preencherPrecos(p, null, true);
       });
@@ -1615,15 +1619,15 @@
     partes.push(chips);
     if (outros.length < 2) {
       const erro = elem("p", { id: "tw-comp-erro", classe: "small", role: "alert", estilo: "color:var(--dn);margin-top:6px;min-height:0" });
-      const campo = elem("input", { id: "tw-comp-campo", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", enterkeyhint: "go", placeholder: "Ex.: VALE3, AAPL, BTC", "aria-describedby": "tw-comp-erro", value: rascunhoComp,
-        oninput: (ev) => { rascunhoComp = ev.target.value; erro.textContent = ""; },
+      const campo = elem("input", { id: "tw-comp-campo", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", enterkeyhint: "go", placeholder: "Ex.: VALE3, AAPL, BTC", "aria-describedby": "tw-comp-erro", value: rascunhos.get(ativo) || "",
+        oninput: (ev) => { rascunhos.set(ativo, ev.target.value); erro.textContent = ""; },
         onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); adicionar(); } } });
       const adicionar = () => {
-        const t = rascunhoComp.trim().toUpperCase().replace(/\s+/g, "");
+        const t = codigoComp(campo.value);
         if (!t) { erro.textContent = "Escreva o código do ativo para comparar."; campo.focus(); return; }
-        if (!/^[A-Z0-9.\-]{2,24}$/.test(t)) { erro.textContent = "Esse código não parece de ativo. Use letras e números, como VALE3."; campo.focus(); return; }
-        if (t === ativo || outros.includes(t)) { erro.textContent = t + " já está na comparação."; campo.focus(); return; }
-        comparaCom[ativo] = [...outros, t]; rascunhoComp = ""; salvarComparacao();
+        if (!CODIGO_COMP.test(t)) { erro.textContent = "Esse código não parece de ativo. Use letras e números, como VALE3."; campo.focus(); return; }
+        if (t === codigoComp(ativo) || outros.includes(t)) { erro.textContent = t + " já está na comparação."; campo.focus(); return; }
+        comparaCom[ativo] = [...outros, t]; rascunhos.delete(ativo); salvarComparacao();
         preencherComparar(caixa, outros.length + 1 < 2 ? "#tw-comp-campo" : "svg");
         anunciar(t + " entrou na comparação.");
       };
@@ -1665,28 +1669,34 @@
       else partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "Para comparar, preciso dos fechamentos de pelo menos dois ativos." }));
       if (avisos.length) partes.push(elem("ul", { classe: "sub small", role: chegou ? "alert" : null, estilo: "margin:8px 0 0;padding-left:18px" }, avisos.map((a) => elem("li", { texto: a }))),
         avisos.some((a) => /Ajustes|chave/.test(a)) ? elem("a", { href: "#dados", classe: "btn sm q", estilo: "margin-top:8px;display:inline-flex", texto: "Abrir Ajustes" }) : null,
-        avisos.some((a) => /não consegui|limite/.test(a)) ? botao("Tentar de novo", () => { for (const t of todos) { const k = chavePrecos(t, periodoComp).k; const r = precosCache.get(k); if (r && r.erro) precosCache.delete(k); } preencherComparar(caixa); }, "btn sm") : null);
+        respostas.some((r) => r && r.erro) ? botao("Tentar de novo", () => { for (const t of todos) { const k = chavePrecos(t, periodoComp).k; const r = precosCache.get(k); if (r && r.erro) precosCache.delete(k); } preencherComparar(caixa, '[data-cper="' + periodoComp + '"]'); }, "btn sm") : null);
     }
     caixa.replaceChildren(...partes.filter(Boolean));
-    if (focoDepois) caixa.querySelector(focoDepois)?.focus();
+    if (focoDepois) (caixa.querySelector(focoDepois) || caixa.querySelector('[data-cper="' + periodoComp + '"]') || caixa.querySelector("#tw-comp-campo"))?.focus();
     if (chegou && focado && !respostas.some((r) => r === "carregando")) anunciar("Comparação de " + nomePeriodo + " pronta.");
   }
   function vigiarLarguraComp(caixa) {
-    if (caixa._vigia || typeof ResizeObserver === "undefined") return;
-    let largura = caixa.clientWidth;
-    caixa._vigia = new ResizeObserver(() => { if (Math.abs(caixa.clientWidth - largura) > 24 && document.body.contains(caixa)) { largura = caixa.clientWidth; preencherComparar(caixa); } });
-    caixa._vigia.observe(caixa);
+    if (caixa.vigia || typeof ResizeObserver !== "function") return;
+    let largura = caixa.clientWidth, espera;
+    caixa.vigia = new ResizeObserver(() => {
+      clearTimeout(espera);
+      espera = setTimeout(() => { if (!caixa.isConnected) return caixa.vigia.disconnect(); if (Math.abs(caixa.clientWidth - largura) > 16) { largura = caixa.clientWidth; preencherComparar(caixa); } }, 150);
+    });
+    caixa.vigia.observe(caixa);
   }
   // Variação em % desde o primeiro dia que todas as séries têm. Exportada para o teste.
+  // A base de cada série é o último fechamento até o dia de início (cripto pode começar num sábado,
+  // a B3 na sexta antes): todas partem de 0% no mesmo dia.
   function variacoesComuns(series) {
     const inicio = series.reduce((m, s) => (s.pts[0][0] > m ? s.pts[0][0] : m), "");
     return series.map((s) => {
-      const pts = s.pts.filter((p) => p[0] >= inicio && p[1] > 0);
-      const base = pts.length ? pts[0][1] : 0;
-      return { ...s, inicio, var: base > 0 ? pts.map(([d, p]) => [d, (p / base - 1) * 100]) : [] };
+      let base = 0;
+      for (const p of s.pts) { if (p[0] <= inicio && p[1] > 0) base = p[1]; else if (p[0] > inicio) break; }
+      if (!(base > 0)) { const pr = s.pts.find((p) => p[0] > inicio && p[1] > 0); if (!pr) return { ...s, inicio, var: [] }; return { ...s, inicio: pr[0], var: s.pts.filter((p) => p[0] >= pr[0] && p[1] > 0).map(([d, p]) => [d, (p / pr[1] - 1) * 100]) }; }
+      return { ...s, inicio, var: [[inicio, 0], ...s.pts.filter((p) => p[0] > inicio && p[1] > 0).map(([d, p]) => [d, (p / base - 1) * 100])] };
     });
   }
-  const pct1 = (v) => (v > 0.05 ? "+" : v < -0.05 ? "−" : "") + Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
+  const pct1 = (v) => { const r = Math.round(v * 10) / 10; return (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%"; };
   function graficoComparar(seriesBrutas, nomePeriodo, largura) {
     const NS = "http://www.w3.org/2000/svg";
     const series = variacoesComuns(seriesBrutas).filter((s) => s.var.length >= 2);
@@ -1716,8 +1726,9 @@
     // Nome e variação no fim de cada linha, afastados para não se sobreporem (14 px entre eles).
     const fins = series.map((s) => ({ s, y: Y(s.var[s.var.length - 1][1]) })).sort((a, b) => a.y - b.y);
     for (let i = 1; i < fins.length; i++) if (fins[i].y - fins[i - 1].y < 14) fins[i].y = fins[i - 1].y + 14;
-    const passou = fins[fins.length - 1].y - (H - B + 2);
-    if (passou > 0) for (const f of fins) f.y -= passou;
+    // O último não passa do fundo; os de cima sobem só o necessário.
+    fins[fins.length - 1].y = Math.min(fins[fins.length - 1].y, H - B + 2);
+    for (let i = fins.length - 2; i >= 0; i--) fins[i].y = Math.min(fins[i].y, fins[i + 1].y - 14);
     // "0%" no começo da faixa dos nomes, só se não encostar num nome.
     if (fins.every((f) => Math.abs(f.y - yz) >= 12)) svg.append(zero);
     for (const f of fins) {
@@ -3285,6 +3296,7 @@
   function depoisDeLigar(f, ligada) {
     if (f.id === "brapi-cotacao") { agendaProv = null; historico = null; disciplina = null; }
     if (f.id === "coingecko-usd") temChaveCripto = ligada;
+    precosCache.clear(); // gráfico e comparação: "falta a chave" ou "chave recusada" não ficam guardados
     carregar();
   }
 
