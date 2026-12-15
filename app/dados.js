@@ -129,9 +129,10 @@
     try {
       const [{ posicoes, avisos: avisosCarteira }, { alertas }, { avisos }, { fontes }] = await Promise.all([
         api("GET", "/api/posicoes?carteira=" + encodeURIComponent(carteiraAtual)), api("GET", "/api/alertas"), api("GET", "/api/avisos"),
-        api("GET", "/api/fontes").catch(() => ({ fontes: [] })),
+        api("GET", "/api/fontes").catch(() => ({ fontes: null })),
       ]);
       temChaveCripto = (fontes || []).some((f) => f.id === "coingecko-usd" && f.temChave);
+      if (Array.isArray(fontes)) fontesMotor = fontes; // Ajustes > Fontes de dados mostra o mesmo estado
       if (typeof ST.ativarReal === "function") ST.ativarReal(); // tira tudo que é exemplo
       ir = null; // lançamentos podem ter mudado: o imposto é recalculado na próxima vez
       for (const k of Object.keys(POS)) delete POS[k];
@@ -1399,6 +1400,140 @@
     p("Não é recomendação: mostra o efeito de escolher ativos e datas contra seguir os próprios alvos.", "sub small");
   }
 
+  // ---------- fontes de dados (em Ajustes) ----------
+  // As chaves grátis da própria pessoa: brapi (B3) e CoinGecko (cripto com o app fechado).
+  // A chave vai cifrada para o motor e nunca volta para a tela; o teste gasta 1 consulta.
+  const FONTES_CHAVE = [
+    { id: "brapi-cotacao", nome: "brapi", faz: "Ações, FIIs e ETFs da B3, com até 30 minutos de atraso. Liga também a agenda de proventos, o Ibovespa e a busca de ativos da B3.",
+      como: "Crie a sua de graça em brapi.dev, sem cartão. O plano grátis dá 1.000 consultas por mês.", link: "https://brapi.dev/dashboard",
+      valida: /^[A-Za-z0-9_-]{8,120}$/, sem: "Sem chave, as ações da B3 ficam pelo preço de compra." },
+    { id: "coingecko-usd", nome: "CoinGecko", faz: "Cripto conferida no servidor, para os alertas chegarem com o Koiward fechado.",
+      como: "Crie a sua de graça em coingecko.com, no plano Demo: 10 mil consultas por mês.", link: "https://www.coingecko.com/en/api/pricing",
+      valida: /^[A-Za-z0-9_-]{10,80}$/, sem: "Sem chave, a cripto é cotada pelo seu aparelho, com o Koiward aberto." },
+  ];
+  const FONTES_ABERTAS = [
+    ["Banco Central e Ipeadata", "Dólar, CDI e IPCA. Abertas, sem chave."],
+    ["CoinPaprika", "Cripto, pelo seu aparelho, com o Koiward aberto. Sem chave."],
+  ];
+  let fontesMotor = null; // lista de /api/fontes, "carregando" ou null
+  let fonteAberta = null; // id da fonte com o campo de chave aberto
+  let testes = {}; // id -> { ok, texto } do último teste nesta sessão
+  function erroDaFonte(nome, e) {
+    const t = String(e || "");
+    if (/HTTP 40[13]/.test(t)) return nome + " recusou a chave. Confira se copiou a chave inteira.";
+    if (/HTTP 429/.test(t)) return nome + " diz que a cota da sua chave acabou por agora.";
+    if (/HTTP 402/.test(t)) return nome + " diz que o plano da sua chave não inclui esta consulta.";
+    if (/lista esperada|não veio|preço ausente|hora ausente/.test(t)) return nome + " respondeu, mas sem a cotação de teste.";
+    return "Não consegui falar com " + nome + " agora (" + t + ").";
+  }
+  function quadroFontes() {
+    if (!usuario || !ST.real || ST.r !== "dados") return;
+    const caixa = document.getElementById("tw-fontes");
+    if (!caixa || caixa.dataset.cheio) return;
+    caixa.dataset.cheio = "1";
+    if (fontesMotor === null) {
+      fontesMotor = "carregando";
+      api("GET", "/api/fontes").then((j) => { fontesMotor = j.fontes || []; }).catch(() => { fontesMotor = "erro"; })
+        .then(() => { const c = document.getElementById("tw-fontes"); if (c) preencherFontes(c); });
+    }
+    preencherFontes(caixa);
+  }
+  function preencherFontes(caixa) {
+    if (fontesMotor === "carregando" || fontesMotor === null) return; // fica o "Carregando…" do desenho
+    const linhas = [];
+    if (fontesMotor === "erro") {
+      linhas.push(elem("div", { classe: "banner", role: "alert", estilo: "margin:6px 0 12px" },
+        elem("span", { texto: "Não consegui ler as suas fontes agora. " }),
+        botao("Tentar de novo", () => { fontesMotor = null; delete caixa.dataset.cheio; quadroFontes(); }, "btn sm")));
+    }
+    const ligadas = Array.isArray(fontesMotor) ? fontesMotor : [];
+    for (const f of FONTES_CHAVE) {
+      const l = ligadas.find((x) => x.id === f.id);
+      const tem = !!(l && l.temChave);
+      const teste = testes[f.id];
+      const cor = !tem ? "idle" : teste ? (teste.ok ? "ok" : "bad") : l.estado === "aberto" ? "bad" : "ok";
+      const situacao = !tem ? f.sem : teste ? teste.texto : l.estado === "aberto" ? "Ligada, mas sem responder nas últimas consultas." : "Ligada.";
+      const acoes = elem("div", { estilo: "display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end" });
+      if (tem) {
+        acoes.append(botao("Testar", (ev) => testarFonte(f, ev.currentTarget), "btn sm q", "Testar a chave da " + f.nome));
+        acoes.append(botao("Trocar", () => { fonteAberta = f.id; preencherFontes(caixa); focar(caixa, "#tw-chave-" + f.id); }, "btn sm", "Trocar a chave da " + f.nome));
+      } else if (fonteAberta !== f.id) {
+        acoes.append(botao("Colar chave", () => { fonteAberta = f.id; preencherFontes(caixa); focar(caixa, "#tw-chave-" + f.id); }, "btn sm pri", "Colar a chave da " + f.nome));
+      }
+      linhas.push(elem("div", { classe: "sw", estilo: "align-items:flex-start" },
+        elem("div", {},
+          elem("div", { classe: "t" }, elem("span", { classe: "hl " + cor, "aria-hidden": "true" }), f.nome, tem ? null : elem("span", { classe: "tag", estilo: "margin-left:6px", texto: "grátis, com a sua chave" })),
+          elem("div", { classe: "d", texto: f.faz }),
+          elem("div", { classe: "d", role: "status", estilo: "margin-top:4px;color:var(" + (cor === "bad" ? "--dn" : cor === "ok" ? "--ink" : "--mute") + ")", texto: situacao })),
+        acoes));
+      if (fonteAberta === f.id) linhas.push(formularioChave(f, tem, caixa));
+    }
+    for (const [nome, faz] of FONTES_ABERTAS) {
+      linhas.push(elem("div", { classe: "sw" }, elem("div", {},
+        elem("div", { classe: "t" }, elem("span", { classe: "hl ok", "aria-hidden": "true" }), nome),
+        elem("div", { classe: "d", texto: faz }))));
+    }
+    linhas.push(elem("p", { classe: "note", estilo: "padding:10px 0 14px", texto: "As chaves ficam cifradas no seu perfil, só servem às suas consultas e nunca voltam para a tela. Quem cobra a cota é a própria fonte: o Koiward não paga nem repassa esses dados." }));
+    caixa.replaceChildren(...linhas);
+  }
+  function formularioChave(f, tem, caixa) {
+    const id = "tw-chave-" + f.id;
+    const campo = elem("input", { id, type: "password", autocomplete: "off", spellcheck: "false", autocapitalize: "off", inputmode: "text", classe: "inp",
+      placeholder: tem ? "Nova chave" : "Cole a chave aqui", "aria-describedby": id + "-ajuda" });
+    const erroCampo = elem("p", { classe: "small", role: "alert", estilo: "color:var(--dn);margin:6px 0 0", hidden: true });
+    const guardar = botao(tem ? "Trocar e testar" : "Guardar e testar", async (ev) => {
+      const chave = campo.value.trim();
+      if (!f.valida.test(chave)) { erroCampo.textContent = "Isso não parece uma chave da " + f.nome + ". Copie de novo, sem espaços."; erroCampo.hidden = false; campo.focus(); return; }
+      const b = ev.currentTarget;
+      b.disabled = true; b.textContent = "Guardando…";
+      try { await api("POST", "/api/fontes", { catalogo: f.id, chave }); }
+      catch (e) { b.disabled = false; b.textContent = tem ? "Trocar e testar" : "Guardar e testar"; erroCampo.textContent = "O motor não guardou: " + e.message; erroCampo.hidden = false; return; }
+      campo.value = "";
+      fonteAberta = null; delete testes[f.id];
+      fontesMotor = (Array.isArray(fontesMotor) ? fontesMotor.filter((x) => x.id !== f.id) : []).concat([{ id: f.id, temChave: true, estado: "fechado" }]);
+      preencherFontes(caixa);
+      await testarFonte(f, caixa.querySelector("[aria-label='Testar a chave da " + f.nome + "']"));
+      depoisDeLigar(f, true);
+    }, "btn sm pri");
+    const linhaBotoes = elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" }, guardar,
+      botao("Cancelar", () => { fonteAberta = null; preencherFontes(caixa); }, "btn sm q"));
+    if (tem) linhaBotoes.append(botao("Tirar a chave", async (ev) => {
+      if (!window.confirm("Tirar a chave da " + f.nome + "? " + f.sem)) return;
+      ev.currentTarget.disabled = true;
+      try { await api("DELETE", "/api/fontes/" + f.id); }
+      catch (e) { ev.currentTarget.disabled = false; toast("Não consegui tirar: " + e.message); return; }
+      fonteAberta = null; delete testes[f.id];
+      fontesMotor = (Array.isArray(fontesMotor) ? fontesMotor : []).filter((x) => x.id !== f.id);
+      preencherFontes(caixa);
+      depoisDeLigar(f, false);
+      toast("Chave da " + f.nome + " tirada.");
+    }, "btn sm q", "Tirar a chave da " + f.nome));
+    const ajuda = elem("p", { id: id + "-ajuda", classe: "d", estilo: "margin-top:6px" }, f.como + " ",
+      elem("a", { href: f.link, target: "_blank", rel: "noopener noreferrer", texto: "Abrir " + new URL(f.link).hostname.replace(/^www\./, "") }));
+    return elem("div", { classe: "sw", estilo: "display:block" },
+      elem("label", { classe: "field", for: id, estilo: "margin-bottom:0" }, elem("span", { texto: "Chave da " + f.nome }), campo),
+      ajuda, erroCampo, linhaBotoes);
+  }
+  async function testarFonte(f, b) {
+    if (b) { b.disabled = true; b.textContent = "Testando…"; }
+    let r;
+    try { r = await api("POST", "/api/fontes/testar", { id: f.id }); }
+    catch (e) { r = { ok: false, erro: e.message }; }
+    const valor = (v, m) => (m === "BRL" ? brl(v) : "US$ " + Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    const quando = (iso) => { if (!iso) return ""; const d = new Date(iso); return ", de " + d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+    testes[f.id] = r.ok
+      ? { ok: true, texto: "Funcionando: " + String(r.ativo).replace(/-USD$/, "") + " a " + valor(r.preco, r.moeda) + quando(r.hora) + "." }
+      : { ok: false, texto: erroDaFonte(f.nome, r.erro) };
+    const atual = document.getElementById("tw-fontes"); // a tela pode ter sido redesenhada no meio
+    if (atual) preencherFontes(atual);
+  }
+  /** Com fonte nova (ou sem ela), o que dependia dela é buscado de novo. */
+  function depoisDeLigar(f, ligada) {
+    if (f.id === "brapi-cotacao") { agendaProv = null; historico = null; disciplina = null; }
+    if (f.id === "coingecko-usd") temChaveCripto = ligada;
+    carregar();
+  }
+
   // ---------- apagar a conta inteira (em Ajustes) ----------
   // Apaga no motor tudo o que é da pessoa (carteira, chaves, alertas, avisos, conexões de IA,
   // parte social) e depois o login dela no Firebase. Confirmação forte: digitar APAGAR.
@@ -1501,7 +1636,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
