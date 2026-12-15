@@ -235,9 +235,9 @@ th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:60
 
 /* cada seção ganha a cor de um koi do lago, em rodízio */
 :root:not([data-paleta]) .surf>.hd>h2::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 10px 2px 0;background:var(--c1);box-shadow:0 0 12px color-mix(in srgb,var(--c1) 60%,transparent)}
-:root:not([data-paleta]) .blocks>.surf:nth-child(4n+2)>.hd>h2::before,:root:not([data-paleta]) .grid>.surf:nth-child(4n+2)>.hd>h2::before{background:var(--c2);box-shadow:0 0 12px color-mix(in srgb,var(--c2) 60%,transparent)}
-:root:not([data-paleta]) .blocks>.surf:nth-child(4n+3)>.hd>h2::before,:root:not([data-paleta]) .grid>.surf:nth-child(4n+3)>.hd>h2::before{background:var(--c3);box-shadow:0 0 12px color-mix(in srgb,var(--c3) 60%,transparent)}
-:root:not([data-paleta]) .blocks>.surf:nth-child(4n+4)>.hd>h2::before,:root:not([data-paleta]) .grid>.surf:nth-child(4n+4)>.hd>h2::before{background:var(--koi);box-shadow:0 0 12px color-mix(in srgb,var(--koi) 55%,transparent)}
+:root:not([data-paleta]) main:has(.homegrid) .blocks>.surf:nth-child(4n+2)>.hd>h2::before,:root:not([data-paleta]) main:has(.homegrid) .grid>.surf:nth-child(4n+2)>.hd>h2::before{background:var(--c2);box-shadow:0 0 12px color-mix(in srgb,var(--c2) 60%,transparent)}
+:root:not([data-paleta]) main:has(.homegrid) .blocks>.surf:nth-child(4n+3)>.hd>h2::before,:root:not([data-paleta]) main:has(.homegrid) .grid>.surf:nth-child(4n+3)>.hd>h2::before{background:var(--c3);box-shadow:0 0 12px color-mix(in srgb,var(--c3) 60%,transparent)}
+:root:not([data-paleta]) main:has(.homegrid) .blocks>.surf:nth-child(4n+4)>.hd>h2::before,:root:not([data-paleta]) main:has(.homegrid) .grid>.surf:nth-child(4n+4)>.hd>h2::before{background:var(--koi);box-shadow:0 0 12px color-mix(in srgb,var(--koi) 55%,transparent)}
 :root:not([data-paleta]) .surf.needs>.hd>h2::before{background:var(--sig);box-shadow:0 0 12px color-mix(in srgb,var(--sig) 60%,transparent)}
 :root:not([data-paleta]) .surf.needs{background:linear-gradient(90deg,color-mix(in srgb,var(--sig) 16%,transparent),transparent 75%)}
 
@@ -304,4 +304,51 @@ th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:60
  @keyframes corre{to{transform:translateX(-100px)}}
  .semhist .lagoa-koi{animation:boia 4.5s ease-in-out 8 alternate}
  @keyframes boia{from{transform:translateY(0) rotate(-2deg)}to{transform:translateY(6px) rotate(2deg)}}
+}
+
+/* =====================================================================
+   11. Rodada 4 (15/12): cada tela tem o seu koi
+   Início turquesa, Carteira ouro (o koi ogon), Listas lavanda, Alertas azul,
+   Círculos sakura, Ajustes turquesa; na tela de um ativo, a cor da classe dele.
+   A cor marca onde você está: título com uma onda embaixo, pontos das seções,
+   linha do gráfico, aba escolhida e item do menu. Botões continuam no turquesa
+   (a cor da ação é uma só). Só na paleta Lago.
+   ===================================================================== */
+:root:not([data-paleta]){--tela:light-dark(#097166,#2FD6C3)}
+:root:not([data-paleta])[data-tela=carteira],:root:not([data-paleta])[data-classe=cripto]{--tela:light-dark(#8A5200,#FFB547)}
+:root:not([data-paleta])[data-tela=listas],:root:not([data-paleta])[data-classe=eua]{--tela:light-dark(#4155C7,#8C9DFF)}
+:root:not([data-paleta])[data-tela=alertas]{--tela:light-dark(#1667A8,#49B8FF)}
+:root:not([data-paleta])[data-tela=social]{--tela:light-dark(#A3407A,#F49AC1)}
+/* título da tela com uma onda na cor do koi */
+:root:not([data-paleta]) main h1::after{content:"";display:block;width:60px;height:10px;margin-top:10px;background:var(--tela);
+ -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 10'%3E%3Cpath d='M2 5 Q9 0 16 5 T30 5 T44 5 T58 5' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center/100% 100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 10'%3E%3Cpath d='M2 5 Q9 0 16 5 T30 5 T44 5 T58 5' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center/100% 100% no-repeat}
+:root:not([data-paleta]) .ob h1::after{display:none}
+/* pontos das seções na cor da tela, também nas seções sem cabeçalho e nos grupos de Ajustes */
+:root:not([data-paleta]) main .surf>h2:first-child::before,:root:not([data-paleta]) main .set>h2:first-child::before,:root:not([data-paleta]) main .set>.hd>h2::before,
+:root:not([data-paleta]) main:not(:has(.homegrid)) .surf>.hd>h2::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 10px 2px 0;
+ background:var(--tela);box-shadow:0 0 12px color-mix(in srgb,var(--tela) 55%,transparent)}
+:root:not([data-paleta]) main .surf.needs>.hd>h2::before{background:var(--sig);box-shadow:0 0 12px color-mix(in srgb,var(--sig) 60%,transparent)}
+/* menu e abas */
+:root:not([data-paleta]) .nav a[aria-current]{color:var(--tela)}
+:root:not([data-paleta]) .nav a[aria-current]::after{background:var(--tela)}
+@media(min-width:960px){
+ :root:not([data-paleta]) .side a[aria-current]{color:var(--tela)}
+ :root:not([data-paleta]) .side a[aria-current]::before{background:var(--tela)}
+}
+:root:not([data-paleta]) .tabs button[aria-pressed=true]{border-bottom-color:var(--tela)}
+/* gráficos: a série principal (a sua carteira ou o ativo) ganha a cor da tela, com a água embaixo */
+:root:not([data-paleta]) svg.ch [stroke="var(--ink)"]{stroke:var(--tela)}
+:root:not([data-paleta]) svg.ch circle[fill="var(--ink)"]{fill:var(--tela)}
+:root:not([data-paleta]) svg.ch stop[stop-color="var(--ink)"]{stop-color:var(--tela)}
+:root:not([data-paleta]) main .legend i[style*="var(--ink)"]{background:var(--tela)!important}
+/* números grandes das outras telas (total da Carteira etc.) com a luz da cor da tela */
+:root:not([data-paleta]) main .big:not(.sk):not([data-px]):not(.lago .big) .vi{background:linear-gradient(100deg,var(--ink) 35%,color-mix(in srgb,var(--tela) 75%,var(--ink)));-webkit-background-clip:text;background-clip:text;color:transparent}
+:root:not([data-paleta]) main .big:not(.sk):not([data-px]):not(.lago .big) .vm,:root:not([data-paleta]) main .big:not(.sk):not([data-px]):not(.lago .big) .vc{opacity:1;color:color-mix(in srgb,var(--ink) 66%,transparent)}
+@media (prefers-reduced-motion:no-preference){
+ /* a onda do título se desenha da esquerda ao entrar na tela */
+ .entra h1::after{animation:onda-titulo .7s var(--eo) .12s both}
+ @keyframes onda-titulo{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+ /* trocar de aba: a cor do sublinhado e do texto acompanha */
+ .tabs button{transition:color .2s ease,border-color .25s ease}
+ .nav a,.side a{transition:color .2s ease}
 }
