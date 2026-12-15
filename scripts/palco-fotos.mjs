@@ -1,0 +1,175 @@
+// Fotos e testes de tela no Edge (ou Chrome), sem janela, contra o palco (scripts/palco.mjs).
+// Cada cena começa com um motor novo e a mesma carteira de exemplo, num endereço próprio
+// (o que uma cena guarda no navegador não vaza para a outra).
+//
+//   node scripts/palco-fotos.mjs <pasta-de-saida> [caminho-do-navegador] [--testar]
+//
+// Com --testar, cada cena confere o que a tela deveria mostrar e o script sai com erro se
+// algo falhar. Sem ele, só fotografa (serve para o "antes", com o código antigo).
+// Fala com o navegador pelo protocolo de depuração (CDP), com o WebSocket do próprio Node.
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { spawn } from "node:child_process";
+import { criarPalco, semear, servir } from "./palco.mjs";
+
+const args = process.argv.slice(2);
+const testar = args.includes("--testar");
+const [saida = "fotos-palco", navegador = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"] = args.filter((a) => !a.startsWith("--"));
+mkdirSync(saida, { recursive: true });
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- navegador ----------
+const PORTA_CDP = 9333;
+const perfil = mkdtempSync(join(tmpdir(), "palco-edge-"));
+const nav = spawn(navegador, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+  `--remote-debugging-port=${PORTA_CDP}`, `--user-data-dir=${perfil}`, "about:blank"], { stdio: "ignore" });
+let alvo = null;
+for (let i = 0; i < 50 && !alvo; i++) {
+  await espera(200);
+  try { alvo = (await (await fetch(`http://127.0.0.1:${PORTA_CDP}/json/list`)).json()).find((t) => t.type === "page"); } catch { /* ainda abrindo */ }
+}
+if (!alvo) throw new Error("o navegador não abriu a porta de depuração");
+const ws = new WebSocket(alvo.webSocketDebuggerUrl);
+await new Promise((ok, falha) => { ws.onopen = ok; ws.onerror = falha; });
+let nId = 0;
+const pendentes = new Map();
+const dialogos = [];
+ws.onmessage = (m) => {
+  const d = JSON.parse(m.data);
+  // Uma janela do navegador (alert/confirm) trava a página: registra e fecha, para a cena falhar em vez de travar.
+  if (d.method === "Page.javascriptDialogOpening") { dialogos.push(d.params.message); ws.send(JSON.stringify({ id: ++nId, method: "Page.handleJavaScriptDialog", params: { accept: false } })); return; }
+  if (d.id && pendentes.has(d.id)) { const p = pendentes.get(d.id); pendentes.delete(d.id); clearTimeout(p.relogio); d.error ? p.falha(new Error(d.error.message)) : p.ok(d.result); }
+};
+const cdp = (method, params = {}) => new Promise((ok, falha) => {
+  const id = ++nId;
+  const relogio = setTimeout(() => { pendentes.delete(id); falha(new Error(method + " sem resposta em 20 s")); }, 20000);
+  pendentes.set(id, { ok, falha, relogio }); ws.send(JSON.stringify({ id, method, params }));
+});
+await cdp("Page.enable"); await cdp("Runtime.enable");
+await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "window.__erros=[];addEventListener('error',e=>window.__erros.push(e.message));addEventListener('unhandledrejection',e=>window.__erros.push(String(e.reason)))" });
+
+const p = {
+  async ir(url, { largura, altura, celular }) {
+    await cdp("Emulation.setDeviceMetricsOverride", { width: largura, height: altura, deviceScaleFactor: celular ? 2 : 1, mobile: !!celular });
+    await cdp("Emulation.setTouchEmulationEnabled", celular ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
+    await cdp("Emulation.setFocusEmulationEnabled", { enabled: true }); // sem janela, a página não recebe foco sozinha
+    await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }, { name: "prefers-reduced-motion", value: "reduce" }] });
+    await cdp("Page.navigate", { url });
+    await espera(1800);
+  },
+  async js(expr) {
+    const r = await cdp("Runtime.evaluate", { expression: `(async()=>{${expr}})()`, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    return r.result.value;
+  },
+  async escrever(texto) { await cdp("Input.insertText", { text: texto }); await espera(450); },
+  async tecla(key, mod = 0) {
+    const cod = { Enter: 13, ArrowDown: 40, ArrowUp: 38, Escape: 27, Tab: 9 }[key] || key.toUpperCase().charCodeAt(0);
+    const texto = key.length === 1 ? key : key === "Enter" ? "\r" : undefined;
+    await cdp("Input.dispatchKeyEvent", { type: texto ? "keyDown" : "rawKeyDown", key, code: key.length === 1 ? (/\d/.test(key) ? "Digit" + key : "Key" + key.toUpperCase()) : key, windowsVirtualKeyCode: cod, text: texto, modifiers: mod });
+    await cdp("Input.dispatchKeyEvent", { type: "keyUp", key, windowsVirtualKeyCode: cod, modifiers: mod });
+    await espera(350);
+  },
+  async foto(nome) {
+    await espera(250);
+    const r = await cdp("Page.captureScreenshot", { format: "png" });
+    writeFileSync(join(saida, nome + ".png"), Buffer.from(r.data, "base64"));
+  },
+};
+
+// Abre uma folha do jeito que um toque abriria (funciona no código antigo e no novo).
+const abrirFolha = (k, t) => p.js(`const b=document.createElement('button');b.dataset.open='${k}';${t ? `b.dataset.t='${t}';` : ""}b.hidden=true;document.body.append(b);b.click();b.remove();await new Promise(r=>setTimeout(r,500));`);
+const focar = (sel) => p.js(`const e=document.querySelector(${JSON.stringify(sel)});if(!e)return false;e.focus();e.select&&e.select();return true;`);
+const valor = (sel) => p.js(`return document.querySelector(${JSON.stringify(sel)})?.value ?? null`);
+const texto = (sel) => p.js(`return [...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>!e.hidden&&e.offsetParent!==null||e.matches('.kw-ac:not([hidden]) *')).map(e=>e.textContent).join(' | ')`);
+
+let falhas = 0;
+const conferir = (ok, msg) => { if (!testar) return; console.log((ok ? "ok: " : "FALHOU: ") + msg); if (!ok) falhas++; };
+
+const NOTA = `NOTA DE NEGOCIAÇÃO
+Nr. nota Folha Data pregão
+123456 1 12/12/2026
+Q Negociação C/V Tipo mercado Prazo Especificação do título Obs. (*) Quantidade Preço / Ajuste Valor Operação / Ajuste D/C
+1-BOVESPA C VISTA PETROBRAS PN N2 100 38,20 3.820,00 D
+1-BOVESPA C FRACIONARIO ITAUUNIBANCO PN EJ N1 # 7 30,00 210,00 D
+1-BOVESPA V VISTA WEG ON NM 20 52,00 1.040,00 C
+Resumo dos Negócios
+Taxa de liquidação 1,26
+Emolumentos 0,25`;
+
+// ---------- cenas ----------
+const CENAS = [
+  ["01-lancar-abre", async () => { await abrirFolha("lanc"); }],
+  ["02-lancar-digitando-petro", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); conferir((await texto(".kw-ac:not([hidden]) .kw-op .tk")).startsWith("PETR4"), "digitar 'petro' sugere PETR4 primeiro"); }],
+  ["03-lancar-escolheu-petr4", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); await p.tecla("Enter"); await espera(700);
+    conferir(await valor("#ftk") === "PETR4", "Enter escolhe PETR4"); conferir(await valor("#fp") === "38,55", "preço vem da cotação (38,55)"); await espera(300);
+    conferir(await p.js("return document.activeElement?.id") === "fq", "o cursor pula para a quantidade"); }],
+  ["04-lancar-frase", async () => { await abrirFolha("lanc"); await focar("#nl"); await p.escrever("comprei 100 itub4 a 30,10 ontem"); await espera(400);
+    conferir(await valor("#ftk") === "ITUB4" && await valor("#fq") === "100" && await valor("#fp") === "30,10", "frase preenche ativo, quantidade e preço"); }],
+  ["05-lancar-nota-colada", async () => { await abrirFolha("lanc"); await focar("#nl");
+    // colar = o texto inteiro de uma vez (insertText com quebras de linha simula Enter tecla a tecla)
+    await p.js(`const n=document.getElementById('nl');n.value=${JSON.stringify(NOTA)};n.dispatchEvent(new Event('input',{bubbles:true}));`); await espera(600);
+    const foco = await p.js("const a=document.activeElement;return a?(a.id||a.tagName+'.'+a.className):''");
+    conferir(foco === "nl", "colar a nota não tira o foco do campo (" + foco + ")");
+    const t = await p.js("return document.getElementById('kw-lote')?.textContent||''");
+    conferir(t.includes("3 operações") && t.includes("PETR4") && t.includes("ITUB4") && t.includes("WEGE3"), "nota colada vira 3 operações com os códigos certos"); }],
+  ["06-lancar-venda-maior", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("WEGE3"); await p.tecla("Enter");
+    await p.js(`document.querySelector('[data-tp="v"]').click()`); await focar("#fq"); await p.escrever("80"); await focar("#fp"); await p.escrever("50");
+    await p.js(`document.querySelector('#shp [data-saved]').click()`); await espera(900);
+    const t = await p.js("return document.querySelector('.kw-erro')?.textContent||''");
+    conferir(t.includes("Vender as 50"), "venda maior que a posição oferece vender as 50"); conferir(await valor("#fq") === "80", "a folha fica aberta com o que foi digitado"); }],
+  ["07-lancou-com-desfazer", async () => { await abrirFolha("lanc", "PETR4"); await espera(600); await focar("#fq"); await p.escrever("10"); await p.tecla("Enter"); await p.tecla("Enter"); await espera(1000);
+    const t = await p.js("return document.getElementById('toast')?.textContent||''");
+    const diag = await p.js("return JSON.stringify({foco:document.activeElement?.id,erro:document.querySelector('.kw-erro')?.textContent,botao:document.querySelector('#shp [data-saved]')?.textContent,aberta:document.getElementById('sh')?.classList.contains('open'),erros:window.__erros})");
+    conferir(t.includes("Lançado: compra de 10 PETR4") && t.includes("Desfazer"), "lançou e oferece Desfazer " + (t.includes("Lançado") ? "" : diag)); }],
+  ["08-ctrlk-itau", async () => { await abrirFolha("cmd"); await focar("#cq"); await p.escrever("itau"); await espera(500);
+    conferir((await texto("#cr .tk")).startsWith("ITUB4"), "Ctrl+K com 'itau' traz ITUB4 primeiro"); }],
+  ["09-alerta-apple", async () => { await abrirFolha("newalert"); await focar("#alt"); await p.escrever("apple"); conferir((await texto(".kw-ac:not([hidden]) .kw-op .tk")).startsWith("AAPL"), "alerta: 'apple' sugere AAPL"); }],
+  ["10-carteira-busca-magalu", async () => { await p.js("location.hash='carteira'"); await espera(900); await focar("#tw-busca input"); await p.escrever("magalu"); await espera(400);
+    conferir((await texto(".kw-ac:not([hidden]) .kw-op .tk")).startsWith("MGLU3"), "busca da Carteira: 'magalu' sugere MGLU3"); }],
+  ["11-busca-vazia-carteira-primeiro", async () => { await abrirFolha("lanc"); await focar("#ftk"); await espera(400);
+    conferir((await texto(".kw-ac:not([hidden]) .kw-sec")).includes("Na sua carteira"), "campo vazio mostra a carteira primeiro"); }],
+  ["13-provento-folha", async () => { await p.js("location.hash='carteira'"); await espera(1500);
+    const achou = await p.js("for(let i=0;i<40;i++){const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Lançar provento');if(b){b.scrollIntoView();b.click();return true}await new Promise(r=>setTimeout(r,200))}return false");
+    conferir(achou, "a Carteira tem o botão Lançar provento"); await espera(500);
+    conferir(await p.js("return document.getElementById('sht')?.textContent||''") === "Lançar provento", "o botão abre uma folha do app, sem janela do navegador");
+    await p.escrever("hglg"); await espera(300); await p.tecla("Enter"); await espera(300);
+    conferir(await p.js("return document.querySelector('[data-kwf-escolha=tipo] [aria-checked=true]')?.dataset.v") === "rendimento", "escolher um FII marca Rendimento sozinho");
+    conferir(/^\d{4}-\d{2}-\d{2}$/.test(await p.js("return document.querySelector('#shp input[type=date]')?.value||''")), "a data já vem com hoje"); }],
+  ["14-meta-folha", async () => { await p.js("location.hash='carteira'"); await espera(1500);
+    const achou = await p.js("for(let i=0;i<40;i++){const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Nova meta');if(b){b.scrollIntoView();b.click();return true}await new Promise(r=>setTimeout(r,200))}return false");
+    conferir(achou, "a Carteira tem o botão Nova meta"); await espera(500);
+    conferir(await p.js("return document.getElementById('sht')?.textContent||''") === "Nova meta", "Nova meta abre uma folha do app");
+    await p.escrever("Viagem"); await p.tecla("Enter"); await p.escrever("20.000"); await p.tecla("Enter"); await p.tecla("Enter"); await p.escrever("500"); await p.tecla("Enter"); await p.tecla("Enter"); await espera(1200);
+    const t = await p.js("return document.getElementById('toast')?.textContent||''");
+    conferir(t.includes("Meta criada"), "Enter vai de campo em campo e cria a meta (" + t + ")"); }],
+  ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
+    conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
+];
+
+const TAMANHOS = [["pc", { largura: 1280, altura: 900 }], ["cel", { largura: 390, altura: 844, celular: true }]];
+let porta = 8810;
+const so = args.find((a) => a.startsWith("--so="))?.slice(5);
+for (const [nome, passos, op = {}] of CENAS) {
+  if (so && !nome.includes(so)) continue;
+  for (const [tam, medida] of TAMANHOS) {
+    if (op.soComputador && tam === "cel") continue;
+    const palco = criarPalco();
+    await semear(palco);
+    const srv = await servir(palco, ++porta);
+    try {
+      dialogos.length = 0;
+      await p.ir(`http://127.0.0.1:${porta}/#inicio`, medida);
+      if (testar) console.log(`# ${nome} (${tam})`);
+      await passos();
+      conferir(!dialogos.length, "nenhuma janela do navegador apareceu" + (dialogos.length ? ": " + dialogos.join(" | ") : ""));
+      await p.foto(`${nome}-${tam}`);
+    } catch (e) { console.log(`FALHOU: ${nome} (${tam}) quebrou: ${e.message}`); falhas++; }
+    srv.close();
+  }
+}
+ws.close(); nav.kill();
+try { rmSync(perfil, { recursive: true, force: true }); } catch { /* o Edge às vezes segura o perfil por um instante */ }
+console.log(testar ? (falhas ? `${falhas} falha(s)` : "tudo certo") : "fotos em " + saida);
+process.exit(falhas ? 1 : 0);
