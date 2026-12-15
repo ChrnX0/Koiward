@@ -638,6 +638,7 @@
     api("POST", "/api/historico", { valor, investido }).then(() => {
       // A comparação pode ter sido pedida antes de a foto chegar: pede de novo com ela.
       historico = null;
+      esquecerResumo();
       const velho = document.getElementById("tw-hist");
       if (velho) { velho.remove(); quadroHistorico(); }
     }).catch(() => { /* fica para a próxima vez que abrir */ });
@@ -930,7 +931,7 @@
     if (!(await window.KW.confirmar({ titulo: "Importar " + lista.length + " proventos?", texto: msg, botao: "Importar " + lista.length }))) return;
     const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "b3", carteira: carteiraDeLancar() });
     toast(r.importados + " proventos importados" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
-    proventos = null; historico = null;
+    proventos = null; historico = null; esquecerResumo();
     render();
   }
 
@@ -980,9 +981,9 @@
       b.addEventListener("click", async () => {
         b.disabled = true;
         try {
-          await api("DELETE", "/api/proventos/" + x.id); proventos = null; historico = null; render();
+          await api("DELETE", "/api/proventos/" + x.id); proventos = null; historico = null; esquecerResumo(); render();
           toast("Provento de " + x.ativo + " de " + dataBr(x.data) + " apagado.", async () => {
-            try { await api("POST", "/api/proventos/lote", { proventos: [{ ativo: x.ativo, tipo: x.tipo, data: x.data, valor: x.valor, moeda: x.moeda || "BRL", ...(x.quantidade ? { quantidade: x.quantidade } : {}) }], origem: x.origem || "app", carteira: x.carteira || "principal" }); proventos = null; historico = null; render(); toast("Provento de volta."); }
+            try { await api("POST", "/api/proventos/lote", { proventos: [{ ativo: x.ativo, tipo: x.tipo, data: x.data, valor: x.valor, moeda: x.moeda || "BRL", ...(x.quantidade ? { quantidade: x.quantidade } : {}) }], origem: x.origem || "app", carteira: x.carteira || "principal" }); proventos = null; historico = null; esquecerResumo(); render(); toast("Provento de volta."); }
             catch (e) { toast("Não consegui desfazer: " + e.message); }
           });
         } catch (e) { b.disabled = false; toast("O motor não aceitou: " + e.message); }
@@ -1014,12 +1015,12 @@
       enviar: async (v) => ({ ...v, moeda: moedaDoAtivo(v.ativo), res: await api("POST", "/api/proventos", { ativo: v.ativo, tipo: v.tipo, data: v.data, valor: v.valor, moeda: moedaDoAtivo(v.ativo), carteira: carteiraDeLancar() }) }),
     });
     if (!r) return;
-    proventos = null; historico = null; render();
+    proventos = null; historico = null; esquecerResumo(); render();
     const valorTxt = (r.moeda === "BRL" ? brl(r.valor) : "US$ " + Number(r.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     const id = r.res && r.res.ids && r.res.ids[0];
     if (!id) { toast("Esse provento de " + r.ativo + " já estava lançado."); return; }
     toast("Provento lançado: " + r.ativo + ", " + valorTxt + " em " + dataBr(r.data) + ".", async () => {
-      try { await api("DELETE", "/api/proventos/" + id); proventos = null; historico = null; render(); toast("Provento desfeito."); }
+      try { await api("DELETE", "/api/proventos/" + id); proventos = null; historico = null; esquecerResumo(); render(); toast("Provento desfeito."); }
       catch (e) { toast("Não consegui desfazer: " + e.message); }
     });
   }
@@ -1790,6 +1791,12 @@
       .catch((e) => { resumoCache[periodo] = { erro: e.message }; })
       .finally(() => { const c = document.getElementById("tw-resumo"); if (c && resumoPeriodo === periodo) { const f = c.contains(document.activeElement) && document.activeElement.id ? "#" + CSS.escape(document.activeElement.id) : null; preencherResumo(c, f, true); } });
   }
+  // Foto nova ou provento mudou: o resumo pede de novo (e redesenha se estiver na tela).
+  function esquecerResumo() {
+    for (const k of Object.keys(resumoCache)) delete resumoCache[k];
+    const c = document.getElementById("tw-resumo");
+    if (c) preencherResumo(c, c.contains(document.activeElement) && document.activeElement.id ? "#" + CSS.escape(document.activeElement.id) : null);
+  }
   const sinalBrl = (v) => (v > 0.004 ? "+" : v < -0.004 ? "−" : "") + brl(Math.abs(v));
   function preencherResumo(caixa, foco, chegou) {
     const r = resumoCache[resumoPeriodo];
@@ -1808,11 +1815,12 @@
       else {
         const pct = r.pct == null ? "" : " (" + (r.pct > 0 ? "+" : r.pct < 0 ? "−" : "") + Math.abs(r.pct).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%)";
         partes.push(numeros([
-          ["Variação de mercado", sinalBrl(r.mercado) + pct, "de " + dataBr(r.de) + " a " + dataBr(r.ate), r.mercado > 0.004 ? "money up" : r.mercado < -0.004 ? "money dn" : "money"],
-          [r.aportes >= 0 ? "Você pôs" : "Você tirou", brl(Math.abs(r.aportes)), "pelo custo das compras e vendas"],
+          ["Variação de mercado", sinalBrl(r.mercado), (pct ? pct.slice(2, -1) + " · " : "") + dataBr(r.de).slice(0, 5) + " a " + dataBr(r.ate).slice(0, 5), r.mercado > 0.004 ? "money up" : r.mercado < -0.004 ? "money dn" : "money"],
+          [r.aportes >= 0 ? "Você pôs" : "Você tirou", brl(Math.abs(r.aportes)), "compras menos vendas, pelo preço de cada uma"],
           ["Carteira", brl(r.valorFim), "era " + brl(r.valorInicio)],
         ]));
         if (r.comecoDepois) partes.push(nota("A primeira foto do período é de " + dataBr(r.de) + ": o resumo conta a partir dela."));
+        if (r.semDolar) partes.push(nota(r.semDolar + (r.semDolar > 1 ? " operações em dólar ficaram" : " operação em dólar ficou") + " fora da conta: faltou a cotação do dólar do dia."));
       }
       const prov = Object.entries(r.proventos || {}).map(([m, v]) => (m === "BRL" ? brl(v) : "US$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
       const fatos = [prov.length ? "Proventos recebidos: " + prov.join(" e ") : null,
@@ -2953,7 +2961,7 @@
           // Um pedido só: ou entram todas as partes, ou nenhuma.
           const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi" });
           const varias = new Set(lista.map((x) => x.carteira)).size > 1;
-          agendaProv = null; proventos = null; historico = null; render();
+          agendaProv = null; proventos = null; historico = null; esquecerResumo(); render();
           toast("Proventos lançados" + (varias ? ", cada um na carteira que tinha o ativo" : "") + (r.repetidos ? ". " + r.repetidos + (r.repetidos > 1 ? " já estavam lançados" : " já estava lançado") : "") + ".");
         }
         catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }

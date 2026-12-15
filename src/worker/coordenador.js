@@ -233,7 +233,7 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/renda-fixa") return this.rendaFixa();
     if (metodo === "POST" && p === "/api/renda-fixa") return this.criarRendaFixa(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/renda-fixa\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM renda_fixa WHERE id = ?", Number(m[1])); return { ok: true }; }
-    if (metodo === "GET" && p === "/api/resumo") return this.resumo(url.searchParams.get("periodo"));
+    if (metodo === "GET" && p === "/api/resumo") return await this.resumo(url.searchParams.get("periodo"));
     if (metodo === "POST" && p === "/api/resumo/aviso") return this.avisoDoResumo(corpo);
     if (metodo === "GET" && p === "/api/simuladas") return { simuladas: this.listarSimuladas() };
     if (metodo === "POST" && p === "/api/simuladas") return this.criarSimulada(corpo);
@@ -1739,35 +1739,53 @@ desdobrar(corpo = {}) {
     await this.agendar();
   }
 
-  /** No alarme: manda os lembretes de DARF que chegaram na hora e ainda não foram enviados. */
   // ---------- resumo da semana e do mês ----------
   /**
    * Como a carteira foi nos últimos 7 ou 30 dias, pelas fotos diárias (o app tira uma por dia aberto):
    * valor no começo e no fim, quanto entrou ou saiu (pelo custo) e o que sobra, que é a variação de mercado.
    * Mais proventos recebidos, operações lançadas e avisos de alerta no período.
    */
-  resumo(periodo) {
+  async resumo(periodo) {
     const dias = periodo === "mes" ? 30 : 7;
     const hoje = this.hojeBr();
-    const inicio = new Date(Date.parse(hoje) - dias * DIA).toISOString().slice(0, 10);
-    const antes = this.sql.exec("SELECT data, valor, investido FROM historico WHERE data <= ? ORDER BY data DESC LIMIT 1", inicio).toArray()[0];
+    const menos = (d, n) => new Date(Date.parse(d) - n * DIA).toISOString().slice(0, 10);
+    const inicio = menos(hoje, dias);
+    // A foto do começo: a última até o início, mas no máximo 3 dias antes dele (senão o "7 dias" viraria meses);
+    // sem ela, a primeira foto depois do início, e o resumo diz que conta a partir dela.
+    const antes = this.sql.exec("SELECT data, valor, investido FROM historico WHERE data <= ? AND data >= ? ORDER BY data DESC LIMIT 1", inicio, menos(inicio, 3)).toArray()[0];
     const depois = this.sql.exec("SELECT data, valor, investido FROM historico WHERE data > ? AND data <= ? ORDER BY data LIMIT 1", inicio, hoje).toArray()[0];
     const ini = antes ?? depois;
     const fim = this.sql.exec("SELECT data, valor, investido FROM historico WHERE data <= ? ORDER BY data DESC LIMIT 1", hoje).toArray()[0];
     const r2 = (v) => Math.round(v * 100) / 100;
-    const base = { periodo: dias === 30 ? "mes" : "semana", dias, inicio, hoje };
+    const ok = ini && fim && ini.data < fim.data;
+    // Tudo no mesmo intervalo: depois do dia da foto do começo até o dia da foto do fim (sem fotos, a janela pedida).
+    const de = ok ? ini.data : inicio, ate = ok ? fim.data : hoje;
     const proventos = {};
-    for (const x of this.sql.exec("SELECT valor, moeda FROM proventos WHERE data > ? AND data <= ?", inicio, hoje).toArray()) proventos[x.moeda] = r2((proventos[x.moeda] ?? 0) + x.valor);
-    const operacoes = this.sql.exec("SELECT COUNT(*) AS n FROM lancamentos WHERE data > ? AND data <= ?", inicio, hoje).one().n;
-    const desde = Date.parse(inicio + "T03:00:00Z");
+    for (const x of this.sql.exec("SELECT valor, moeda FROM proventos WHERE data > ? AND data <= ?", de, ate).toArray()) proventos[x.moeda] = r2((proventos[x.moeda] ?? 0) + x.valor);
+    const lancs = this.sql.exec("SELECT tipo, quantidade, preco, taxas, moeda, data FROM lancamentos WHERE data > ? AND data <= ? ORDER BY data", de, ate).toArray();
+    const desde = Date.parse(de + "T03:00:00Z") + DIA, ateTs = Date.parse(ate + "T03:00:00Z") + DIA; // dias inteiros de Brasília
     // Só os avisos de alerta de preço (os outros são lembretes do próprio app).
-    const alertas = this.sql.exec("SELECT COUNT(*) AS n FROM avisos WHERE ts > ? AND (texto LIKE '% passou de %' OR texto LIKE '% caiu abaixo de %')", desde).one().n;
-    const extras = { proventos, operacoes, alertas, aviso: this.estadoAvisoResumo() };
-    if (!ini || !fim || ini.data === fim.data) return { ...base, ...extras, semFotos: true, fotos: fim ? 1 : 0 };
-    const aportes = r2(fim.investido - ini.investido);
-    const mercado = r2(fim.valor - ini.valor - aportes);
-    return { ...base, ...extras, de: ini.data, ate: fim.data, valorInicio: ini.valor, valorFim: fim.valor, aportes, mercado,
-      pct: ini.valor > 0 ? Math.round((mercado / ini.valor) * 10000) / 100 : null, comecoDepois: !antes };
+    const alertas = this.sql.exec("SELECT COUNT(*) AS n FROM avisos WHERE ts >= ? AND ts < ? AND (texto LIKE '% passou de %' OR texto LIKE '% caiu abaixo de %')", desde, ateTs).one().n;
+    const base = { periodo: dias === 30 ? "mes" : "semana", dias, inicio, hoje, proventos, operacoes: lancs.length, alertas, aviso: this.estadoAvisoResumo() };
+    if (!ok) return { ...base, semFotos: true, fotos: fim ? 1 : 0 };
+    // Dinheiro que entrou ou saiu da carteira: compras pelo que custaram, vendas pelo que renderam (com as taxas),
+    // em dólar pela PTAX do dia. Vender no lucro não vira "queda de mercado".
+    const ptax = await this.ptaxDas(lancs);
+    const total = Math.max(1, (Date.parse(fim.data) - Date.parse(ini.data)) / DIA);
+    let fluxo = 0, pesado = 0, semDolar = 0;
+    for (const l of lancs) {
+      const bruto = l.quantidade * l.preco, cx = l.tipo === "venda" ? -(bruto - (l.taxas || 0)) : bruto + (l.taxas || 0);
+      const taxa = l.moeda === "BRL" ? 1 : ptax(l.data);
+      if (!taxa) { semDolar++; continue; }
+      const v = cx * taxa;
+      fluxo += v;
+      pesado += v * ((Date.parse(fim.data) - Date.parse(l.data)) / DIA) / total; // dinheiro que ficou menos dias pesa menos
+    }
+    const aportes = r2(fluxo), mercado = r2(fim.valor - ini.valor - fluxo);
+    // Base de Dietz modificado: o valor do começo mais o dinheiro novo pelo tempo que ficou.
+    const baseDietz = ini.valor + pesado;
+    const pct = baseDietz > 0 && baseDietz >= 0.05 * Math.max(ini.valor, Math.abs(fluxo)) ? Math.round((mercado / baseDietz) * 10000) / 100 : null;
+    return { ...base, de: ini.data, ate: fim.data, valorInicio: ini.valor, valorFim: fim.valor, aportes, mercado, pct, comecoDepois: !antes, semDolar };
   }
   /** Próximo aviso do resumo: segunda às 8h (Brasília) ou dia 1 às 8h. */
   proximoResumo(frequencia) {
@@ -1799,6 +1817,7 @@ desdobrar(corpo = {}) {
     await this.mandarPush({ titulo, corpo: "Toque para ver como foi a carteira.", url: "/" });
   }
 
+  /** No alarme: manda os lembretes de DARF que chegaram na hora e ainda não foram enviados. */
   async lembrarDarfs() {
     const agora = this.agora();
     if (!this.sql.exec("SELECT 1 FROM darf_lembretes WHERE enviado = 0 AND quando <= ? LIMIT 1", agora).toArray().length) return;
