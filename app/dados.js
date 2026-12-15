@@ -1477,12 +1477,14 @@
     }
     const caminho = pts.map((p, i) => X(i).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(" ");
     svg.append(no("polygon", { points: `${X(0).toFixed(1)},${H - B} ${caminho} ${X(n - 1).toFixed(1)},${H - B}`, fill: `url(#${id})` }));
+    let rotuloMedio = null; // entra depois da curva, por cima dela
     if (medio) {
       const y = Y(medio);
       svg.append(no("line", { x1: 0, x2: W - D, y1: y, y2: y, stroke: "var(--mute)", "stroke-dasharray": "4 4", "vector-effect": "non-scaling-stroke" }));
-      const t = no("text", { x: 6, y: y - 5, class: "money", style: "fill:var(--mute)" }); t.textContent = "seu preço médio " + din(medio); svg.append(t);
+      const t = no("text", { x: 6, y: y - 5, class: "money", style: "fill:var(--mute);stroke:var(--s1);stroke-width:4px;stroke-linejoin:round;paint-order:stroke" }); // contorno da cor do cartão: a curva passa por trás sem apagar o texto t.textContent = "seu preço médio " + din(medio); rotuloMedio = t;
     }
     svg.append(no("polyline", { points: caminho, fill: "none", stroke: "var(--ink)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+    if (rotuloMedio) svg.append(rotuloMedio);
     // Marca do dia escolhido: linha vertical e ponto.
     const mira = no("line", { y1: T, y2: H - B, stroke: "var(--faint)", "vector-effect": "non-scaling-stroke", visibility: "hidden" });
     const ponto = no("circle", { r: 4.5, fill: "var(--ink)", stroke: "var(--s1)", "stroke-width": 2, visibility: "hidden" });
