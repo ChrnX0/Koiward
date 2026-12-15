@@ -1399,6 +1399,8 @@
         // A tela pode ter sido redesenhada durante a busca: vale o quadro que está na página agora.
         const c = document.getElementById("tw-precos");
         if (c && c.dataset.t === ativo && periodoPor[fonteDe(ativo)] === periodo) preencherPrecos(c, null, true);
+        const cc = document.getElementById("tw-comparar");
+        if (cc && periodo === periodoComp && [cc.dataset.t, ...(comparaCom[cc.dataset.t] || [])].includes(ativo)) preencherComparar(cc, null, true);
       });
   }
   function preencherPrecos(caixa, focoDepois, chegou) {
@@ -1558,6 +1560,231 @@
     const origem = elem("p", { classe: "note", estilo: "margin-top:8px", texto: "Fechamentos diários " + ({ brapi: "da brapi, sem ajuste por proventos e desdobramentos", massive: "do Massive, em dólar, sem ajuste por proventos e desdobramentos" }[r.fonte] ?? "do CoinGecko, em dólar") +
       ", pela sua chave. Atualiza a cada 6 horas." + (r.atribuicao ? " " + r.atribuicao + "." : "") });
     return [elem("div", { classe: "tw-precos-graf" }, leitura, svg, eixo, legendaMedio), numerosDet, origem];
+  }
+
+  // ---------- comparar ativos na página do ativo ----------
+  // Até 3 linhas (o ativo da página e mais 2), em % desde o primeiro dia que todas têm, cada uma na própria moeda.
+  // Cores: as 3 primeiras do conjunto categórico validado (azul, laranja, verde-água), sempre nessa ordem;
+  // o nome de cada linha fica no fim dela e a tabela tem todos os números, para não depender da cor.
+  const COR_COMP = ["light-dark(#257de0,#338ced)", "light-dark(#f47230,#e76624)", "light-dark(#00b894,#00a888)"];
+  const comparaCom = {}; // ativo -> [até 2 outros]
+  let periodoComp = "3m";
+  const rascunhos = new Map(); // código meio escrito, por ativo da página
+  // O motor aceita até 12 letras, números e ponto; tira o -USD da cripto e o F do fracionário (o motor também tira).
+  const CODIGO_COMP = /^[A-Z0-9.]{1,12}$/;
+  const codigoComp = (t) => { t = String(t || "").trim().toUpperCase().replace(/\s+/g, "").replace(/-USD$/, ""); return /^[A-Z]{4}\d{1,2}F$/.test(t) ? t.slice(0, -1) : t; };
+  try { const g = JSON.parse(localStorage.getItem("kw-comparar") || "{}"); if (g && typeof g === "object") for (const [k, v] of Object.entries(g)) if (Array.isArray(v)) comparaCom[k] = v.filter((x) => typeof x === "string" && CODIGO_COMP.test(x)).slice(0, 2); } catch {}
+  function salvarComparacao() { try { localStorage.setItem("kw-comparar", JSON.stringify(comparaCom)); } catch {} }
+  const ORDEM_PERIODO = PERIODOS.map((p) => p[0]);
+  // Períodos que cabem no plano grátis de todas as fontes da comparação.
+  function periodosDaComparacao(ativos) {
+    let teto = ORDEM_PERIODO.length - 1;
+    for (const a of ativos) { const t = TETO[fonteDe(a)]; if (t) teto = Math.min(teto, ORDEM_PERIODO.indexOf(t[0])); }
+    return PERIODOS.slice(0, teto + 1);
+  }
+  function quadroComparar() {
+    if (!usuario || !ST.real || !String(ST.r || "").startsWith("ativo-")) return;
+    const caixa = document.getElementById("tw-comparar");
+    if (!caixa || caixa.dataset.pronto) return;
+    caixa.dataset.pronto = "1";
+    preencherComparar(caixa);
+  }
+  function buscarComp(ativo, periodo) {
+    const { k, moeda } = chavePrecos(ativo, periodo);
+    if (precosCache.has(k)) return;
+    precosCache.set(k, "carregando");
+    api("GET", "/api/precos?ativo=" + encodeURIComponent(ativo) + "&periodo=" + periodo + "&moeda=" + moeda)
+      .then((j) => precosCache.set(k, j))
+      .catch((e) => precosCache.set(k, { erro: e.message || "falha", status: e.status }))
+      .finally(() => {
+        const c = document.getElementById("tw-comparar");
+        if (c && periodo === periodoComp && [c.dataset.t, ...(comparaCom[c.dataset.t] || [])].includes(ativo)) preencherComparar(c, null, true);
+        const p = document.getElementById("tw-precos");
+        if (p && p.dataset.t === ativo && periodoPor[fonteDe(ativo)] === periodo) preencherPrecos(p, null, true);
+      });
+  }
+  function preencherComparar(caixa, focoDepois, chegou) {
+    const ativo = caixa.dataset.t;
+    const outros = (comparaCom[ativo] || []).filter((x) => x !== ativo).slice(0, 2);
+    const focado = caixa.contains(document.activeElement) ? document.activeElement : null;
+    if (!focoDepois && focado) focoDepois = focado.id ? "#" + focado.id : focado.dataset?.cper ? '[data-cper="' + focado.dataset.cper + '"]' : focado.dataset?.ctira ? '[data-ctira="' + focado.dataset.ctira + '"]' : focado.tagName === "svg" ? "svg" : null;
+    const partes = [];
+    // Quem entra na comparação: chips com o botão de tirar, e o campo para pôr mais um.
+    const chips = elem("div", { classe: "row", estilo: "gap:8px;flex-wrap:wrap;align-items:center" },
+      [ativo, ...outros].map((t, i) => elem("span", { classe: "chip", estilo: "gap:6px;cursor:default" },
+        elem("span", { "aria-hidden": "true", estilo: "display:inline-block;width:14px;height:3px;border-radius:2px;background:" + COR_COMP[i] }),
+        t,
+        i === 0 ? null : elem("button", { type: "button", classe: "ib", "data-ctira": t, "aria-label": "Tirar " + t + " da comparação", estilo: "width:28px;height:28px;margin:-6px -8px -6px 0", texto: "×",
+          onclick: () => { comparaCom[ativo] = outros.filter((x) => x !== t); salvarComparacao(); preencherComparar(caixa, "#tw-comp-campo"); anunciar(t + " saiu da comparação."); } }))));
+    partes.push(chips);
+    if (outros.length < 2) {
+      const erro = elem("p", { id: "tw-comp-erro", classe: "small", role: "alert", estilo: "color:var(--dn);margin-top:6px;min-height:0" });
+      const campo = elem("input", { id: "tw-comp-campo", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", enterkeyhint: "go", placeholder: "Ex.: VALE3, AAPL, BTC", "aria-describedby": "tw-comp-erro", value: rascunhos.get(ativo) || "",
+        oninput: (ev) => { rascunhos.set(ativo, ev.target.value); erro.textContent = ""; },
+        onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); adicionar(); } } });
+      const adicionar = () => {
+        const t = codigoComp(campo.value);
+        if (!t) { erro.textContent = "Escreva o código do ativo para comparar."; campo.focus(); return; }
+        if (!CODIGO_COMP.test(t)) { erro.textContent = "Esse código não parece de ativo. Use letras e números, como VALE3."; campo.focus(); return; }
+        if (t === codigoComp(ativo) || outros.includes(t)) { erro.textContent = t + " já está na comparação."; campo.focus(); return; }
+        comparaCom[ativo] = [...outros, t]; rascunhos.delete(ativo); salvarComparacao();
+        preencherComparar(caixa, outros.length + 1 < 2 ? "#tw-comp-campo" : "svg");
+        anunciar(t + " entrou na comparação.");
+      };
+      partes.push(elem("div", { estilo: "margin-top:10px" },
+        elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: outros.length ? "Comparar com mais um" : "Comparar " + ativo + " com" }),
+          elem("div", { classe: "row", estilo: "gap:8px" }, campo, botao("Comparar", adicionar, "btn sm"))), erro));
+    }
+    if (!outros.length) {
+      partes.push(elem("p", { classe: "sub small", estilo: "margin-top:8px", texto: "Mostra a variação em % de até três ativos no mesmo período, cada um na própria moeda. Os dados vêm das suas chaves, como o gráfico acima." }));
+      caixa.replaceChildren(...partes);
+      if (focoDepois) caixa.querySelector(focoDepois)?.focus();
+      return;
+    }
+    const todos = [ativo, ...outros];
+    const periodos = periodosDaComparacao(todos);
+    if (!periodos.some((p) => p[0] === periodoComp)) periodoComp = periodos[periodos.length - 1][0];
+    const nomePeriodo = PERIODOS.find((p) => p[0] === periodoComp)[2];
+    partes.push(elem("div", { classe: "seg", role: "group", "aria-label": "Período da comparação", estilo: "margin-top:12px" },
+      periodos.map(([id, rot, nome]) => elem("button", { type: "button", "aria-pressed": String(id === periodoComp), "aria-label": nome, "data-cper": id, texto: rot,
+        onclick: () => { if (periodoComp === id) return; periodoComp = id; preencherComparar(caixa, '[data-cper="' + id + '"]'); } }))));
+    const respostas = todos.map((t) => { buscarComp(t, periodoComp); return precosCache.get(chavePrecos(t, periodoComp).k); });
+    const anterior = caixa.querySelector(".tw-comp-graf");
+    if (respostas.some((r) => r === "carregando")) {
+      if (anterior) { anterior.style.opacity = ".45"; anterior.setAttribute("aria-busy", "true"); partes.push(anterior); }
+      else partes.push(elem("div", { classe: "sk", estilo: "height:220px;border-radius:12px;margin-top:12px", "aria-hidden": "true" }));
+      partes.push(elem("p", { classe: "sub small", role: "status", estilo: "margin-top:8px", texto: "Buscando os fechamentos de " + nomePeriodo + "…" }));
+    } else {
+      const series = [], avisos = [];
+      todos.forEach((t, i) => {
+        const r = respostas[i], fonte = NOME_FONTE[fonteDe(t)];
+        if (r.erro) avisos.push(t + ": " + (r.status === 502 && /chave/.test(r.erro) ? "a " + fonte + " recusou a sua chave." : r.status === 429 ? "o limite do seu plano na " + fonte + " foi atingido por agora." : "não consegui buscar (" + r.erro + ")."));
+        else if (r.semFonte) avisos.push(t + ": ainda não há fonte grátis de histórico para esse código.");
+        else if (r.semChave) avisos.push(t + ": falta a sua chave grátis da " + (NOME_FONTE[r.fonte] || fonte) + " em Ajustes.");
+        else if (r.foraDoPlano) avisos.push(t + ": o plano grátis da " + (NOME_FONTE[r.fonte] || fonte) + " não cobre " + nomePeriodo + ".");
+        else if (!r.pontos || r.pontos.length < 2) avisos.push(t + ": a " + fonte + " não tem fechamentos em " + nomePeriodo + ".");
+        else series.push({ t, cor: COR_COMP[i], moeda: r.moeda || chavePrecos(t, periodoComp).moeda, fonte: r.fonte, pts: r.pontos });
+      });
+      if (series.length >= 2) { partes.push(...graficoComparar(series, nomePeriodo, caixa.clientWidth)); vigiarLarguraComp(caixa); }
+      else partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "Para comparar, preciso dos fechamentos de pelo menos dois ativos." }));
+      if (avisos.length) partes.push(elem("ul", { classe: "sub small", role: chegou ? "alert" : null, estilo: "margin:8px 0 0;padding-left:18px" }, avisos.map((a) => elem("li", { texto: a }))),
+        avisos.some((a) => /Ajustes|chave/.test(a)) ? elem("a", { href: "#dados", classe: "btn sm q", estilo: "margin-top:8px;display:inline-flex", texto: "Abrir Ajustes" }) : null,
+        respostas.some((r) => r && r.erro) ? botao("Tentar de novo", () => { for (const t of todos) { const k = chavePrecos(t, periodoComp).k; const r = precosCache.get(k); if (r && r.erro) precosCache.delete(k); } preencherComparar(caixa, '[data-cper="' + periodoComp + '"]'); }, "btn sm") : null);
+    }
+    caixa.replaceChildren(...partes.filter(Boolean));
+    if (focoDepois) (caixa.querySelector(focoDepois) || caixa.querySelector('[data-cper="' + periodoComp + '"]') || caixa.querySelector("#tw-comp-campo"))?.focus();
+    if (chegou && focado && !respostas.some((r) => r === "carregando")) anunciar("Comparação de " + nomePeriodo + " pronta.");
+  }
+  function vigiarLarguraComp(caixa) {
+    if (caixa.vigia || typeof ResizeObserver !== "function") return;
+    let largura = caixa.clientWidth, espera;
+    caixa.vigia = new ResizeObserver(() => {
+      clearTimeout(espera);
+      espera = setTimeout(() => { if (!caixa.isConnected) return caixa.vigia.disconnect(); if (Math.abs(caixa.clientWidth - largura) > 16) { largura = caixa.clientWidth; preencherComparar(caixa); } }, 150);
+    });
+    caixa.vigia.observe(caixa);
+  }
+  // Variação em % desde o primeiro dia que todas as séries têm. Exportada para o teste.
+  // A base de cada série é o último fechamento até o dia de início (cripto pode começar num sábado,
+  // a B3 na sexta antes): todas partem de 0% no mesmo dia.
+  function variacoesComuns(series) {
+    const inicio = series.reduce((m, s) => (s.pts[0][0] > m ? s.pts[0][0] : m), "");
+    return series.map((s) => {
+      let base = 0;
+      for (const p of s.pts) { if (p[0] <= inicio && p[1] > 0) base = p[1]; else if (p[0] > inicio) break; }
+      if (!(base > 0)) { const pr = s.pts.find((p) => p[0] > inicio && p[1] > 0); if (!pr) return { ...s, inicio, var: [] }; return { ...s, inicio: pr[0], var: s.pts.filter((p) => p[0] >= pr[0] && p[1] > 0).map(([d, p]) => [d, (p / pr[1] - 1) * 100]) }; }
+      return { ...s, inicio, var: [[inicio, 0], ...s.pts.filter((p) => p[0] > inicio && p[1] > 0).map(([d, p]) => [d, (p / base - 1) * 100])] };
+    });
+  }
+  const pct1 = (v) => { const r = Math.round(v * 10) / 10; return (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%"; };
+  function graficoComparar(seriesBrutas, nomePeriodo, largura) {
+    const NS = "http://www.w3.org/2000/svg";
+    const series = variacoesComuns(seriesBrutas).filter((s) => s.var.length >= 2);
+    if (series.length < 2) return [elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "Os ativos não têm dias em comum em " + nomePeriodo + "." })];
+    const inicio = series[0].inicio;
+    const dias = [...new Set(series.flatMap((s) => s.var.map((p) => p[0])))].sort();
+    const ms = (d) => Date.parse(d + "T12:00:00Z"), t0 = ms(dias[0]), t1 = ms(dias[dias.length - 1]) || t0 + 1;
+    const todosV = series.flatMap((s) => s.var.map((p) => p[1]));
+    let y0 = Math.min(0, ...todosV), y1 = Math.max(0, ...todosV);
+    const folga = (y1 - y0) * 0.08 || 1; y0 -= folga; y1 += folga;
+    const W = Math.max(280, Math.round(largura || 640)), H = 220, T = 10, B = 22, D = 96; // D: faixa dos nomes no fim das linhas
+    const X = (d) => 4 + ((ms(d) - t0) / (t1 - t0 || 1)) * (W - D - 12), Y = (v) => T + (H - T - B) * (1 - (v - y0) / (y1 - y0));
+    const no = (tag, at) => { const e = document.createElementNS(NS, tag); for (const [a, v] of Object.entries(at)) e.setAttribute(a, v); return e; };
+    const svg = no("svg", { viewBox: `0 0 ${W} ${H}`, class: "ch", tabindex: "0", role: "img" });
+    svg.setAttribute("aria-label", "Comparação em " + nomePeriodo + " desde " + dataBr(inicio) + ": " + series.map((s) => s.t + " " + pct1(s.var[s.var.length - 1][1])).join(", ") + ". Use as setas para ouvir cada dia.");
+    for (const f of [0.15, 0.5, 0.85]) {
+      const v = y0 + (y1 - y0) * f, y = Y(v);
+      svg.append(no("line", { x1: 0, x2: W - D, y1: y, y2: y, stroke: "var(--line)", "vector-effect": "non-scaling-stroke" }));
+    }
+    const yz = Y(0);
+    svg.append(no("line", { x1: 0, x2: W - D, y1: yz, y2: yz, stroke: "var(--mute)", "stroke-dasharray": "3 3", "vector-effect": "non-scaling-stroke" }));
+    const zero = no("text", { x: W - D + 6, y: yz + 4, class: "money", style: "fill:var(--mute);font-size:11px" }); zero.textContent = "0%";
+    // Linhas: a do ativo da página por último, por cima das outras.
+    for (const s of [...series].reverse()) {
+      svg.append(no("polyline", { points: s.var.map(([d, v]) => X(d).toFixed(1) + "," + Y(v).toFixed(1)).join(" "), fill: "none", style: "stroke:" + s.cor, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+    }
+    // Nome e variação no fim de cada linha, afastados para não se sobreporem (14 px entre eles).
+    const fins = series.map((s) => ({ s, y: Y(s.var[s.var.length - 1][1]) })).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < fins.length; i++) if (fins[i].y - fins[i - 1].y < 14) fins[i].y = fins[i - 1].y + 14;
+    // O último não passa do fundo; os de cima sobem só o necessário.
+    fins[fins.length - 1].y = Math.min(fins[fins.length - 1].y, H - B + 2);
+    for (let i = fins.length - 2; i >= 0; i--) fins[i].y = Math.min(fins[i].y, fins[i + 1].y - 14);
+    // "0%" no começo da faixa dos nomes, só se não encostar num nome.
+    if (fins.every((f) => Math.abs(f.y - yz) >= 12)) svg.append(zero);
+    for (const f of fins) {
+      const fim = f.s.var[f.s.var.length - 1];
+      const t = no("text", { x: W - D + 6, y: f.y + 4, class: "money", style: "fill:var(--ink);font-size:12px" });
+      t.textContent = f.s.t + " " + pct1(fim[1]);
+      svg.append(no("circle", { cx: X(fim[0]), cy: Y(fim[1]), r: 3, style: "fill:" + f.s.cor }), t);
+    }
+    const mira = no("line", { y1: T, y2: H - B, stroke: "var(--faint)", "vector-effect": "non-scaling-stroke", visibility: "hidden" });
+    svg.append(mira);
+    const pontos = series.map((s) => { const c = no("circle", { r: 4.5, style: "fill:" + s.cor + ";stroke:var(--s1)", "stroke-width": 2, visibility: "hidden" }); svg.append(c); return c; });
+    const leitura = elem("p", { classe: "money", "aria-live": "polite", estilo: "font-variant-numeric:tabular-nums;margin-top:10px;min-height:1.4em" });
+    // Valor de cada série no dia escolhido (ou no último dia antes dele: cripto tem fim de semana, B3 não).
+    const noDia = (s, d) => { let r = null; for (const p of s.var) { if (p[0] <= d) r = p; else break; } return r; };
+    const padrao = () => leitura.replaceChildren("Desde " + dataBr(inicio) + ": ",
+      ...series.flatMap((s, i) => [i ? " · " : "", elem("b", { texto: s.t }), " " + pct1(s.var[s.var.length - 1][1])]));
+    let atual = -1;
+    const mostrar = (i) => {
+      atual = Math.max(0, Math.min(dias.length - 1, i));
+      const d = dias[atual], x = X(d);
+      mira.setAttribute("x1", x); mira.setAttribute("x2", x); mira.setAttribute("visibility", "visible");
+      const vals = series.map((s, j) => { const p = noDia(s, d); if (p) { pontos[j].setAttribute("cx", X(p[0])); pontos[j].setAttribute("cy", Y(p[1])); pontos[j].setAttribute("visibility", "visible"); } else pontos[j].setAttribute("visibility", "hidden"); return p; });
+      leitura.replaceChildren(dataBr(d) + ": ", ...series.flatMap((s, j) => [j ? " · " : "", elem("b", { texto: s.t }), " " + (vals[j] ? pct1(vals[j][1]) : "sem dado")]));
+    };
+    const esconder = () => { atual = -1; mira.setAttribute("visibility", "hidden"); for (const c of pontos) c.setAttribute("visibility", "hidden"); padrao(); };
+    const indice = (ev) => {
+      const b = svg.getBoundingClientRect(); const x = ((ev.clientX - b.left) / (b.width || W)) * W;
+      const alvo = t0 + ((x - 4) / (W - D - 12)) * (t1 - t0);
+      let melhor = 0; for (let i = 1; i < dias.length; i++) if (Math.abs(ms(dias[i]) - alvo) < Math.abs(ms(dias[melhor]) - alvo)) melhor = i;
+      return melhor;
+    };
+    svg.addEventListener("pointermove", (ev) => mostrar(indice(ev)));
+    svg.addEventListener("pointerdown", (ev) => mostrar(indice(ev)));
+    svg.addEventListener("pointerleave", esconder);
+    svg.addEventListener("blur", esconder);
+    svg.addEventListener("keydown", (ev) => {
+      const passo = { ArrowLeft: -1, ArrowRight: 1, PageUp: -5, PageDown: 5 }[ev.key];
+      if (passo) { ev.preventDefault(); mostrar(atual < 0 ? (passo < 0 ? dias.length - 1 : 0) : atual + passo); }
+      else if (ev.key === "Home") { ev.preventDefault(); mostrar(0); }
+      else if (ev.key === "End") { ev.preventDefault(); mostrar(dias.length - 1); }
+      else if (ev.key === "Escape") esconder();
+    });
+    padrao();
+    const eixo = elem("div", { classe: "sub small", estilo: "display:flex;justify-content:space-between;margin-top:2px;padding-right:" + D + "px" },
+      elem("span", { texto: dataBr(dias[0]) }), elem("span", { texto: dataBr(dias[dias.length - 1]) }));
+    const tabela = elem("table", { classe: "money", estilo: "width:100%;font-size:13px;font-variant-numeric:tabular-nums;border-collapse:collapse" },
+      elem("thead", {}, elem("tr", {}, elem("th", { estilo: "text-align:left;font-weight:500", texto: "Dia" }), ...series.map((s) => elem("th", { estilo: "text-align:right;font-weight:500", texto: s.t })))),
+      elem("tbody", {}, [...dias].reverse().map((d) => elem("tr", {}, elem("td", { texto: dataBr(d) }),
+        ...series.map((s) => { const p = s.var.find((x) => x[0] === d); return elem("td", { estilo: "text-align:right", texto: p ? pct1(p[1]) : "–" }); })))));
+    const numeros = elem("details", { estilo: "margin-top:10px" }, elem("summary", { classe: "sub small", texto: "Ver a variação de cada dia" }),
+      elem("div", { estilo: "max-height:240px;overflow:auto;overscroll-behavior:contain;margin-top:6px" }, tabela));
+    const moedas = [...new Set(series.map((s) => s.moeda))];
+    const origem = elem("p", { classe: "note", estilo: "margin-top:8px", texto: "Variação do fechamento desde " + dataBr(inicio) + ", o primeiro dia que todos têm" +
+      (moedas.length > 1 ? ", cada um na própria moeda (" + series.map((s) => s.t + " em " + (s.moeda === "BRL" ? "reais" : "dólar")).join(", ") + "). O câmbio não entra na conta" : "") +
+      ". Sem ajuste por proventos e desdobramentos. Pelas suas chaves; atualiza a cada 6 horas." });
+    return [elem("div", { classe: "tw-comp-graf" }, leitura, svg, eixo), numeros, origem];
   }
 
   // ---------- conversa e IA da pessoa ----------
@@ -1801,6 +2028,90 @@
   const focar = (caixa, seletor) => (caixa.querySelector(seletor) || caixa.querySelector("h2"))?.focus({ preventScroll: true });
   const diaMes = (iso) => iso ? +iso.slice(8, 10) + " " + NOME_MES[+iso.slice(5, 7) - 1] + (iso.slice(0, 4) !== String(new Date().getFullYear()) ? " " + iso.slice(0, 4) : "") : "sem data";
 
+  // ---------- teste de estresse ----------
+  // "E se o mercado cair?": choques que a pessoa escolhe sobre a carteira de hoje (conta em /estresse.js).
+  // Não usa preço de mercado; os cenários prontos são hipotéticos e dizem os números que usam.
+  let estresse = { sel: "tudo10", choques: null };
+  const CHOQUES = [["br", "Bolsa no Brasil"], ["eua", "Bolsa lá fora, em dólar"], ["cripto", "Cripto, em dólar"], ["dolar", "Dólar frente ao real"]];
+  let estresseAnuncio = null;
+  function quadroEstresse() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas" || !window.KoiwardEstresse) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-estresse")) return;
+    const caixa = elem("section", { id: "tw-estresse", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-estresse-t" });
+    main.append(caixa);
+    preencherEstresse(caixa);
+  }
+  function dadosEstresse() {
+    const T = window.TW.totais();
+    return { linhas: T.r.filter((x) => !x.ign).map((x) => ({ t: x.t, v: x.v, m: A[x.t]?.m, moeda: A[x.t]?.moedaCot })), caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0 };
+  }
+  function preencherEstresse(caixa) {
+    const E = window.KoiwardEstresse;
+    if (!estresse.choques) estresse.choques = { ...E.PRONTOS[0].choques };
+    const base = dadosEstresse();
+    if (!base.linhas.some((x) => x.v > 0)) { caixa.hidden = true; return; }
+    caixa.hidden = false;
+    // O resultado não fala a cada tecla: um resumo curto é anunciado quando a pessoa para de digitar.
+    const resultado = elem("div");
+    const campos = {};
+    const pctSinal = (v) => { const r = Math.round(v * 10) / 10; return (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"; };
+    const brlSinal = (v) => (v > 0.005 ? "+" : v < -0.005 ? "−" : "") + brl(Math.abs(v));
+    const desenhar = (falar) => {
+      const r = E.cenario({ ...dadosEstresse(), choques: estresse.choques });
+      const cls = r.diferenca < -0.005 ? " dn" : r.diferenca > 0.005 ? " up" : "";
+      if (falar) { clearTimeout(estresseAnuncio); estresseAnuncio = setTimeout(() => anunciar("A carteira iria para " + brl(r.depois) + ", " + pctSinal(r.pct) + "."), 600); }
+      const filhos = [
+        elem("p", { classe: "sub small money", estilo: "margin-top:14px", texto: "A carteira iria de " + brl(r.antes) + " para" }),
+        elem("p", { classe: "mid money", estilo: "margin:2px 0 0", texto: brl(r.depois) }),
+        elem("p", { classe: "small money" + cls, estilo: "margin-bottom:10px", texto: brlSinal(r.diferenca) + " (" + pctSinal(r.pct) + ")" }),
+      ];
+      for (const g of r.grupos) filhos.push(elem("div", { classe: "lg", estilo: "grid-template-columns:minmax(0,1fr) auto" },
+        elem("span", {}, g.nome, elem("span", { classe: "sub small money", estilo: "display:block", texto: brl(g.antes) + " vira " + brl(g.depois) })),
+        elem("b", { classe: "money" + (g.diferenca < -0.005 ? " dn" : g.diferenca > 0.005 ? " up" : ""), estilo: "font-variant-numeric:tabular-nums", texto: Math.abs(g.diferenca) < 0.005 ? "igual" : brlSinal(g.diferenca) })));
+      if (r.maiores.length) filhos.push(elem("p", { classe: "small money", estilo: "margin-top:10px", texto: "Pesa mais: " + r.maiores.map((a) => a.t + " " + brlSinal(a.diferenca)).join(", ") + "." }));
+      if (r.fora.length) filhos.push(nota(r.fora.join(", ") + (r.fora.length === 1 ? " não é" : " não são") + " de nenhuma destas partes e ficou como está."));
+      if (r.limitados.length) filhos.push(nota("Cada parte vai de " + E.MIN + "% a +" + E.MAX + "%; onde passou disso, usei o limite."));
+      if (window.KoiwardRF == null) filhos.push(nota("A renda fixa ainda não carregou e não entrou no total; ela ficaria igual de qualquer forma."));
+      resultado.replaceChildren(...filhos);
+    };
+    const chips = elem("div", { classe: "seg", role: "group", "aria-label": "Cenário", estilo: "margin-top:12px;flex-wrap:wrap" });
+    const marcar = () => { for (const b of chips.children) b.setAttribute("aria-pressed", String(b.dataset.cen === estresse.sel)); };
+    for (const p of [...E.PRONTOS, { id: "seu", nome: "Do seu jeito" }]) {
+      const b = elem("button", { type: "button", "data-cen": p.id, texto: p.nome });
+      b.addEventListener("click", () => {
+        estresse.sel = p.id;
+        if (p.choques) { estresse.choques = { ...p.choques }; for (const [k] of CHOQUES) { campos[k].value = String(p.choques[k]).replace(".", ","); campos[k].removeAttribute("aria-invalid"); } }
+        else campos.br.focus();
+        marcar(); desenhar(true);
+      });
+      chips.append(b);
+    }
+    const grade = elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px" });
+    for (const [k, rotulo] of CHOQUES) {
+      const input = elem("input", { id: "tw-estresse-" + k, autocomplete: "off", value: String(estresse.choques[k]).replace(".", ","), "aria-describedby": "tw-estresse-ajuda" });
+      input.addEventListener("input", () => {
+        // Qualquer traço vale como menos (o iPhone troca o hífen por travessão); "-1.000" lê como mil.
+        const v = input.value.trim().replace(/[\u2010-\u2015\u2212\uFE63\uFF0D]/g, "-").replace(/\s/g, "");
+        const neg = v.startsWith("-"), n = v === "" || v === "-" ? 0 : num(neg ? v.slice(1) : v.replace(/^\+/, ""));
+        const ok = Number.isFinite(n);
+        estresse.choques[k] = ok ? (neg ? -n : n) : 0;
+        if (ok) input.removeAttribute("aria-invalid"); else input.setAttribute("aria-invalid", "true");
+        estresse.sel = "seu"; marcar(); desenhar(true);
+      });
+      campos[k] = input;
+      grade.append(elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: rotulo + " (%)" }), input));
+    }
+    caixa.replaceChildren(
+      elem("div", { classe: "hd" }, elem("h2", { id: "tw-estresse-t", texto: "E se o mercado cair?" }), elem("span", { classe: "lbl", texto: "cenário hipotético" })),
+      elem("p", { classe: "sub small", estilo: "margin-top:2px", texto: "Escolha quanto cada parte sobe ou cai e veja o que acontece com a sua carteira de hoje." }),
+      chips, grade,
+      elem("p", { id: "tw-estresse-ajuda", classe: "sub small", estilo: "margin-top:6px", texto: "Use número negativo para queda: −30 é uma queda de 30%; no dólar, +20 é o dólar 20% mais caro. A bolsa lá fora e a cripto caem em dólar, e a variação do dólar entra por cima. Campo com texto que não é número conta como zero." }),
+      resultado,
+      nota("Renda fixa e caixa ficam como estão. Os cenários prontos usam números redondos e não repetem nenhuma crise de verdade. Não é previsão nem recomendação; se um dia acontecer, as razões que você anotou estão na página de cada ativo."));
+    marcar(); desenhar(false);
+  }
+
   // ---------- exposição real ao dólar ----------
   // Quanto do patrimônio sobe e desce com o dólar: ações nos EUA, BDRs, cripto (cotada em dólar)
   // e stablecoins. Conta no aparelho, com os valores da Carteira (conta em /dolar.js).
@@ -1841,7 +2152,7 @@
       }
       filhos.push(elem("p", { classe: "money", estilo: "margin-top:12px", texto: "Se o dólar subir 10% e o resto ficar igual, o patrimônio sobe cerca de " + brl(e.dezPorCento) + ". Se cair 10%, cai o mesmo." }));
     }
-    filhos.push(nota("ETFs da B3 que seguem índices de fora (como os de S&P 500) e fundos cambiais também andam com o dólar e não entram nesta conta, porque o Koiward ainda não sabe quais são. Mostra quanto da carteira depende do câmbio; não é recomendação."));
+    filhos.push(nota("Os ETFs da B3 de índices de fora mais conhecidos (como IVVB11 e HASH11) entram; outros ETFs desse tipo e fundos cambiais também andam com o dólar e ficam de fora, porque o Koiward ainda não sabe quais são. Mostra quanto da carteira depende do câmbio; não é recomendação."));
     caixa.replaceChildren(...filhos);
   }
 
@@ -2494,6 +2805,9 @@
     if (antes !== window.KoiwardRF.valor) {
       window.TW.redesenharAporte?.();
       const d = document.getElementById("tw-dolar"); if (d) preencherDolar(d);
+      // O teste de estresse soma a renda fixa no total: refaz, sem tirar o foco de quem estiver digitando.
+      const e = document.getElementById("tw-estresse");
+      if (e && !e.contains(document.activeElement)) preencherEstresse(e);
     }
     caixa.replaceChildren(cabecalho("Renda fixa", ativos.length ? ativos.length + (ativos.length > 1 ? " títulos" : " título") : null));
     caixa.querySelector("h2").tabIndex = -1; // recebe o foco depois de redesenhar, se o botão sumir
@@ -2982,6 +3296,7 @@
   function depoisDeLigar(f, ligada) {
     if (f.id === "brapi-cotacao") { agendaProv = null; historico = null; disciplina = null; }
     if (f.id === "coingecko-usd") temChaveCripto = ligada;
+    precosCache.clear(); // gráfico e comparação: "falta a chave" ou "chave recusada" não ficam guardados
     carregar();
   }
 
@@ -3225,7 +3540,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
