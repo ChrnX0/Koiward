@@ -1,0 +1,6 @@
+[
+  { "nome": "risco", "funcoes": ["quadroRisco"],
+    "chamada": "quadroRisco({desde:'2026-06-02',ate:'2026-12-15',fotos:96,intervalosEfetivos:88.4,volatilidade:18.42,piorQueda:{pct:-12.37,pico:'2026-08-14',vale:'2026-10-03'},abaixoDoPico:-3.15,retornoAnual:21.6,cdiAnual:14.9,sharpe:0.36,piorIntervalo:{pct:-4.1,de:'2026-10-02',ate:'2026-10-03'}})" },
+  { "nome": "risco-sem-queda", "funcoes": ["quadroRisco"],
+    "chamada": "quadroRisco({desde:'2026-10-01',ate:'2026-12-15',fotos:31,intervalosEfetivos:30,volatilidade:6.1,piorQueda:null,abaixoDoPico:0,retornoAnual:9.2,cdiAnual:null,sharpe:null,piorIntervalo:null})" }
+]

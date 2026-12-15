@@ -500,6 +500,7 @@
       (fim.dolar != null ? "; em dólar " + brl(fim.dolar) : "") + ".");
     if (h.periodos) caixa.append(quadroPeriodos(h.periodos));
     caixa.append(grafico(pts, h.fotos));
+    if (h.risco) caixa.append(quadroRisco(h.risco));
     const ult = [h.comparacao.ultimoCdi && "CDI até " + dataBr(h.comparacao.ultimoCdi),
       h.comparacao.ultimoIpca && "IPCA até " + NOME_MES[+h.comparacao.ultimoIpca.slice(5, 7) - 1] + "/" + h.comparacao.ultimoIpca.slice(0, 4) + " (o de cada mês sai no seguinte)"].filter(Boolean).join("; ");
     p((ult ? ult + ". " : "") + (h.fotos.length
@@ -507,6 +508,37 @@
       : "A linha da carteira aparece a partir de hoje: o Koiward guarda um ponto por dia em que você abre o app com cotações.") +
       (h.fonte ? " Fonte dos índices: " + h.fonte + "." : ""), "sub small");
     for (const a of h.avisos || []) p(a, "sub small");
+  }
+
+  // Risco: quanto a carteira oscila, a pior queda e o retorno acima do CDI por ponto de oscilação.
+  function quadroRisco(r) {
+    const bloco = document.createElement("section");
+    bloco.style.cssText = "margin-top:18px;padding-top:16px;border-top:1px solid var(--line)";
+    bloco.setAttribute("aria-label", "Risco da carteira");
+    const hd = document.createElement("div"); hd.className = "hd";
+    const h = document.createElement("h3"); h.textContent = "Quanto ela balança";
+    const per = document.createElement("span"); per.className = "lbl"; per.textContent = dataBr(r.desde) + " a " + dataBr(r.ate);
+    hd.append(h, per); bloco.append(hd);
+    const n = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const kv = document.createElement("div"); kv.className = "kv"; kv.style.gridTemplateColumns = "repeat(auto-fit,minmax(150px,1fr))";
+    const item = (rotulo, valor, legenda, cls) => {
+      const d = document.createElement("div");
+      const a = document.createElement("span"); a.textContent = rotulo;
+      const b = document.createElement("strong"); b.textContent = valor; if (cls) b.className = cls;
+      const c = document.createElement("span"); c.textContent = legenda;
+      d.append(a, b, c); kv.append(d);
+    };
+    item("Oscilação no ano", n(r.volatilidade) + "%", "volatilidade");
+    item("Pior queda", r.piorQueda ? n(r.piorQueda.pct) + "%" : "nenhuma", r.piorQueda ? dataBr(r.piorQueda.pico) + " a " + dataBr(r.piorQueda.vale) : "desde " + dataBr(r.desde), r.piorQueda ? "dn" : null);
+    item("Abaixo do pico", r.abaixoDoPico < 0 ? n(-r.abaixoDoPico) + "%" : "no pico", r.abaixoDoPico < 0 ? "hoje, contra o ponto mais alto" : "hoje é o ponto mais alto");
+    if (r.sharpe != null) item("Ganho por oscilação", n(r.sharpe), n(r.retornoAnual) + "% ao ano contra " + n(r.cdiAnual) + "% do CDI (índice de Sharpe)", r.sharpe > 0 ? "up" : r.sharpe < 0 ? "dn" : null);
+    bloco.append(kv);
+    const nota = document.createElement("p"); nota.className = "note"; nota.style.marginTop = "12px";
+    nota.textContent = "Em cerca de 2 de cada 3 anos, o resultado fica a menos de uma oscilação da média. " +
+      (r.sharpe != null ? "Ganho por oscilação acima de 0 quer dizer que rendeu mais que o CDI. " : "") +
+      "Base: " + r.fotos + " dias guardados, sem contar aportes. Mede o passado; não diz o que fazer.";
+    bloco.append(nota);
+    return bloco;
   }
 
   // Rentabilidade por período: % pelo tempo (TWR, o dinheiro que entra não conta como ganho) e ganho em reais.
