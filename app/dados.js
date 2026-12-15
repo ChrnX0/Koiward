@@ -156,6 +156,7 @@
       espelho = null;
       rendaFixa = null;
       declaracao = null;
+      agendaProv = null;
       disciplina = null;
       if (avisosCarteira && avisosCarteira.length) toast(avisosCarteira.join(" "));
       render();
@@ -886,6 +887,70 @@
     catch (e) { toast("O motor não aceitou: " + e.message); }
   }
 
+  // ---------- agenda de proventos ----------
+  // Com a chave da brapi da pessoa: o que vem por aí, o que já caiu e falta lançar, e os últimos 12 meses.
+  let agendaProv = null;
+  function quadroAgenda() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-agenda")) return;
+    const caixa = document.createElement("div");
+    caixa.id = "tw-agenda";
+    caixa.className = "surf";
+    caixa.style.marginTop = "14px";
+    caixa.hidden = true;
+    main.append(caixa);
+    const desenhar = () => { if (caixa.isConnected) preencherAgenda(caixa); };
+    if (agendaProv === null) {
+      agendaProv = "carregando";
+      api("GET", "/api/proventos/agenda").then((j) => { agendaProv = j; desenhar(); }).catch(() => { agendaProv = null; });
+    }
+    desenhar();
+  }
+
+  function preencherAgenda(caixa) {
+    caixa.replaceChildren();
+    const a = agendaProv;
+    if (a === "carregando" || a === null) { caixa.hidden = true; return; }
+    const nada = !a.proximos.length && !a.faltando.length && !a.doze.length;
+    if (nada && !a.semChave) { caixa.hidden = true; return; }
+    caixa.hidden = false;
+    const p = (texto, cls) => { const e = document.createElement("p"); e.textContent = texto; if (cls) e.className = cls; e.style.marginTop = "6px"; caixa.append(e); return e; };
+    const h = document.createElement("h2"); h.textContent = "Agenda de proventos"; caixa.append(h);
+    if (a.semChave) { p("Com a sua chave da brapi (grátis, em Ajustes > Fontes), o Koiward mostra os proventos anunciados com a data-com e os que já caíram e faltam lançar.", "sub small"); return; }
+    const nomeTipo = { dividendo: "Dividendo", jcp: "JCP", rendimento: "Rendimento", outro: "Provento" };
+    if (a.proximos.length) {
+      const s = document.createElement("h3"); s.textContent = "Anunciados"; s.style.marginTop = "12px"; caixa.append(s);
+      for (const x of a.proximos) p(x.ativo + " · " + nomeTipo[x.tipo] + ": " + brl(x.liquido) + (x.tipo === "jcp" ? " líquido (" + brl(x.bruto) + " bruto)" : "") +
+        (x.pagamento ? ", paga em " + dataBr(x.pagamento) : ", sem data de pagamento") + ". Data-com " + dataBr(x.dataCom) +
+        (x.seMantiverAteADataCom ? ", vale para quem tiver as ações ao fim desse dia." : ", com as " + x.quantidade.toLocaleString("pt-BR") + " que você tinha."), "small");
+    }
+    if (a.faltando.length) {
+      const s = document.createElement("h3"); s.textContent = "Já pagos e não lançados"; s.style.marginTop = "12px"; caixa.append(s);
+      const total = a.faltando.reduce((t, x) => t + x.liquido, 0);
+      p(a.faltando.length + " pagamento" + (a.faltando.length > 1 ? "s" : "") + ", " + brl(total) + " pela quantidade que você tinha em cada data-com:", "small");
+      for (const x of a.faltando.slice(0, 8)) p(x.ativo + " · " + nomeTipo[x.tipo] + " · " + dataBr(x.pagamento) + ": " + brl(x.liquido), "sub small");
+      if (a.faltando.length > 8) p("e mais " + (a.faltando.length - 8) + ".", "sub small");
+      const b = document.createElement("button"); b.type = "button"; b.className = "btn sm"; b.style.marginTop = "8px";
+      b.textContent = "Lançar " + (a.faltando.length > 1 ? "os " + a.faltando.length : "este");
+      b.addEventListener("click", async () => {
+        if (!window.confirm("Lançar " + a.faltando.length + " provento(s), " + brl(total) + " no total? Confira depois com o extrato da corretora.")) return;
+        const lista = a.faltando.map((x) => ({ ativo: x.ativo, tipo: x.tipo === "outro" ? "outro" : x.tipo, data: x.pagamento, valor: x.liquido, quantidade: x.quantidade, moeda: "BRL" }));
+        try { await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi", carteira: "principal" }); agendaProv = null; proventos = null; historico = null; render(); toast("Proventos lançados."); }
+        catch (e) { toast("O motor não aceitou: " + e.message); }
+      });
+      caixa.append(b);
+    }
+    if (a.doze.length) {
+      const s = document.createElement("h3"); s.textContent = "Últimos 12 meses, com a posição de hoje"; s.style.marginTop = "12px"; caixa.append(s);
+      const total = a.doze.reduce((t, x) => t + x.valor, 0);
+      p("Os proventos pagos nos últimos 12 meses dariam " + brl(total) + " por ano com o que você tem hoje. É o passado, não previsão.", "small");
+      for (const x of [...a.doze].sort((u, v) => v.valor - u.valor).slice(0, 10)) p(x.ativo + ": " + brl(x.valor) + (x.sobreCusto != null ? " · " + pct(x.sobreCusto) + " sobre o que você pagou" : ""), "sub small");
+    }
+    for (const t of a.avisos || []) p(t, "sub small");
+    p("Dados da brapi, pela sua chave. O JCP sai com o imposto retido estimado (17,5% desde 2026).", "sub small");
+  }
+
   // ---------- declaração anual ----------
   // Rascunho de Bens e Direitos e dos rendimentos para o IRPF. Só carrega quando a pessoa abre.
   let declaracao = null;
@@ -1277,7 +1342,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
