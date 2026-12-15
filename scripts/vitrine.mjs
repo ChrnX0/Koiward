@@ -28,7 +28,9 @@ function funcao(nomeCompleto) {
     if (c === "{") nivel++;
     else if (c === "}" && --nivel === 0) break;
   }
-  return (dados.slice(i - 6, i) === "async " ? "async " : "") + dados.slice(i, k + 1);
+  const corpo = (dados.slice(i - 6, i) === "async " ? "async " : "") + dados.slice(i, k + 1);
+  // As funções de index.html usam o brl de lá (sem centavos a partir de R$ 10 mil).
+  return deIndex ? `const ${nome} = (() => { const brl = brlIndex; return ${corpo}; })();` : corpo;
 }
 
 const cenarios = JSON.parse(readFileSync(new URL("./vitrine-dados.json", import.meta.url), "utf8"));

@@ -80,3 +80,8 @@ test("aporte: nunca piora a maior distância e nunca põe dinheiro em classe aci
     for (const x of r.classes) if (x.aporte > 0.01) assert.ok(x.pctDepois <= x.alvoPct + 0.01, x.classe);
   }
 });
+
+test("aporte: valor que não é número finito não divide nada", () => {
+  for (const v of [Infinity, NaN, -5, "x"]) assert.equal(soma(dividir({ atual: { A: 1 }, alvos: { A: 1 }, aporte: v })), 0);
+  assert.equal(dividir({ atual: { A: 1 }, alvos: null, aporte: 5 }).erro, "sem-alvos");
+});

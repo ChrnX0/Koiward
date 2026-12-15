@@ -19,9 +19,10 @@
    */
   function dividir({ atual, alvos, aporte }) {
     const nomes = [...new Set([...Object.keys(alvos || {}), ...Object.keys(atual || {})])];
-    const somaAlvos = nomes.reduce((s, k) => s + Math.max(0, Number(alvos[k]) || 0), 0);
+    const somaAlvos = nomes.reduce((s, k) => s + Math.max(0, Number(alvos?.[k]) || 0), 0);
     if (!(somaAlvos > 0)) return { erro: "sem-alvos" };
-    const A = Math.max(0, Math.round((Number(aporte) || 0) * 100) / 100);
+    const bruto0 = Number(aporte);
+    const A = Number.isFinite(bruto0) ? Math.max(0, Math.round(bruto0 * 100) / 100) : 0;
     const c = nomes.map((k) => ({
       classe: k,
       hoje: Math.max(0, Number(atual?.[k]) || 0),
