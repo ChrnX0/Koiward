@@ -38,14 +38,18 @@
  --f-voz:"Newsreader",Georgia,serif}
 
 /* ---------- 2. tipografia: dado em grotesca, voz do koi em serifa itálica ---------- */
-body{font-family:var(--f-ui);font-size:15px;letter-spacing:-.003em;font-feature-settings:"tnum" 1}
+/* números tabulares só onde há número em coluna: com "tnum" no texto todo, o ponto e a vírgula
+   viram da largura de um algarismo e aparecem soltos ("agora .") */
+body{font-family:var(--f-ui);font-size:15px;letter-spacing:-.003em;font-variant-numeric:normal}
+.money,.px,td,.kv strong,.pc,.lg,.mid,.retro b,.tn,.step output,.xtra,svg.ch text{font-variant-numeric:tabular-nums}
+.big{font-variant-numeric:proportional-nums lining-nums}
 h1,h2,.brand,.big,.mid,.kv strong,.retro b,.ob h1,.tk,.mid{font-family:var(--f-num);font-stretch:normal}
 h1{font-weight:640;letter-spacing:-.035em;font-variation-settings:"opsz" 96,"wdth" 88}
 h2{font-size:17.5px;font-weight:620;letter-spacing:-.018em;font-variation-settings:"opsz" 24}
 h3{font-weight:600}
-.brand{font-weight:700;letter-spacing:-.04em;font-variation-settings:"opsz" 96,"wdth" 90}
+.brand{font-weight:700;letter-spacing:-.035em;font-variation-settings:"opsz" 48,"wdth" 100}
 .tk{font-weight:650;letter-spacing:.005em;font-variation-settings:"opsz" 14}
-.big{font-weight:560;letter-spacing:-.045em;line-height:.95;font-variation-settings:"opsz" 96,"wdth" 82;font-size:52px}
+.big{font-weight:580;letter-spacing:-.028em;line-height:.95;font-variation-settings:"opsz" 96,"wdth" 86;font-size:54px}
 .mid,.kv strong,.retro b{font-weight:600;letter-spacing:-.025em;font-variation-settings:"opsz" 32,"wdth" 90}
 /* números grandes: R$ pequeno e alto, centavos menores (vida.js separa as partes) */
 .big .vm{font-size:.42em;font-weight:500;letter-spacing:0;vertical-align:.95em;margin-right:.12em;color:var(--mute)}
