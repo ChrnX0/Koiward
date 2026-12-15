@@ -23,7 +23,7 @@ import { simular, acumulada, mesesAte } from "../motor/metas.js";
 import { risco } from "../motor/risco.js";
 import { pendentes as darfsPendentes, isencaoDoMes, lembretes as lembretesDarf } from "../motor/darf.js";
 import { eventosDaBrapi, agenda as agendaDoAtivo } from "../motor/agenda-proventos.js";
-import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao } from "../motor/declaracao.js";
+import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao, custoEmReais } from "../motor/declaracao.js";
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
 import { simularVenda } from "../motor/simular-venda.js";
@@ -86,6 +86,9 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS zonas (ativo TEXT PRIMARY KEY, de REAL, ate REAL NOT NULL, alerta TEXT, criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS desdobramentos (id INTEGER PRIMARY KEY, ativo TEXT NOT NULL, de INTEGER NOT NULL, para INTEGER NOT NULL, data TEXT NOT NULL, originais TEXT NOT NULL, criado INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS simuladas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, criada INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS sim_itens (id INTEGER PRIMARY KEY, simulada INTEGER NOT NULL, ativo TEXT NOT NULL, quantidade REAL NOT NULL,
+        preco REAL NOT NULL, moeda TEXT NOT NULL, data TEXT NOT NULL, criada INTEGER NOT NULL);
     `);
     // Carteiras (e contas de corretora ou banco) marcam cada lançamento e provento.
     // O preço médio do imposto continua somando tudo (a Receita junta todas as corretoras).
@@ -214,7 +217,7 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/alertas") return { alertas: this.listarAlertas() };
     if (metodo === "POST" && p === "/api/alertas") return this.criarAlerta(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/alertas\/([^/]+)$/))) { this.motor().alertas.apagar(decodeURIComponent(m[1])); return { ok: true }; }
-    if (metodo === "GET" && p === "/api/posicoes") return this.posicoesDa(url.searchParams.get("carteira"));
+    if (metodo === "GET" && p === "/api/posicoes") return this.posicoesComCusto(url.searchParams.get("carteira"));
     if (metodo === "GET" && p === "/api/carteiras") return { carteiras: this.listarCarteiras() };
     if (metodo === "GET" && p === "/api/listas") return { listas: this.listarListas(), versao: this.versaoListas() };
     if (metodo === "PUT" && p === "/api/listas") return this.guardarListas(corpo);
@@ -229,6 +232,12 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/renda-fixa") return this.rendaFixa();
     if (metodo === "POST" && p === "/api/renda-fixa") return this.criarRendaFixa(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/renda-fixa\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM renda_fixa WHERE id = ?", Number(m[1])); return { ok: true }; }
+    if (metodo === "GET" && p === "/api/simuladas") return { simuladas: this.listarSimuladas() };
+    if (metodo === "POST" && p === "/api/simuladas") return this.criarSimulada(corpo);
+    if (metodo === "PATCH" && (m = p.match(/^\/api\/simuladas\/(\d{1,12})$/))) return this.renomearSimulada(Number(m[1]), corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/simuladas\/(\d{1,12})$/))) return this.apagarSimulada(Number(m[1]));
+    if (metodo === "POST" && (m = p.match(/^\/api\/simuladas\/(\d{1,12})\/itens$/))) return this.simularCompra(Number(m[1]), corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/simuladas\/(\d{1,12})\/itens\/(\d{1,12})$/))) return this.tirarItemSimulado(Number(m[1]), Number(m[2]));
     if (metodo === "POST" && p === "/api/carteiras") return this.criarCarteira(corpo);
     if (metodo === "PATCH" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.renomearCarteira(m[1], corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.apagarCarteira(m[1]);
@@ -595,6 +604,7 @@ export class Coordenador {
       proventos: this.sql.exec("SELECT data, ativo, tipo, valor, quantidade, moeda, carteira, origem FROM proventos ORDER BY data, id").toArray(),
       rendaFixa: this.sql.exec("SELECT nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento, carteira FROM renda_fixa ORDER BY data, id").toArray(),
       carteiras: this.listarCarteiras(),
+      simuladas: this.listarSimuladas(),
       historico: this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray(),
       alertas: this.listarAlertas(),
       listas: this.listarListas(),
@@ -1170,6 +1180,54 @@ export class Coordenador {
     };
   }
 
+  // ---------- carteiras simuladas ----------
+  // Compras de mentira para acompanhar uma ideia sem pôr dinheiro. Ficam em tabelas próprias,
+  // longe dos lançamentos: não entram em posições, imposto, metas, histórico, social nem guardião.
+  listarSimuladas() {
+    const itens = this.sql.exec("SELECT id, simulada, ativo, quantidade, preco, moeda, data FROM sim_itens ORDER BY data, id").toArray();
+    return this.sql.exec("SELECT id, nome, criada FROM simuladas ORDER BY criada, id").toArray()
+      .map((c) => ({ ...c, itens: itens.filter((i) => i.simulada === c.id).map(({ simulada, ...i }) => i) }));
+  }
+  simuladaValida(id) {
+    if (!this.sql.exec("SELECT id FROM simuladas WHERE id = ?", id).toArray().length) throw erro(404, "carteira simulada não existe");
+    return id;
+  }
+  /** Cria uma carteira simulada; com itens (até 100), é o Desfazer de quem apagou uma. */
+  criarSimulada(corpo = {}) {
+    const nome = nomeSimulada(corpo.nome);
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM simuladas").one().n >= MAX_SIMULADAS) throw erro(400, `no máximo ${MAX_SIMULADAS} carteiras simuladas`);
+    const itens = corpo.itens == null ? [] : corpo.itens;
+    if (!Array.isArray(itens) || itens.length > MAX_ITENS_SIMULADA) throw erro(400, `até ${MAX_ITENS_SIMULADA} compras por carteira simulada`);
+    const limpos = itens.map((i) => itemSimulado(i, this.hojeBr()));
+    this.sql.exec("INSERT INTO simuladas (nome, criada) VALUES (?, ?)", nome, this.agora());
+    const id = this.sql.exec("SELECT last_insert_rowid() AS id").one().id;
+    for (const i of limpos) this.sql.exec("INSERT INTO sim_itens (simulada, ativo, quantidade, preco, moeda, data, criada) VALUES (?, ?, ?, ?, ?, ?, ?)", id, i.ativo, i.quantidade, i.preco, i.moeda, i.data, this.agora());
+    return { id };
+  }
+  renomearSimulada(id, corpo = {}) {
+    this.simuladaValida(id);
+    this.sql.exec("UPDATE simuladas SET nome = ? WHERE id = ?", nomeSimulada(corpo.nome), id);
+    return { ok: true };
+  }
+  apagarSimulada(id) {
+    this.simuladaValida(id);
+    this.sql.exec("DELETE FROM sim_itens WHERE simulada = ?", id);
+    this.sql.exec("DELETE FROM simuladas WHERE id = ?", id);
+    return { ok: true };
+  }
+  simularCompra(id, corpo = {}) {
+    this.simuladaValida(id);
+    if (this.sql.exec("SELECT COUNT(*) AS n FROM sim_itens WHERE simulada = ?", id).one().n >= MAX_ITENS_SIMULADA) throw erro(400, `até ${MAX_ITENS_SIMULADA} compras por carteira simulada`);
+    const i = itemSimulado(corpo, this.hojeBr());
+    this.sql.exec("INSERT INTO sim_itens (simulada, ativo, quantidade, preco, moeda, data, criada) VALUES (?, ?, ?, ?, ?, ?, ?)", id, i.ativo, i.quantidade, i.preco, i.moeda, i.data, this.agora());
+    return { id: this.sql.exec("SELECT last_insert_rowid() AS id").one().id };
+  }
+  tirarItemSimulado(id, item) {
+    this.simuladaValida(id);
+    this.sql.exec("DELETE FROM sim_itens WHERE id = ? AND simulada = ?", item, id);
+    return { ok: true };
+  }
+
   // ---------- carteiras ----------
   listarCarteiras() {
     const cont = (t) => Object.fromEntries(this.sql.exec(`SELECT carteira, COUNT(*) AS n FROM ${t} GROUP BY carteira`).toArray().map((l) => [l.carteira, l.n]));
@@ -1240,6 +1298,33 @@ export class Coordenador {
     }
     posicoes.sort((a, b) => (a.ativo < b.ativo ? -1 : 1));
     return { posicoes, avisos };
+  }
+
+  /**
+   * Posições + custo em reais das posições em dólar, pelo dólar (PTAX) de cada compra,
+   * pelo mesmo cálculo de Bens e Direitos. Sem o dólar de alguma data, o ativo fica de
+   * fora de custoReais e o app usa o dólar de hoje (e diz isso).
+   */
+  async posicoesComCusto(carteira) {
+    const r = this.posicoesDa(carteira);
+    const emDolar = new Map(r.posicoes.filter((x) => x.moeda !== "BRL").map((x) => [x.ativo, x.quantidade]));
+    if (!emDolar.size) return { ...r, custoReais: {} };
+    const todas = !carteira || carteira === "todas";
+    const cid = todas ? null : this.carteiraValida(carteira);
+    const porAtivo = new Map();
+    for (const l of this.listarLancamentos()) {
+      if (!emDolar.has(l.ativo) || (cid && l.carteira !== cid)) continue;
+      (porAtivo.get(l.ativo) ?? porAtivo.set(l.ativo, []).get(l.ativo)).push(l);
+    }
+    // O dólar das datas passadas não muda: guarda a busca por 6 horas neste objeto, para
+    // não pedir ao objeto compartilhado a cada abertura do app.
+    const lancs = [...porAtivo.values()].flat(), datas = lancs.filter((l) => l.moeda !== "BRL").map((l) => l.data).sort();
+    const chave = datas.length ? `${datas[0]}|${datas.at(-1)}` : "";
+    const agora = Date.now();
+    if (!this.ptaxGuardado || this.ptaxGuardado.chave !== chave || agora - this.ptaxGuardado.em > 6 * 3600e3) {
+      this.ptaxGuardado = { chave, em: agora, fn: await this.ptaxDas(lancs) };
+    }
+    return { ...r, custoReais: custoEmReais(porAtivo, emDolar, this.ptaxGuardado.fn) };
   }
 
   listarPosicoes() {
@@ -1994,6 +2079,29 @@ function limparRazao(v) {
   if (typeof v !== "string") return null;
   const t = v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
   return t ? [...t].slice(0, 280).join("") : null;
+}
+
+const MAX_SIMULADAS = 10, MAX_ITENS_SIMULADA = 100;
+function nomeSimulada(nome) {
+  const n = String(nome ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 40);
+  if (!n) throw erro(400, "dê um nome à carteira simulada");
+  return n;
+}
+/** Uma compra de mentira: código como o motor aceita, quantidade e preço positivos, moeda BRL ou USD, data até hoje. */
+function itemSimulado(i, hoje) {
+  if (!i || typeof i !== "object") throw erro(400, "compra simulada inválida");
+  const ativo = String(i.ativo ?? "").trim().toUpperCase().replace(/-USD$/, "");
+  if (!/^[A-Z0-9.]{1,12}$/.test(ativo)) throw erro(400, "código de ativo inválido");
+  const quantidade = Number(i.quantidade), preco = Number(i.preco);
+  if (!(quantidade > 0 && quantidade <= 1e12)) throw erro(400, "a quantidade precisa ser maior que zero");
+  if (!(preco > 0 && preco <= 1e12)) throw erro(400, "o preço precisa ser maior que zero");
+  const moeda = String(i.moeda ?? "BRL").toUpperCase();
+  if (moeda !== "BRL" && moeda !== "USD") throw erro(400, "moeda precisa ser BRL ou USD");
+  const data = String(i.data ?? hoje);
+  // A data volta igual de um Date: barra 31/02 (o Date.parse aceitaria e passaria para março).
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data)) || new Date(data).toISOString().slice(0, 10) !== data || data < "2000-01-01") throw erro(400, "data inválida");
+  if (data > hoje) throw erro(400, "a data não pode ser no futuro");
+  return { ativo, quantidade, preco, moeda, data };
 }
 
 function erro(status, mensagem) {
