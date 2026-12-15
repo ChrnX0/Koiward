@@ -343,8 +343,24 @@
 
   /** Várias operações numa linha ou em várias: "comprei 10 petr4 a 38 e vendi 5 vale3 a 60". */
   function lerFrases(texto, ajuda) {
-    const partes = String(texto).split(/\n|;|\s+e\s+(?=(?:comprei|vendi|compra|venda|c|v)\b)/i).map((s) => s.trim()).filter(Boolean);
-    return partes.map((p) => lerFrase(p, ajuda)).filter(Boolean);
+    // Cada linha (ou parte com ";") é lida sozinha. Dentro dela, "comprei 100 PETR4 e 50 VALE3 a 61,40" são duas
+    // operações: o "e" antes de quantidade e código também separa, e a parte sem verbo nem data fica com os da
+    // primeira ("vendi ontem 100 PETR4 e 50 VALE3" vende as duas, ontem). O preço não passa de uma para a outra.
+    const VERBO = /(?:^|\s)(vendi|vender|venda|vendo|vende|comprei|comprar|compra|compro|compre|aportei|aporte|c|v)(?=\s|$)/i;
+    const saida = [];
+    for (const linha of String(texto).split(/\n|;/).map((s) => s.trim()).filter(Boolean)) {
+      const partes = linha.split(/\s+e\s+(?=(?:comprei|vendi|compra|venda|compro|vendo|aportei|c|v)\b)|\s+e\s+(?=\d[\d.,]*\s+(?:a[cç][õo]es\s+(?:d[ae]\s+)?)?[a-z]{4}\d{1,2}\b)/i).map((s) => s.trim()).filter(Boolean);
+      let primeira = null;
+      for (const p of partes) {
+        const r = lerFrase(p, ajuda);
+        if (!r) continue;
+        if (!primeira) { primeira = r; saida.push(r); continue; }
+        if (!VERBO.test(p)) r.tipo = primeira.tipo;
+        if (!r.data && primeira.data) r.data = primeira.data;
+        saida.push(r);
+      }
+    }
+    return saida;
   }
 
   // ---------- nota de corretagem ----------

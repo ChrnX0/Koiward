@@ -42,6 +42,30 @@
    * Empresa dos EUA a partir de app/fundamentos-eua.json (linhas compactas; os nomes dos campos vêm
    * no próprio arquivo). Devolve o mesmo formato das empresas da B3, em dólar, sem dívida nem caixa.
    */
+  /**
+   * Setor de uma empresa dos EUA pelo código SIC da SEC, com os mesmos nomes do cadastro da CVM
+   * quando há um equivalente (assim "Bancos" junta B3 e EUA na divisão por setor).
+   */
+  const FAIXAS_SIC = [
+    [100, 999, "Agricultura"], [1000, 1299, "Extração Mineral"], [1300, 1399, "Petróleo e Gás"], [1400, 1499, "Extração Mineral"],
+    [1500, 1799, "Construção Civil, Mat. Constr. e Decoração"], [2080, 2086, "Bebidas e Fumo"], [2100, 2199, "Bebidas e Fumo"], [2000, 2099, "Alimentos"],
+    [2200, 2399, "Têxtil e Vestuário"], [2400, 2599, "Madeira e Móveis"], [2600, 2699, "Papel e Celulose"], [2700, 2799, "Mídia e Editoras"],
+    [2830, 2836, "Farmacêutico e Higiene"], [2840, 2844, "Farmacêutico e Higiene"], [2800, 2899, "Químicos"], [2900, 2999, "Petróleo e Gás"],
+    [3000, 3099, "Petroquímicos e Borracha"], [3100, 3199, "Têxtil e Vestuário"], [3200, 3299, "Construção Civil, Mat. Constr. e Decoração"],
+    [3300, 3399, "Metalurgia e Siderurgia"], [3570, 3579, "Tecnologia"], [3660, 3679, "Tecnologia"], [3600, 3699, "Eletroeletrônicos"],
+    [3840, 3851, "Equipamentos Médicos"], [3900, 3999, "Brinquedos e Lazer"], [3400, 3899, "Máquinas, Equipamentos, Veículos e Peças"],
+    [4000, 4799, "Serviços Transporte e Logística"], [4800, 4899, "Telecomunicações"], [4900, 4919, "Energia Elétrica"], [4930, 4939, "Energia Elétrica"],
+    [4991, 4991, "Energia Elétrica"], [4920, 4999, "Saneamento, Serv. Água e Gás"], [5000, 5999, "Comércio (Atacado e Varejo)"], [6020, 6029, "Bancos"], [6000, 6299, "Intermediação Financeira"],
+    [6300, 6411, "Seguradoras e Corretoras"], [6500, 6553, "Imóveis"], [6798, 6798, "Imóveis"], [6770, 6770, "SPACs (empresas de aquisição)"],
+    [6700, 6799, "Holdings e fundos"], [7000, 7099, "Hospedagem e Turismo"], [7370, 7379, "Tecnologia"], [7800, 7999, "Entretenimento"],
+    [7200, 7699, "Serviços"], [8000, 8099, "Serviços Médicos"], [8200, 8299, "Educação"], [8700, 8799, "Serviços"],
+  ];
+  function setorSic(sic) {
+    const n = Number(sic);
+    if (!Number.isInteger(n) || n <= 0) return null;
+    for (const [de, ate, nome] of FAIXAS_SIC) if (n >= de && n <= ate) return nome;
+    return "Outros";
+  }
   function daEua(base, ticker) {
     if (!base || !Array.isArray(base.l)) return null;
     if (!base._idx) {
@@ -53,7 +77,7 @@
     const o = Object.fromEntries(base.campos.map((k, i) => [k, l[i]]));
     const cik = String(o.cik);
     return {
-      n: o.n, c: o.c, s: null, moeda: "USD", tipo: "ano", fimDre: o.fim, ref: o.ref || null,
+      n: o.n, c: o.c, s: setorSic(o.sic), moeda: "USD", tipo: "ano", fimDre: o.fim, ref: o.ref || null,
       rec: o.rec, luc: o.luc, ebit: o.ebit, pl: o.pl, at: o.at, div: null, cx: null, acoes: o.acoes, acoesDiluidas: o.diluida === 1,
       cresc: o.crescRec == null && o.crescLuc == null && !o.lucSinal ? null : { ini: o.ini, fim: o.fim, iniAnt: o.iniAnt, fimAnt: o.fimAnt, rec: o.crescRec, luc: o.crescLuc, lucSinal: o.lucSinal },
       // A lista de relatórios anuais (10-K) da empresa na SEC: o documento exato de cada número
@@ -154,7 +178,7 @@
    */
   // Mesma lista de app/dolar.js: ETFs da B3 de índices de fora e de cripto.
   const ETF_FORA = { IVVB11: "eua", SPXI11: "eua", NASD11: "eua", WRLD11: "eua", XINA11: "eua", HASH11: "cripto", QBTC11: "cripto", BITH11: "cripto", QETH11: "cripto", ETHE11: "cripto" };
-  function alocacao({ linhas = [], caixa = 0, rendaFixa = 0 }, base, semBase) {
+  function alocacao({ linhas = [], caixa = 0, rendaFixa = 0, bens = 0 }, base, semBase, eua) {
     const pais = new Map(), setor = new Map();
     const somar = (m, nome, v, t) => { const g = m.get(nome) || { nome, valor: 0, ativos: [] }; g.valor += v; if (t) g.ativos.push(t); m.set(nome, g); };
     for (const { t, v, m } of linhas) {
@@ -168,18 +192,147 @@
         somar(pais, "Brasil", v, t);
         const c = base && base.t ? base.t[tt] : null, e = c ? base.e[c] : null;
         somar(setor, e && e.s ? setorCurto(e.s) : /11$/.test(tt) ? "Fundos, FIIs e ETFs (sem setor)" : "Sem setor na CVM", v, t);
-      } else if (m === "EUA") { somar(pais, "Estados Unidos", v, t); somar(setor, "Ações e ETFs dos EUA (sem setor)", v, t); }
+      } else if (m === "EUA") {
+        somar(pais, "Estados Unidos", v, t);
+        // Base antiga, sem o código SIC: não dá para dizer quem é ETF; fica num grupo que diz isso.
+        const comSic = eua && eua.l && Array.isArray(eua.campos) && eua.campos.includes("sic");
+        const e = comSic ? daEua(eua, t) : null;
+        somar(setor, e && e.s ? e.s : comSic ? "Sem setor na SEC (ETFs e outros)" : "Ações e ETFs dos EUA (setor ainda não carregado)", v, t);
+      }
       else if (m === "Cripto") { somar(pais, "Cripto (sem país)", v, t); somar(setor, "Cripto", v, t); }
       else { somar(pais, "Moedas", v, t); somar(setor, "Moedas", v, t); }
     }
     const fixo = (caixa > 0 ? caixa : 0) + (rendaFixa > 0 ? rendaFixa : 0);
     if (fixo > 0) { somar(pais, "Brasil", fixo, null); somar(setor, "Caixa e renda fixa", fixo, null); }
+    // Imóvel, conta, previdência e outros bens informados à mão; o país não é perguntado, então fica à parte.
+    if (bens > 0) { somar(pais, "Bens fora da bolsa (sem país)", bens, null); somar(setor, "Bens fora da bolsa", bens, null); }
     const total = [...pais.values()].reduce((a, g) => a + g.valor, 0);
     const ordem = (m) => [...m.values()].sort((a, b) => b.valor - a.valor);
     return { total, pais: ordem(pais), setor: ordem(setor) };
   }
 
-  const api = { alocacao, setorCurto, linhasComparacao, daEua, crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
+  // ---------- próximo resultado (prazos da Resolução CVM 80) ----------
+  // ITR: até 45 dias depois do fim do trimestre. DFP: até 3 meses depois do fim do ano social.
+  // É o prazo-limite da regra, não a data marcada pela empresa (que costuma entregar antes).
+  const DIA = 86400000;
+  const fimDoMes = (a, m) => new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10); // m de 1 a 12
+  const somaDias = (iso, n) => new Date(Date.parse(iso) + n * DIA).toISOString().slice(0, 10);
+  function somaMeses(iso, n) {
+    const a = +iso.slice(0, 4), m = +iso.slice(5, 7), d = +iso.slice(8, 10);
+    const alvo = new Date(Date.UTC(a, m - 1 + n, 1));
+    const ultimo = +fimDoMes(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1).slice(8, 10);
+    // Prazo em meses vence no dia de mesmo número (31/12 + 3 meses = 31/03; 28/02 + 3 = 28/05);
+    // se o mês não tem esse dia, fica o último dia do mês (conservador: nunca depois do prazo).
+    return new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth(), Math.min(d, ultimo))).toISOString().slice(0, 10);
+  }
+  /** Mês (1 a 12) em que fecha o ano social da empresa. Sem pista, dezembro (a grande maioria). */
+  function mesFimAno(e) {
+    if (e.tipo === "ano" && e.fimDre) return +e.fimDre.slice(5, 7);
+    const ini = e.cresc && e.cresc.ini;
+    if (ini) return ((+ini.slice(5, 7) + 10) % 12) + 1;
+    return 12;
+  }
+  /**
+   * O próximo demonstrativo que a empresa deve à CVM, com o prazo-limite.
+   * `gerado` é o dia em que a base foi montada: o que venceu antes dele e não está na base ficou para trás.
+   * estado: "previsto" (prazo ainda não chegou), "talvez" (venceu depois de a base ser montada:
+   * pode já ter saído) ou "pendente" (venceu antes de a base ser montada e não estava nela).
+   * Quando o primeiro prazo já passou, `seguinte` traz o próximo que ainda vai vencer (para o calendário,
+   * que não deve perder a empresa só porque a base envelheceu).
+   */
+  function proximoResultado(e, hoje, gerado) {
+    if (!e || !e.ref || !/^\d{4}-\d{2}-\d{2}$/.test(e.ref)) return null;
+    const fimAno = mesFimAno(e);
+    const depois = (ref) => {
+      const alvo = somaMeses(ref.slice(0, 7) + "-01", 3);
+      const periodo = fimDoMes(+alvo.slice(0, 4), +alvo.slice(5, 7));
+      const tipo = +periodo.slice(5, 7) === fimAno ? "DFP" : "ITR";
+      return { periodo, tipo, prazo: tipo === "DFP" ? somaMeses(periodo, 3) : somaDias(periodo, 45) };
+    };
+    const primeiro = depois(e.ref);
+    // Um dia de folga: a entrega do último dia pode não ter entrado na base montada naquele dia.
+    const estado = gerado && somaDias(primeiro.prazo, 1) < gerado ? "pendente" : primeiro.prazo < hoje ? "talvez" : "previsto";
+    const r = { ...primeiro, estado };
+    if (estado !== "previsto") {
+      let p = primeiro;
+      for (let i = 0; i < 8 && p.prazo < hoje; i++) p = depois(p.periodo);
+      if (p.prazo >= hoje) r.seguinte = { ...p, estado: "previsto" };
+    }
+    return r;
+  }
+  /** "resultado do trimestre até set/2026" ou "balanço do ano até dez/2026". */
+  const nomeResultado = (r) => (r.tipo === "DFP" ? "balanço do ano até " : "resultado do trimestre até ") + mesAno(r.periodo);
+
+  /**
+   * Eventos de calendário com o prazo do próximo resultado das empresas da B3 que a pessoa tem.
+   * Só o que ainda vai vencer dentro da janela [hoje, ate]; empresa repetida (ON e PN) vira um evento só.
+   */
+  function eventosResultado(base, tickers, hoje, ate) {
+    if (!base || !base.e || !base.t) return [];
+    const por = new Map();
+    for (const t of tickers) {
+      const cnpj = base.t[t];
+      const e = cnpj && base.e[cnpj];
+      if (!e) continue;
+      if (!por.has(cnpj)) por.set(cnpj, { e, cnpj, codigos: [] });
+      if (!por.get(cnpj).codigos.includes(t)) por.get(cnpj).codigos.push(t);
+    }
+    const ev = [];
+    for (const { e, cnpj, codigos } of por.values()) {
+      const p = proximoResultado(e, hoje, base.gerado);
+      const r = p && (p.estado === "previsto" ? p : p.seguinte);
+      if (!r || r.prazo > ate) continue;
+      ev.push({
+        data: r.prazo, tipo: "resultado", valor: null, ativo: codigos[0],
+        titulo: "Prazo do resultado: " + codigos.join(", "),
+        detalhe: e.n + ": último dia que a CVM dá para o " + nomeResultado(r) + ". A empresa pode entregar antes.",
+        chave: "resultado-" + cnpj.replace(/\D/g, "") + "-" + r.periodo,
+      });
+    }
+    return ev.sort((a, b) => a.data.localeCompare(b.data) || a.titulo.localeCompare(b.titulo));
+  }
+
+  /** Junta os eventos do motor com os de resultado, na mesma ordem que o motor usa (atrasados primeiro). */
+  function juntarEventos(motor, extra) {
+    return [...(motor || []), ...(extra || [])].sort((a, b) => (!!a.atrasado === !!b.atrasado ? a.data.localeCompare(b.data) : a.atrasado ? -1 : 1));
+  }
+
+  /**
+   * Põe os eventos de resultado no .ics do motor, antes do END:VCALENDAR, no mesmo formato do motor
+   * (data inteira, aviso às 9h, linhas dobradas em 75 octetos, UID estável).
+   */
+  function icsComResultados(ics, eventos, agora, sufixo) {
+    if (!ics || !eventos || !eventos.length || ics.indexOf("END:VCALENDAR") < 0) return ics;
+    const quando = agora || new Date();
+    const carimbo = quando.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const sequencia = Math.floor(quando.getTime() / 60000) - 29000000;
+    const esc = (s) => String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n");
+    const enc = new TextEncoder();
+    const dobrar = (linha) => {
+      if (enc.encode(linha).length <= 75) return linha;
+      const partes = []; let atual = "", tam = 0;
+      for (const ch of linha) {
+        const n = enc.encode(ch).length;
+        if (tam + n > (partes.length ? 74 : 75)) { partes.push(atual); atual = ""; tam = 0; }
+        atual += ch; tam += n;
+      }
+      partes.push(atual);
+      return partes.join("\r\n ");
+    };
+    const linhas = [];
+    for (const e of eventos) {
+      const d = e.data.replace(/-/g, "");
+      const fim = somaDias(e.data, 1).replace(/-/g, "");
+      linhas.push("BEGIN:VEVENT", "UID:" + e.chave + (sufixo ? "-" + sufixo : "") + "@koiward.com", "DTSTAMP:" + carimbo, "SEQUENCE:" + sequencia,
+        "DTSTART;VALUE=DATE:" + d, "DTEND;VALUE=DATE:" + fim,
+        "SUMMARY:" + esc(e.titulo), "DESCRIPTION:" + esc(e.detalhe), "TRANSP:TRANSPARENT",
+        "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:PT9H", "DESCRIPTION:" + esc(e.titulo), "END:VALARM", "END:VEVENT");
+    }
+    const i = ics.lastIndexOf("END:VCALENDAR");
+    return ics.slice(0, i) + linhas.map(dobrar).join("\r\n") + "\r\n" + ics.slice(i);
+  }
+
+  const api = { setorSic, proximoResultado, nomeResultado, eventosResultado, juntarEventos, icsComResultados, alocacao, setorCurto, linhasComparacao, daEua, crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
   if (typeof module === "object" && module.exports) module.exports = api;
   else raiz.KoiwardFund = api;
 })(typeof window !== "undefined" ? window : globalThis);

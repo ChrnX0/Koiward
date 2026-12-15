@@ -48,7 +48,7 @@
     carteiras: () => (Array.isArray(carteiras) ? carteiras : null),
     pedirCarteiras: () => { if (carteiras === null) { carteiras = "carregando"; return api("GET", "/api/carteiras").then((j) => { carteiras = j.carteiras; return carteiras; }).catch(() => { carteiras = null; return null; }); } return Promise.resolve(Array.isArray(carteiras) ? carteiras : null); },
     carteiraDeLancar: () => carteiraDeLancar(),
-    recarregar: () => carregar(),
+    recarregar: () => { lancamentosDe.clear(); return carregar(); }, // facil.js mudou lançamentos: a lista por ativo é lida de novo
     esquecerLancamentos: (t) => lancamentosDe.delete(t),
   };
 
@@ -157,6 +157,8 @@
         temChaveCripto = fontes.some((f) => f.id === "coingecko-usd" && f.temChave);
         fontesMotor = fontes; // Ajustes > Fontes de dados mostra o mesmo estado
       }
+      // O último aporte fica no aparelho; só vale para a mesma conta que o digitou.
+      if (ST.cfg && ST.cfg.aporteDono !== usuario.uid) { ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = usuario.uid; if (window.TW.save) window.TW.save(); }
       if (typeof ST.ativarReal === "function") ST.ativarReal(); // tira tudo que é exemplo
       ir = null; // lançamentos podem ter mudado: o imposto é recalculado na próxima vez
       for (const k of Object.keys(POS)) delete POS[k];
@@ -191,7 +193,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
-      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; resetNotas(); guardioes = null; acompanho = null; codigoNovo = null; window.KoiwardRF = null; simuladas = null; for (const k of Object.keys(resumoCache)) delete resumoCache[k];
+      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; resetNotas(); guardioes = null; acompanho = null; codigoNovo = null; window.KoiwardRF = null; bens = null; formBem = null; editarBens = false; window.KoiwardBens = null; simuladas = null; for (const k of Object.keys(resumoCache)) delete resumoCache[k];
       declaracao = null;
       agendaProv = null;
       disciplina = null;
@@ -200,6 +202,7 @@
       render();
       fotografar();
       abrirCompartilhado();
+      abrirConviteDoLink();
       cotarFaltantes();
       oferecerAvisos();
       oferecerChaveCripto();
@@ -391,9 +394,30 @@
       resultado.setAttribute("aria-busy", "true");
       try {
         const r = await api("POST", "/api/simular-venda", { ativo, quantidade: est.q, preco: est.p, taxas: est.t || 0 });
-        if (meu === pedido) preencherSimulacao(resultado, r);
+        if (meu === pedido) { preencherSimulacao(resultado, r); resultado.append(acoesDaSimulacao(r)); }
       } catch (e) { if (meu === pedido) resultado.replaceChildren(elem("p", { classe: "small dn", role: "status", texto: "Não consegui simular: " + e.message })); }
       finally { if (meu === pedido) resultado.removeAttribute("aria-busy"); }
+    }
+    // Depois de simular: lançar a mesma venda sem digitar de novo, ou simular só o que cabe na isenção.
+    const dec = (v) => (+v).toFixed(8).replace(/\.?0+$/, "").replace(".", ",");
+    function acoesDaSimulacao(r) {
+      const fila = elem("div", { classe: "row", estilo: "gap:8px;flex-wrap:wrap;margin-top:12px" });
+      const lancar = elem("button", { classe: "btn sm", type: "button", texto: "Lançar esta venda" });
+      lancar.dataset.open = "lanc"; lancar.dataset.t = ativo;
+      const frase = "vendi " + dec(est.q) + " " + ativo + " a " + dec(est.p);
+      const lida = window.KW && window.KW.parseNL ? window.KW.parseNL(frase) : null;
+      if (lida && String(lida.t || "").toUpperCase() === ativo) lancar.dataset.nl = frase; // código que o parser não lê (ex.: "O", "BRK.B"): só o ativo
+      // As taxas simuladas entram no campo de taxas, que a frase não leva.
+      lancar.addEventListener("click", () => { if (est.t > 0) setTimeout(() => { const ft = document.getElementById("ftaxa"); if (ft && !ft.value) { ft.value = dec(est.t); ft.dispatchEvent(new Event("input", { bubbles: true })); } }, 300); });
+      fila.append(lancar);
+      const i = r.isencao;
+      if (i && i.estoura && i.cabe > 0) {
+        const qtd = r.classe === "cripto" ? Math.floor(i.quantidadeQueCabe * 1e6) / 1e6 : Math.floor(i.quantidadeQueCabe);
+        if (qtd > 0 && qtd < est.q) fila.append(botao("Simular com " + fmtQtd(qtd), () => {
+          est.q = qtd; const inp = document.getElementById("tw-sim-iq"); if (inp) { inp.value = fmtQtd(qtd); inp.focus(); } simular();
+        }, "btn sm q", "Simular a venda de " + fmtQtd(qtd) + " " + ativo + ", o que cabe na isenção do mês"));
+      }
+      return fila;
     }
     const lanc = main.querySelector("#tw-lanc");
     if (lanc) main.insertBefore(caixa, lanc); else main.append(caixa);
@@ -514,7 +538,7 @@
     return carregar();
   }
   // ---------- imposto de renda (estimativa do motor, na página da Carteira) ----------
-  let ir = null; // resposta de /api/ir, ou "carregando"
+  let ir = null, irDia = null; // resposta de /api/ir (ou "carregando") e o dia em que chegou
   const brl = (v) => "R$ " + Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dataBr = (iso) => String(iso).split("-").reverse().join("/");
   const NOME_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -872,9 +896,10 @@
     if (!usuario || !ST.real || ST.r !== "carteira") return;
     const main = document.getElementById("main");
     if (!main || main.querySelector("#tw-ir")) return;
+    if (ir && ir !== "carregando" && irDia !== hoje()) ir = null; // "se pagar hoje" muda de um dia para o outro
     if (ir === null) {
       ir = "carregando";
-      api("GET", "/api/ir").then((j) => { ir = j; quadroIR(); }).catch(() => { ir = null; });
+      api("GET", "/api/ir").then((j) => { ir = j; irDia = hoje(); quadroIR(); }).catch(() => { ir = null; });
       return;
     }
     if (ir === "carregando" || (!ir.meses.length && !ir.semClasse.length)) return;
@@ -894,23 +919,65 @@
       for (const d of darfs) {
         const pago = botao("Já paguei", async (ev) => {
           ev.target.disabled = true;
-          try { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render(); toast("Marcado como pago."); }
+          try {
+            await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render();
+            // Desfazer apaga a marcação; se já havia um pagamento antes (só faltava a diferença), não oferece, para não perdê-lo.
+            toast("DARF " + d.codigo + " de " + mesNome(d.mes) + " marcado como pago.", d.diferenca ? null : async () => {
+              try { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo, pago: false }); ir = null; calendario = null; render(); toast("Voltou para a pagar."); }
+              catch (e) { toast("Não consegui desfazer: " + e.message); }
+            });
+          }
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Marcar como pago o DARF " + d.codigo + " de " + mesNome(d.mes));
         const quando = d.vencido ? "venceu em " + dataBr(d.vence) : d.diasAte === 0 ? "vence hoje" : "vence em " + dataBr(d.vence) + (d.diasAte <= 7 ? " (" + d.diasAte + (d.diasAte > 1 ? " dias)" : " dia)") : "");
-        const l = linha("DARF " + d.codigo + " · " + mesNome(d.mes), d.oQue + " · " + quando, brl(d.valor), d.diferenca ? "falta: o valor do mês subiu depois que você marcou como pago" : null, pago);
+        // Os campos que o Sicalc pede, prontos para colar (período de apuração = último dia do mês).
+        const [ano, mm] = d.mes.split("-").map(Number), fimMes = new Date(Date.UTC(ano, mm, 0)).getUTCDate();
+        const h = d.vencido ? d.seForPagoHoje : null; // multa e juros se pagar hoje (conta do motor, com a Selic do Banco Central)
+        const pct = (x) => x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%";
+        const dadosDarf = "Código da receita: " + d.codigo + "\nPeríodo de apuração: " + String(fimMes).padStart(2, "0") + "/" + String(mm).padStart(2, "0") + "/" + ano +
+          "\nVencimento: " + dataBr(d.vence) + "\nValor do principal: " + brl(d.valor) +
+          (h && h.total != null ? "\nPagamento em: " + dataBr(h.pagamento) + "\nValor da multa: " + brl(h.multa) + "\nValor dos juros: " + brl(h.juros) + "\nValor total: " + brl(h.total) : "");
+        const copiar = botao("Copiar dados", async () => {
+          try { await navigator.clipboard.writeText(dadosDarf); toast("Dados do DARF " + d.codigo + " copiados: código, período, vencimento e valor" + (h && h.total != null ? ", com multa, juros e total para pagar hoje." : ".")); }
+          catch { toast("Não consegui copiar. " + dadosDarf.replace(/\n/g, "; ") + "."); }
+        }, "btn sm q", "Copiar os dados do DARF " + d.codigo + " de " + mesNome(d.mes) + " para o Sicalc");
+        const acoes = elem("div", { classe: "row", estilo: "gap:4px;flex-wrap:wrap;justify-content:flex-end" }, copiar, pago);
+        const l = linha("DARF " + d.codigo + " · " + mesNome(d.mes), d.oQue + " · " + quando, brl(d.valor), d.diferenca ? "falta: o valor do mês subiu depois que você marcou como pago" : null, acoes);
         if (d.vencido) l.querySelector(".sub")?.classList.add("dn");
+        if (h) {
+          const mesesFaltam = (h.faltam || []).map(mesNome).join(", ");
+          const txt = h.total != null
+            ? "Se pagar hoje: multa de " + brl(h.multa) + " (" + pct(h.multaPct) + ", " + h.dias + (h.dias > 1 ? " dias" : " dia") + ") e juros de " + brl(h.juros) + " (" + pct(h.jurosPct) + (h.jurosPct ? ", Selic dos meses de atraso e 1% deste mês" : ", pago no mês do vencimento") + "). Total: " + brl(h.total) + "."
+            : "Se pagar hoje: multa de " + brl(h.multa) + " (" + pct(h.multaPct) + "). " + (h.semSelic ? "Os juros não saíram agora: faltou a Selic." : "Os juros esperam a Selic de " + (mesesFaltam || "um dos meses") + " fechar na fonte.");
+          l.insertBefore(elem("div", { classe: "sub small" + temDinheiro(txt), estilo: "grid-column:1/-1;margin-top:-6px", texto: txt }), l.lastChild);
+        }
         lista.append(l);
       }
       caixa.append(lista);
       const vencidos = darfs.filter((d) => d.vencido);
       if (vencidos.length) caixa.append(elem("div", { classe: "banner off", estilo: "flex-direction:column;align-items:stretch" },
-        elem("span", { texto: "DARF pago depois do vencimento leva multa e juros. O Sicalc, no site da Receita, emite o DARF já com os acréscimos." }),
+        elem("span", { texto: "DARF pago depois do vencimento leva multa (0,33% por dia, até 20%) e juros (Selic). A conta acima é do Koiward, para pagar hoje; o Sicalc, no site da Receita, emite o DARF com o valor oficial." }),
+        ir.avisoSelic ? elem("span", { classe: "sub small", texto: ir.avisoSelic }) : null,
         vencidos.length > 1 ? elem("div", {}, botao("Já paguei os " + vencidos.length + " vencidos", async (ev) => {
           if (!(await window.KW.confirmar({ titulo: "Marcar " + vencidos.length + " DARFs vencidos como pagos?", texto: "Só marque se você já pagou. O Koiward não paga nem emite DARF.", botao: "Já paguei os " + vencidos.length }))) return;
           ev.target.disabled = true;
-          try { for (const d of vencidos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render(); toast("Marcados como pagos."); }
-          catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
+          const feitos = [];
+          const desfazer = async () => {
+            const volta = feitos.filter((d) => !d.diferenca);
+            let n = 0;
+            try { for (const d of volta) { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo, pago: false }); n++; } toast(n > 1 ? "Voltaram para a pagar." : "Voltou para a pagar."); }
+            catch (e) { toast("Desfiz " + n + " de " + volta.length + ". Não consegui o resto: " + e.message); }
+            finally { ir = null; calendario = null; render(); }
+          };
+          try {
+            for (const d of vencidos) { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); feitos.push(d); }
+            ir = null; calendario = null; render();
+            toast(feitos.length + " DARFs marcados como pagos.", feitos.some((d) => !d.diferenca) ? desfazer : null);
+          }
+          catch (e) {
+            ir = null; calendario = null; render();
+            toast((feitos.length ? feitos.length + " de " + vencidos.length + " marcados; o resto o motor não aceitou: " : "O motor não aceitou: ") + e.message, feitos.some((d) => !d.diferenca) ? desfazer : null);
+          }
         }, "btn sm")) : null));
       if (darfs.some((d) => !d.vencido)) caixa.append(nota("Os que ainda vão vencer ganham aviso no celular 3 dias antes e no dia, às 10h, se os avisos estiverem ligados. O Koiward não emite nem paga DARF."));
     } else caixa.append(elem("p", { classe: "sub", texto: "Nenhum DARF a pagar pelos seus lançamentos." }));
@@ -983,10 +1050,20 @@
       " Os que já estiverem no Koiward não entram de novo.";
     if (!(await window.KW.confirmar({ titulo: "Importar " + lista.length + " proventos?", texto: msg, botao: "Importar " + lista.length }))) return;
     const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "b3", carteira: carteiraDeLancar() });
-    toast(r.importados + " proventos importados" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
+    toast(r.importados + " proventos importados" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".", desfazerProventos(r.ids));
     proventos = null; historico = null; esquecerResumo();
     render();
   }
+
+  /** Desfazer de proventos lançados juntos: uma ida só ao motor, com os ids que o lote devolveu. */
+  const desfazerProventos = (ids) => (ids && ids.length ? async () => {
+    try {
+      const r = await api("POST", "/api/proventos/apagar", { ids });
+      const n = r.apagados || 0;
+      toast((n > 1 ? "Desfeito: " + n + " proventos saíram." : n ? "Desfeito: o provento saiu." : "Nada a desfazer: esses proventos já tinham saído.") + (n && r.jaTinhamSaido ? " " + r.jaTinhamSaido + " já tinham saído antes." : ""));
+    } catch (e) { toast("Não consegui desfazer: " + e.message); }
+    finally { agendaProv = null; proventos = null; historico = null; esquecerResumo(); render(); }
+  } : null);
 
   function quadroProventos() {
     if (!usuario || !ST.real || ST.r !== "carteira") return;
@@ -1107,8 +1184,8 @@
     // Nota de corretagem em PDF: lida neste aparelho, na folha de lançar (dá para conferir antes de lançar).
     const notaPdf = window.KoiwardNotaPdf ? elem("div", { estilo: "margin-top:14px;padding-top:12px;border-top:1px solid var(--line)" },
       elem("h3", { estilo: "margin:0 0 4px", texto: "Nota de corretagem em PDF" }),
-      elem("p", { classe: "sub small", texto: "A nota que a corretora manda (padrão Sinacor). O PDF e a senha dele ficam neste aparelho; você confere as operações e as taxas antes de lançar." }),
-      botao("Ler nota em PDF", () => { if (window.KW?.abrirLancamento) window.KW.abrirLancamento(); else window.TW.sheet("lanc"); setTimeout(() => { if (!window.KW?.lerNotaPdf?.()) toast("Abra Lançar operação e toque em Ler nota em PDF."); }, 0); }, "btn sm")) : null;
+      elem("p", { classe: "sub small", texto: "A nota que a corretora manda (padrão Sinacor), uma ou várias de uma vez. No celular, também pelo Compartilhar > Koiward. Os PDFs e a senha ficam neste aparelho; você confere as operações e as taxas antes de lançar." }),
+      botao("Ler notas em PDF", () => { if (window.KW?.abrirLancamento) window.KW.abrirLancamento(); else window.TW.sheet("lanc"); setTimeout(() => { if (!window.KW?.lerNotaPdf?.()) toast("Abra Lançar operação e toque em Ler notas em PDF."); }, 0); }, "btn sm")) : null;
     caixa.append(h, p, entrada);
     if (notaPdf) caixa.append(notaPdf);
     main.append(caixa);
@@ -1123,6 +1200,20 @@
   });
   // Extrato recebido pelo "Compartilhar" do celular: o sw.js guarda o arquivo e abre /?compartilhado=1.
   // Aqui, já com a conta, ele sai da guarda e vira a mesma prévia de sempre; nada entra sem o toque em Importar.
+  // Link do convite de guardião (?guardiao=KG-...): leva a Dados > Modo guardião com o código já no campo.
+  // Não aceita sozinho: a pessoa confere o nome e toca em Aceitar. O endereço é limpo na hora.
+  let codigoDoLink = null, conviteAvisado = false; // o código fica até o aceite ou até a pessoa mexer no campo
+  function abrirConviteDoLink() {
+    const q = new URLSearchParams(location.search);
+    if (!q.has("guardiao")) return;
+    const m = String(q.get("guardiao") || "").match(/^kg-([a-hjkmnp-z2-9]{4})-([a-hjkmnp-z2-9]{4})-([a-hjkmnp-z2-9]{4})$/i);
+    q.delete("guardiao");
+    history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + "#dados");
+    if (!m) { toast("O link do convite está incompleto. Peça o código a quem convidou."); return; }
+    codigoDoLink = m[0].toUpperCase(); conviteAvisado = false;
+    // O replaceState já pôs #dados no endereço: trocar o hash de novo não dispara a troca de tela.
+    if (ST.r !== "dados") window.dispatchEvent(new HashChangeEvent("hashchange")); else render();
+  }
   let lendoCompartilhado = false;
   async function abrirCompartilhado() {
     if (lendoCompartilhado || !usuario || !ST.real || !("caches" in window)) return;
@@ -1131,13 +1222,28 @@
     try {
       const c = await caches.open("koiward-compartilhado");
       const r = await c.match("/compartilhado");
-      await c.delete("/compartilhado");
+      // Notas em PDF compartilhadas: lidas antes de apagar a guarda.
+      const nPdfs = r ? Number(r.headers.get("x-pdfs") || 0) : 0;
+      const pdfs = [];
+      for (let i = 0; i < Math.min(nPdfs, 20); i++) {
+        const x = await c.match("/compartilhado/pdf/" + i);
+        if (x) pdfs.push(new File([await x.blob()], decodeURIComponent(x.headers.get("x-nome") || "nota.pdf"), { type: "application/pdf" }));
+      }
+      const corpoGuardado = r && !r.headers.has("x-pdfs") ? await r.blob() : null; // lido antes de apagar a guarda
+      await caches.delete("koiward-compartilhado");
       history.replaceState(null, "", location.pathname + (location.hash || "#carteira"));
-      // Só um arquivo que acabou de chegar (até 30 min): um antigo nunca aparece como se fosse novo.
+      // Só o que acabou de chegar (até 30 min): um arquivo antigo nunca aparece como se fosse novo.
       if (!r || !(Date.now() - Number(r.headers.get("x-quando") || 0) < 30 * 60 * 1000)) { toast("O arquivo compartilhado não chegou. Tente de novo ou escolha o extrato na Carteira."); return; }
+      if (r.headers.has("x-pdfs")) {
+        const fora = Number(r.headers.get("x-fora") || 0);
+        if (!pdfs.length) { toast(fora ? "As notas compartilhadas passam do tamanho que leio (15 MB cada, 60 MB juntas)." : "As notas compartilhadas não chegaram. Tente de novo ou toque em Ler notas em PDF."); return; }
+        if (fora) toast(fora + (fora > 1 ? " arquivos ficaram" : " arquivo ficou") + " de fora: até 20 notas, 15 MB cada e 60 MB juntas.");
+        if (!window.KW?.lerPdfsRecebidos || !window.KoiwardNotaPdf || !(await window.KW.lerPdfsRecebidos(pdfs))) toast("Não consegui abrir a folha de lançar. Toque em Lançar operação e depois em Ler notas em PDF.");
+        return;
+      }
       if (r.headers.get("x-grande")) { toast("O arquivo compartilhado passa de 10 MB. O extrato da B3 costuma ter bem menos: confira se é o arquivo certo."); return; }
       const nome = decodeURIComponent(r.headers.get("x-nome") || "extrato.xlsx");
-      const corpo = await r.blob();
+      const corpo = corpoGuardado;
       const cabeca = new Uint8Array(await corpo.slice(0, 4).arrayBuffer());
       const ehXlsx = /\.xlsx$/i.test(nome) || /spreadsheetml/.test(r.headers.get("x-tipo") || "") || (cabeca[0] === 0x50 && cabeca[1] === 0x4b && cabeca[2] === 3 && cabeca[3] === 4);
       if (!ehXlsx) { toast("Recebi " + nome + ", mas só leio o extrato da B3 em Excel (.xlsx)."); return; }
@@ -1182,7 +1288,7 @@
         // Carrega antes do aviso: um aviso do carregar (ex.: venda maior que as compras) não cobre o Desfazer.
         try { await carregar(); } catch { /* o aviso sai mesmo assim */ }
         toast(r.importados + (r.importados === 1 ? " operação importada" : " operações importadas") + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".", ids.length ? async () => {
-          try { const d = await api("POST", "/api/lancamentos/desfazer-lote", { ids }); toast("Importação desfeita: " + d.apagados + (d.apagados === 1 ? " operação saiu." : " operações saíram.")); lancamentosDe.clear(); carregar(); }
+          try { const d = await api("POST", "/api/lancamentos/desfazer-lote", { ids, carteiras: r.carteirasNovas || [] }); toast("Importação desfeita: " + d.apagados + (d.apagados === 1 ? " operação saiu." : " operações saíram.") + (d.carteiras && d.carteiras.length ? " As carteiras criadas por ela também." : "")); lancamentosDe.clear(); carregar(); }
           catch (e) { toast("Não consegui desfazer: " + e.message); }
         } : null);
       } catch (e) { toast("Não consegui importar: " + e.message); }
@@ -1692,8 +1798,8 @@
   function quadroSimuladas() {
     if (!usuario || !ST.real || ST.r !== "carteira") return;
     const main = document.getElementById("main");
-    if (!main || main.querySelector("#tw-sim")) return;
-    const caixa = elem("section", { id: "tw-sim", classe: "surf", estilo: "margin-top:14px" });
+    if (!main || main.querySelector("#tw-simuladas")) return;
+    const caixa = elem("section", { id: "tw-simuladas", classe: "surf", estilo: "margin-top:14px" });
     main.append(caixa);
     if (simuladas === null) lerSimuladas();
     preencherSimuladas(caixa);
@@ -1707,7 +1813,7 @@
       .catch((e) => { if (minha === geracaoSim) simuladas = { erro: e.message }; })
       .finally(() => {
         if (minha !== geracaoSim) return;
-        const c = document.getElementById("tw-sim");
+        const c = document.getElementById("tw-simuladas");
         if (c) preencherSimuladas(c, focoDepois);
         // Cotação de agora dos ativos que ainda não têm (busca uma vez; o desenho refaz quando chega).
         if (Array.isArray(simuladas)) {
@@ -1721,7 +1827,7 @@
               let mudou = false;
               for (const t of falta) if (!POS[t] && !nasListas(t) && semPreco.delete(t)) mudou = true;
               if (mudou) atualizarFaixa();
-              const c2 = document.getElementById("tw-sim");
+              const c2 = document.getElementById("tw-simuladas");
               if (!c2 || !Array.isArray(simuladas)) return;
               const id = c2.contains(document.activeElement) ? document.activeElement.id : "";
               preencherSimuladas(c2, id ? "#" + CSS.escape(id) : null);
@@ -1837,18 +1943,39 @@
     });
   }
   async function simularCompraSim(s) {
+    let precoPosto = null, textoPosto = null, escolha = 0; // o preço de agora que o app pôs no campo
     const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
     const r = await window.KW.formulario({ titulo: "Simular compra em " + s.nome, texto: "Nada é comprado de verdade. Serve para acompanhar a ideia daqui para a frente.",
       campos: [
-        { id: "ativo", rotulo: "Ativo", tipo: "ativo", obrigatorio: true, placeholder: "Ex.: TAEE11, AAPL, BTC", faltou: "Escolha o ativo." },
+        { id: "ativo", rotulo: "Ativo", tipo: "ativo", obrigatorio: true, placeholder: "Ex.: TAEE11, AAPL, BTC", faltou: "Escolha o ativo.",
+          aoEscolher: async (it) => { // o preço de agora já entra; a pessoa troca se quiser outro
+            const f = window.KW.formularioAberto, meu = ++escolha;
+            if (!f) return;
+            const campoPreco = () => f.texto("preco");
+            const doApp = () => textoPosto != null && campoPreco() === textoPosto;
+            if (doApp()) f.definir("preco", ""); // o preço que o app pôs para o ativo anterior sai
+            if (campoPreco().trim() && !doApp()) { precoPosto = textoPosto = null; return; } // a pessoa escreveu um preço: fica
+            precoPosto = textoPosto = null;
+            const t = String(it.t).toUpperCase().replace(/-USD$/, "");
+            if (!(A[t] && A[t].real)) { try { await cotar([t]); } catch { /* fica vazio */ } }
+            if (meu !== escolha || window.KW.formularioAberto !== f || String(campoPreco()).trim()) return; // outra escolha, outra folha ou a pessoa digitou
+            const a = A[t];
+            if (a && a.real && a.p > 0) {
+              textoPosto = a.p.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: a.p < 1 ? 8 : 2 });
+              f.definir("preco", textoPosto);
+              precoPosto = window.KoiwardBusca ? KoiwardBusca.lerNumero(textoPosto) : num(textoPosto); // o número que o campo devolve
+            }
+          } },
         { id: "quantidade", rotulo: "Quantidade", tipo: "numero", obrigatorio: true, placeholder: "100", validar: (v) => (v > 0 ? "" : "A quantidade precisa ser maior que zero.") },
-        { id: "preco", rotulo: "Preço por unidade", tipo: "dinheiro", dica: "Vazio usa o preço de agora (só para compra de hoje). Na moeda da cotação: B3 em reais; EUA e cripto em dólar." },
+        { id: "preco", rotulo: "Preço por unidade", tipo: "dinheiro", dica: "Vem com o preço de agora. Para uma data passada, escreva o preço daquele dia. Na moeda da cotação: B3 em reais; EUA e cripto em dólar." },
         { id: "data", rotulo: "Data", tipo: "data", valor: hoje, obrigatorio: true, validar: (v) => (v > hoje ? "A data não pode ser no futuro." : "") },
       ],
       botao: "Simular", erro: "O motor não aceitou",
       enviar: async (v) => {
         const ativo = v.ativo.trim().toUpperCase().replace(/-USD$/, "");
         let preco = v.preco;
+        // Data passada com o preço de hoje que o app pôs: pede o preço daquele dia.
+        if (v.data < hoje && precoPosto != null && Math.abs(preco - precoPosto) < 1e-9) throw new Error("o preço no campo é o de agora; para uma compra em " + dataBr(v.data) + ", escreva o preço daquele dia");
         if (!(preco > 0) && v.data < hoje) throw new Error("para uma compra em " + dataBr(v.data) + ", escreva o preço daquele dia (o vazio usa o preço de agora)");
         // A moeda da compra é a da cotação, para o resultado sair: B3 e câmbio em reais; EUA e cripto em dólar.
         if (!(A[ativo] && A[ativo].real)) await cotar([ativo]);
@@ -1891,7 +2018,9 @@
     if (c) preencherResumo(c, c.contains(document.activeElement) && document.activeElement.id ? "#" + CSS.escape(document.activeElement.id) : null);
   }
   const sinalBrl = (v) => (v > 0.004 ? "+" : v < -0.004 ? "−" : "") + brl(Math.abs(v));
+  let geracaoAvisoResumo = 0; // cada desenho do resumo invalida uma escolha de aviso ainda em andamento
   function preencherResumo(caixa, foco, chegou) {
+    geracaoAvisoResumo++;
     const r = resumoCache[resumoPeriodo];
     if (r === undefined) { lerResumo(resumoPeriodo); return preencherResumo(caixa, foco); }
     const titulo = elem("h2", { id: "tw-resumo-t", tabindex: "-1", texto: resumoPeriodo === "semana" ? "Resumo dos últimos 7 dias" : "Resumo dos últimos 30 dias" });
@@ -1928,9 +2057,18 @@
           [["desligado", "Não"], ["semanal", "Toda segunda"], ["mensal", "Todo dia 1"]].map(([id, rot]) => elem("button", { type: "button", id: "tw-resumo-av-" + id, "aria-pressed": String(id === freq), texto: rot,
             onclick: async (ev) => {
               if (id === freq) return;
-              ev.currentTarget.disabled = true;
+              const grupo = ev.currentTarget.parentElement;
+              for (const b of grupo.querySelectorAll("button")) b.disabled = true; // uma escolha por vez
+              const g = ++geracaoAvisoResumo;
+              // Primeiro o aparelho (o pedido de permissão precisa vir do toque), depois a escolha no motor.
+              const push = id === "desligado" ? "ok" : await garantirPush();
+              if (g !== geracaoAvisoResumo) { toast("O resumo foi atualizado no meio. Toque de novo na escolha do aviso."); return; } // não grava uma escolha velha
               try {
                 await api("POST", "/api/resumo/aviso", { frequencia: id });
+                if (push === "pendente") toast("Guardei a escolha. Para receber neste aparelho, aceite os avisos quando o navegador perguntar.");
+                else if (push === "negado") toast("Guardei a escolha, mas os avisos estão bloqueados neste navegador. Libere nas permissões do site para receber aqui.");
+                else if (push === "sem") toast("Guardei a escolha. Este navegador não recebe avisos; eles chegam nos aparelhos em que você ligou.");
+                else if (push === "erro") toast("Guardei a escolha, mas não consegui ligar os avisos neste aparelho agora.");
                 for (const k of Object.keys(resumoCache)) if (resumoCache[k] && resumoCache[k].aviso) resumoCache[k].aviso = { frequencia: id };
                 preencherResumo(caixa, "#tw-resumo-av-" + id);
                 anunciar(id === "desligado" ? "Aviso do resumo desligado." : id === "semanal" ? "O aviso chega toda segunda às 8h." : "O aviso chega todo dia 1 às 8h.");
@@ -1960,12 +2098,16 @@
       .finally(() => {
         const c = document.getElementById("tw-fund");
         if (c) preencherFund(c);
+        const cp = document.getElementById("tw-comparar");
+        if (cp && cp.dataset.pronto && qual === "fund") preencherComparar(cp);
         const f = document.getElementById("tw-filtro");
         if (f && qual === "fund") preencherFiltro(f);
         const se = document.getElementById("tw-setor");
-        if (se && qual === "fund") preencherSetor(se);
+        if (se && qual !== "fatos") preencherSetor(se); // preencherSetor devolve o foco que estava dentro
         const ci = document.getElementById("tw-comp-ind");
         if (ci && qual !== "fatos") preencherIndComp(ci);
+        const cal = document.getElementById("tw-cal");
+        if (cal && qual === "fund" && calendario && calendario !== "carregando") preencherCalendario(cal);
       });
   }
   function quadroFund() {
@@ -2055,6 +2197,24 @@
       "Números que a empresa declarou à " + orgao + (eua ? "" : e.doc ? " (" + (e.doc.tipo === "ITR" ? "formulário trimestral" : "demonstrações anuais") + " entregue em " + dataBr(e.doc.data) + ")" : "") + ". ",
       comLink ? linkCvm(e.doc.url, eua ? "Ver os relatórios anuais na SEC" : "Ver o documento na CVM", (eua ? "Ver os relatórios anuais de " : "Ver o documento de ") + e.n + " no site da " + orgao) : null, comLink ? ". " : null,
       (eua ? "Dados da SEC, domínio público." : "Base de dados aberta da CVM, licença ODbL.") + " Não é recomendação de compra ou venda.");
+    if (!eua && K.proximoResultado) {
+      const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10); // dia de Brasília
+      const r = K.proximoResultado(e, hoje, fundBase.gerado);
+      if (r) {
+        const qual = K.nomeResultado(r);
+        partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Próximo resultado" }));
+        partes.push(elem("p", { classe: "sub small", estilo: "margin-top:2px", texto:
+          r.estado === "previsto" ? "O " + qual + " tem prazo da CVM até " + dataBr(r.prazo) + ". A empresa pode entregar antes."
+          : r.estado === "talvez" ? "O prazo da CVM para o " + qual + " foi " + dataBr(r.prazo) + ". Esta base é de " + dataBr(fundBase.gerado) + ", então ele pode já ter saído."
+          : "O prazo da CVM para o " + qual + " foi " + dataBr(r.prazo) + ", e ele não estava na base de " + dataBr(fundBase.gerado) + "." }));
+        // As datas que a própria empresa marcou para o ano do prazo (Calendário de Eventos Corporativos).
+        const anoCal = r.prazo.slice(0, 4);
+        const cal = fatosBase && fatosBase.cal && fatosBase.cal[cnpj] && fatosBase.cal[cnpj][anoCal];
+        if (cal && ehLinkCvm(cal[1])) partes.push(elem("p", { classe: "sub small", estilo: "margin-top:4px" },
+          linkCvm(cal[1], "Ver as datas que a empresa marcou para " + anoCal, "Ver as datas que a empresa marcou para " + anoCal + ": calendário de eventos de " + e.n + " no site da CVM"),
+          " (calendário entregue à CVM em " + dataBr(cal[0]) + ")."));
+      }
+    }
     partes.push(fonte);
     if (eua) { caixa.replaceChildren(...partes); return; }
     // Fatos relevantes
@@ -2083,6 +2243,8 @@
   const FILTRO_PADRAO = { roe: "", margem: "", crescLuc: "", divLiqPl: "", setor: "", ordem: "receita", lucroPositivo: false };
   let filtroCrit = (() => { try { return { ...FILTRO_PADRAO, ...JSON.parse(localStorage.getItem("kw-filtro") || "{}") }; } catch { return { ...FILTRO_PADRAO }; } })();
   let filtroMostrar = 20;
+  let filtroComparar = []; // códigos marcados na lista do filtro para comparar (até 3)
+  let focoFiltro = null; // onde pôr o foco quando o filtro for desenhado de novo
   /** Código para abrir a empresa: o primeiro que não é unit (a unit desliga os números por ação). */
   const codigoDaEmpresa = (e) => e.c.find((c) => !/11$/.test(c)) || e.c[0];
   function quadroFiltro() {
@@ -2113,11 +2275,14 @@
     const campos = {};
     const campo = (k, rotulo, dica, passo) => {
       const id = "tw-filtro-" + k;
-      const inp = elem("input", { id, type: "text", inputmode: "decimal", value: filtroCrit[k], placeholder: "qualquer", autocomplete: "off", estilo: "width:100%", "aria-describedby": dica ? id + "-d" : null });
+      const inp = elem("input", { id, type: "text", inputmode: "decimal", enterkeyhint: "done", value: filtroCrit[k], placeholder: "qualquer", autocomplete: "off", estilo: "width:100%", "aria-describedby": dica ? id + "-d" : null });
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } });
       inp.addEventListener("input", () => {
-        // Aceita vírgula ou ponto; o que ainda não é número ("-", "0,") fica no campo e não filtra.
-        const v = inp.value.trim().replace(",", ".");
+        // Aceita vírgula ou ponto e o "%" no fim; o que ainda não é número ("-", "0,") fica no campo e não filtra.
+        const v = inp.value.trim().replace(/\s*%$/, "").replace(",", ".");
         filtroCrit[k] = v === "" || isNaN(+v) ? "" : String(+v);
+        const parcial = /^-?$|^-?\d+[.]$/.test(v);
+        if (v !== "" && isNaN(+v) && !parcial) inp.setAttribute("aria-invalid", "true"); else inp.removeAttribute("aria-invalid");
         mudou();
       });
       campos[k] = inp;
@@ -2136,6 +2301,20 @@
       campo("roe", "ROE mínimo (%)"), campo("margem", "Margem líquida mínima (%)"), campo("crescLuc", "Lucro cresceu ao menos (%)", "quem saiu do prejuízo entra"), campo("divLiqPl", "Dívida líquida / patrimônio até", "ex.: 1 = dívida igual ao patrimônio"),
       elem("label", { for: "tw-filtro-setor", estilo: "display:grid;gap:4px" }, elem("span", { classe: "small", texto: "Setor" }), setor),
       elem("label", { for: "tw-filtro-ordem", estilo: "display:grid;gap:4px" }, elem("span", { classe: "small", texto: "Ordenar por" }), ordem));
+    // Atalhos: só preenchem os campos com números redondos (o nome diz o critério, não o que comprar).
+    const ATALHOS = [
+      ["ROE de 15% ou mais", { roe: "15", lucroPositivo: true }],
+      ["Margem de 10% ou mais", { margem: "10", lucroPositivo: true }],
+      ["Lucro cresceu 10% ou mais", { crescLuc: "10" }],
+      ["Dívida até metade do patrimônio", { divLiqPl: "0.5" }],
+    ];
+    const atalhos = elem("div", { classe: "row", role: "group", "aria-label": "Preencher com um critério pronto", estilo: "gap:6px;flex-wrap:wrap;margin-top:10px" },
+      ...ATALHOS.map(([nome, crit]) => botao(nome, () => {
+        filtroCrit = { ...filtroCrit, ...crit }; salvar(); filtroMostrar = 20;
+        for (const [k, inp] of Object.entries(campos)) { inp.value = filtroCrit[k] === "" ? "" : String(filtroCrit[k]).replace(".", ","); inp.removeAttribute("aria-invalid"); }
+        lucroPos.checked = !!filtroCrit.lucroPositivo;
+        atualizarFiltro(caixa);
+      }, "btn sm")));
     const contagem = elem("p", { classe: "sub small", role: "status", "aria-live": "polite", estilo: "margin:0" });
     const limpar = botao("Limpar filtros", () => {
       filtroCrit = { ...FILTRO_PADRAO, ordem: filtroCrit.ordem }; salvar(); filtroMostrar = 20;
@@ -2145,15 +2324,17 @@
     }, "btn sm q");
     const lista = elem("ul", { "aria-label": "Empresas que atendem ao filtro", estilo: "list-style:none;padding:0;margin:6px 0 0" });
     const mais = elem("div");
-    caixa._filtro = { contagem, limpar, lista, mais };
+    const comparar = elem("div", { "aria-live": "polite" });
+    caixa._filtro = { contagem, limpar, lista, mais, comparar };
     caixa.replaceChildren(titulo,
       elem("p", { classe: "sub small", texto: "Só com o que as empresas declararam à CVM (na lista, receita dos últimos 12 meses ou do último ano). Sem preço: P/L e P/VP ficam na página de cada ativo, com a sua cotação." }),
-      grade,
+      atalhos, grade,
       elem("label", { for: "tw-filtro-lucro", classe: "row", estilo: "gap:8px;margin-top:10px" }, lucroPos, elem("span", { classe: "small", texto: "Só empresas com lucro" })),
       elem("div", { classe: "row", estilo: "justify-content:space-between;align-items:center;margin-top:10px;min-height:32px" }, contagem, limpar),
-      lista, mais,
+      comparar, lista, mais,
       nota("Os números servem para comparar, não dizem o que comprar. Base aberta da CVM (licença ODbL), atualizada em " + dataBr(fundBase.gerado) + "."));
     atualizarFiltro(caixa);
+    if (focoFiltro) { const alvo = caixa.querySelector(focoFiltro); focoFiltro = null; if (alvo) { alvo.focus(); return; } }
     if (tinhaFoco) campos.roe.focus();
   }
   function atualizarFiltro(caixa) {
@@ -2166,7 +2347,22 @@
     f.lista.replaceChildren(...res.slice(0, filtroMostrar).map(({ e, i }) => {
       const cod = codigoDaEmpresa(e);
       const det = ["ROE " + K.pct(i.roe), "margem " + K.pct(i.margem), "lucro " + K.crescLucroTexto(e.cresc), e.fin ? null : "dív./patr. " + (i.divLiqPl == null ? "sem dado" : K.vezes(i.divLiqPl))].filter(Boolean).join(" · ");
-      return elem("li", {}, elem("button", { type: "button", estilo: "display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;cursor:pointer;padding:10px 0",
+      // Ações na própria linha: guardar nas Favoritas (o mesmo toque das listas, com Desfazer) e marcar para comparar.
+      const fav = window.TW.LISTS ? window.TW.LISTS().find((l) => l.id === "fav") : null;
+      const naFav = !!(fav && fav.itens.includes(cod)), marcado = filtroComparar.includes(cod);
+      const acoesLinha = elem("div", { classe: "row", estilo: "gap:4px;flex-wrap:wrap;margin:-2px 0 6px -10px" },
+        // O clique segue para o index.html (data-tg, com Desfazer); o redesenho recria a lista, então o foco volta por aqui.
+        fav ? elem("button", { type: "button", classe: "btn sm q", "data-tg": "fav:" + cod, "aria-pressed": String(naFav), "aria-label": "Favorita: " + cod, texto: naFav ? "★ Favorita" : "☆ Favorita",
+          onclick: () => { focoFiltro = '[data-tg="fav:' + cod + '"]'; } }) : null,
+        elem("button", { type: "button", classe: "btn sm q", "aria-pressed": String(marcado), "aria-label": (marcado ? "Desmarcar " : "Marcar ") + cod + " para comparar", texto: marcado ? "✓ Comparar" : "Comparar",
+          onclick: () => {
+            if (marcado) filtroComparar = filtroComparar.filter((x) => x !== cod);
+            else if (filtroComparar.length >= 3) { toast("Dá para comparar até 3 de uma vez."); return; }
+            else filtroComparar = [...filtroComparar, cod];
+            atualizarFiltro(caixa);
+            caixa.querySelector('[aria-label$="' + cod + ' para comparar"]')?.focus();
+          } }));
+      return elem("li", { estilo: "border-bottom:1px solid var(--line)" }, elem("button", { type: "button", estilo: "display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:10px 0",
         "aria-label": "Abrir " + cod + ", " + e.n + ". " + det,
         onclick: () => {
           const a = garantirAtivo(cod, "BRL");
@@ -2176,8 +2372,23 @@
         } },
         elem("span", { classe: "tk", texto: e.c.join(" · ") }), elem("span", { estilo: "font-weight:600;text-align:right", texto: K.grande(e.rec) }),
         elem("span", { classe: "sub small", estilo: "grid-column:1/-1", texto: e.n }),
-        elem("span", { classe: "sub small", estilo: "grid-column:1/-1", texto: det })));
+        elem("span", { classe: "sub small", estilo: "grid-column:1/-1", texto: det })), acoesLinha);
     }));
+    // Marcadas para comparar: o primeiro abre a página dele já com os outros na comparação.
+    f.comparar.replaceChildren(...(filtroComparar.length >= 2 ? [elem("div", { classe: "banner", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px" },
+      elem("span", { texto: "Comparar " + filtroComparar.join(", ") + " no mesmo gráfico." }),
+      elem("div", { classe: "row", estilo: "gap:6px" },
+        botao("Limpar", () => { filtroComparar = []; atualizarFiltro(caixa); caixa.querySelector("li button[aria-pressed]:not([data-tg])")?.focus(); }, "btn sm q"),
+        botao("Comparar " + filtroComparar.length, () => {
+          const [primeiro, ...outros] = filtroComparar;
+          const antes = (comparaCom[primeiro] || []).join(", ");
+          comparaCom[primeiro] = outros.slice(0, 2); salvarComparacao();
+          if (antes && antes !== outros.slice(0, 2).join(", ")) toast("A comparação de " + primeiro + " com " + antes + " deu lugar a esta.");
+          for (const c of filtroComparar) garantirAtivo(c, "BRL");
+          filtroComparar = [];
+          cotar([primeiro]).then(() => render());
+          location.hash = "ativo-" + primeiro.toLowerCase();
+        }, "btn sm pri")))] : filtroComparar.length === 1 ? [elem("p", { classe: "sub small", estilo: "margin-top:8px", texto: filtroComparar[0] + " marcada. Marque mais uma ou duas para comparar." })] : []));
     f.mais.replaceChildren(res.length > filtroMostrar ? botao("Mostrar mais " + Math.min(20, res.length - filtroMostrar), () => {
       const de = filtroMostrar; filtroMostrar += 20; atualizarFiltro(caixa);
       f.lista.querySelectorAll("li > button")[de]?.focus();
@@ -2244,7 +2455,10 @@
       const erro = elem("p", { id: "tw-comp-erro", classe: "small", role: "alert", estilo: "color:var(--dn);margin-top:6px;min-height:0" });
       const campo = elem("input", { id: "tw-comp-campo", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", enterkeyhint: "go", placeholder: "Ex.: VALE3, AAPL, BTC", "aria-describedby": "tw-comp-erro", value: rascunhos.get(ativo) || "",
         oninput: (ev) => { rascunhos.set(ativo, ev.target.value); erro.textContent = ""; },
-        onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); adicionar(); } } });
+        // O autocompletar trata o Enter depois deste ouvinte; se ele escolheu um item, não compara de novo.
+        onkeydown: (ev) => { if (ev.key === "Enter" && !ev.isComposing) setTimeout(() => { if (!ev.defaultPrevented) adicionar(); }, 0); } });
+      // Acha pelo nome ou pelo código, como as outras buscas; escolher já compara.
+      if (window.KW && window.KW.autocompletar) window.KW.autocompletar(campo, { aoEscolher: (it) => { campo.value = it.t; adicionar(); } });
       const adicionar = () => {
         const t = codigoComp(campo.value);
         if (!t) { erro.textContent = "Escreva o código do ativo para comparar."; campo.focus(); return; }
@@ -2257,6 +2471,19 @@
       partes.push(elem("div", { estilo: "margin-top:10px" },
         elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: outros.length ? "Comparar com mais um" : "Comparar " + ativo + " com" }),
           elem("div", { classe: "row", estilo: "gap:8px" }, campo, botao("Comparar", adicionar, "btn sm"))), erro));
+      // Atalhos: empresas do mesmo setor na base da CVM, as de maior receita primeiro (o setor é o que a empresa declarou).
+      if (window.KoiwardFund && /^[A-Z]{4}\d{1,2}$/.test(ativo)) {
+        lerBaseFund("fund");
+        const base = fundBase && fundBase.e ? Object.values(fundBase.e) : null;
+        const eu = base && base.find((e) => e.c.includes(ativo));
+        if (eu && eu.s) {
+          const ja = new Set([ativo, ...outros]);
+          const vizinhos = base.filter((e) => e.s === eu.s && e !== eu && !e.c.some((c) => ja.has(c))).sort((a, b) => (b.rec || 0) - (a.rec || 0)).slice(0, 3);
+          if (vizinhos.length) partes.push(elem("div", { classe: "row", role: "group", "aria-label": "Comparar com empresas do mesmo setor", estilo: "gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center" },
+            elem("span", { classe: "sub small", texto: "Mesmo setor (" + window.KoiwardFund.setorCurto(eu.s) + "):" }),
+            ...vizinhos.map((e) => { const c = codigoDaEmpresa(e); return botao(c, () => { campo.value = c; adicionar(); }, "btn sm q", "Comparar com " + c + ", " + e.n); })));
+        }
+      }
     }
     if (!outros.length) {
       partes.push(elem("p", { classe: "sub small", estilo: "margin-top:8px", texto: "Mostra a variação em % de até três ativos no mesmo período, cada um na própria moeda. Os dados vêm das suas chaves, como o gráfico acima." }));
@@ -2722,7 +2949,15 @@
   }
   function preencherEstresse(caixa) {
     const E = window.KoiwardEstresse;
+    // O cenário fica lembrado neste aparelho, só para a mesma conta (números de um "e se", nada da carteira).
+    const guardado = ST.cfg && ST.cfg.estresse;
+    if (!estresse.choques && guardado && guardado.dono === usuario.uid && guardado.choques && typeof guardado.choques === "object") {
+      const base = E.PRONTOS[0].choques, lido = {};
+      for (const [k] of CHOQUES) { const v = Number(guardado.choques[k]); lido[k] = Number.isFinite(v) ? Math.min(E.MAX, Math.max(E.MIN, v)) : base[k]; }
+      estresse.choques = lido; estresse.sel = typeof guardado.sel === "string" ? guardado.sel : "seu";
+    }
     if (!estresse.choques) estresse.choques = { ...E.PRONTOS[0].choques };
+    const lembrar = () => { if (!ST.cfg) return; ST.cfg.estresse = { dono: usuario.uid, sel: estresse.sel, choques: { ...estresse.choques } }; if (window.TW.save) window.TW.save(); };
     const base = dadosEstresse();
     if (!base.linhas.some((x) => x.v > 0)) { caixa.hidden = true; return; }
     caixa.hidden = false;
@@ -2757,7 +2992,7 @@
         estresse.sel = p.id;
         if (p.choques) { estresse.choques = { ...p.choques }; for (const [k] of CHOQUES) { campos[k].value = String(p.choques[k]).replace(".", ","); campos[k].removeAttribute("aria-invalid"); } }
         else campos.br.focus();
-        marcar(); desenhar(true);
+        marcar(); desenhar(true); lembrar();
       });
       chips.append(b);
     }
@@ -2771,10 +3006,18 @@
         const ok = Number.isFinite(n);
         estresse.choques[k] = ok ? (neg ? -n : n) : 0;
         if (ok) input.removeAttribute("aria-invalid"); else input.setAttribute("aria-invalid", "true");
-        estresse.sel = "seu"; marcar(); desenhar(true);
+        estresse.sel = "seu"; marcar(); desenhar(true); lembrar();
       });
       campos[k] = input;
-      grade.append(elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: rotulo + " (%)" }), input));
+      input.setAttribute("enterkeyhint", "done");
+      // Teclado numérico do celular nem sempre tem o sinal de menos: um toque troca subida por queda.
+      const sinal = elem("button", { type: "button", classe: "btn sm q", texto: "±", "aria-label": "Trocar entre subida e queda em " + rotulo, estilo: "flex:none;min-width:44px" });
+      sinal.addEventListener("click", () => {
+        const v = input.value.trim().replace(/[\u2010-\u2015\u2212\uFE63\uFF0D]/g, "-");
+        input.value = v.startsWith("-") ? v.slice(1) : v === "" || v === "0" ? "-" : "-" + v.replace(/^\+/, "");
+        input.dispatchEvent(new Event("input", { bubbles: true })); input.focus();
+      });
+      grade.append(elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: rotulo + " (%)" }), elem("div", { classe: "row", estilo: "gap:6px" }, input, sinal)));
     }
     caixa.replaceChildren(
       elem("div", { classe: "hd" }, elem("h2", { id: "tw-estresse-t", texto: "E se o mercado cair?" }), elem("span", { classe: "lbl", texto: "cenário hipotético" })),
@@ -2847,11 +3090,15 @@
     const T = window.TW.totais();
     const linhas = T.r.filter((x) => !x.ign).map((x) => ({ t: x.t, v: x.v, m: A[x.t]?.m }));
     if (linhas.some((x) => x.m === "B3")) lerBaseFund("fund");
+    const temEua = linhas.some((x) => x.m === "EUA");
+    if (temEua) lerBaseFund("eua");
     const baseOk = fundBase && fundBase.e ? fundBase : null;
-    const r = K.alocacao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0 }, baseOk, !baseOk);
+    const euaOk = euaBase && euaBase.l ? euaBase : null;
+    const r = K.alocacao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0, bens: carteiraAtual === "todas" ? window.KoiwardBens?.valor || 0 : 0 }, baseOk, !baseOk, euaOk);
     if (!(r.total > 0)) { caixa.hidden = true; return; }
     caixa.hidden = false;
-    const focoAba = caixa.contains(document.activeElement) && document.activeElement.dataset?.aba;
+    const focoDentro = caixa.contains(document.activeElement);
+    const focoAba = focoDentro && (document.activeElement.dataset?.aba || "setor"); // botão que sumiu: volta para a aba
     const pct = (v) => (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: v < 0.1 ? 1 : 0 }) + "%";
     const grupos = abaSetor === "pais" ? r.pais : r.setor;
     const abas = elem("div", { classe: "seg", role: "group", "aria-label": "Ver por", estilo: "margin-top:8px" },
@@ -2869,11 +3116,16 @@
           elem("i", { estilo: "width:" + Math.max(1, p * 100).toFixed(1) + "%;background:light-dark(#257de0,#338ced)" })));
     }));
     const resto = grupos.length > 12 ? elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: "E mais " + (grupos.length - 12) + " grupos pequenos." }) : null;
-    const carregando = abaSetor !== "setor" || baseOk || !linhas.some((x) => x.m === "B3") ? null
-      : fundBase && fundBase.erro ? elem("p", { classe: "sub small" }, "Não consegui abrir os setores da CVM agora. ", botao("Tentar de novo", () => { fundBase = null; preencherSetor(caixa); caixa.querySelector('[data-aba="setor"]')?.focus(); }, "btn sm q"))
-      : elem("p", { classe: "sub small", role: "status", texto: "Carregando os setores da CVM…" });
+    const faltaB3 = linhas.some((x) => x.m === "B3") && !baseOk, faltaEua = temEua && !euaOk;
+    const erroB3 = faltaB3 && fundBase && fundBase.erro, erroEua = faltaEua && euaBase && euaBase.erro;
+    const de = (b3, eua) => [b3 ? "da CVM" : null, eua ? "da SEC" : null].filter(Boolean).join(" e ");
+    const comErro = de(erroB3, erroEua), aCaminho = de(faltaB3 && !erroB3, faltaEua && !erroEua);
+    const carregando = abaSetor !== "setor" || (!comErro && !aCaminho) ? null
+      : elem("div", {},
+        comErro ? elem("p", { classe: "sub small" }, "Não consegui abrir os setores " + comErro + " agora. ", botao("Tentar de novo", () => { if (erroB3) fundBase = null; if (erroEua) euaBase = null; preencherSetor(caixa); caixa.querySelector('[data-aba="setor"]')?.focus(); }, "btn sm q")) : null,
+        aCaminho ? elem("p", { classe: "sub small", role: "status", texto: "Carregando os setores " + aCaminho + "…" }) : null);
     caixa.replaceChildren(...[elem("div", { classe: "hd" }, elem("h2", { id: "tw-setor-t", texto: "Onde está o seu dinheiro" })), abas, carregando, lista, resto,
-      nota((abaSetor === "setor" ? "Setor das ações da B3 como a empresa informa à CVM. Ações dos EUA, ETFs e fundos ainda não têm setor aqui. " : "País de onde vem o que está por baixo do ativo: BDR e ETF da B3 de índice de fora contam como exterior. ") + (window.KoiwardRF == null ? "A renda fixa ainda não carregou e não entrou. " : "Inclui caixa e renda fixa. ") + "Mostra a divisão; não é recomendação.")].filter(Boolean));
+      nota((abaSetor === "setor" ? "Setor das ações da B3 como a empresa informa à CVM e das ações dos EUA pelo código que a SEC dá a cada empresa. ETFs e fundos não têm setor aqui. " : "País de onde vem o que está por baixo do ativo: BDR e ETF da B3 de índice de fora contam como exterior. ") + (window.KoiwardRF == null ? "A renda fixa ainda não carregou e não entrou. " : "Inclui caixa e renda fixa. ") + (carteiraAtual === "todas" && window.KoiwardBens?.valor ? "Inclui os bens fora da bolsa (sem descontar dívidas). " : "") + "Mostra a divisão; não é recomendação.")].filter(Boolean));
     if (focoAba) caixa.querySelector('[data-aba="' + focoAba + '"]')?.focus();
   }
 
@@ -3249,7 +3501,9 @@
   // DARF, vencimentos da renda fixa, datas-com e pagamentos de proventos e o prazo da declaração,
   // nos próximos 120 dias, num lugar só. O .ics leva as datas para o calendário do celular.
   let calendario = null, calendarioTodos = false;
-  const ROTULO_CAL = { darf: "Imposto", "renda-fixa": "Renda fixa", "data-com": "Data-com", provento: "Provento", declaracao: "Declaração" };
+  const ROTULO_CAL = { darf: "Imposto", "renda-fixa": "Renda fixa", "data-com": "Data-com", provento: "Provento", declaracao: "Declaração", resultado: "Resultado" };
+  /** Códigos da B3 que a pessoa tem agora (para os prazos de resultado das empresas). */
+  const codigosB3 = () => { try { return window.TW.totais().r.filter((x) => !x.ign && A[x.t]?.m === "B3").map((x) => x.t); } catch { return []; } };
   const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
   const NOME_MES_LONGO = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   function quadroCalendario() {
@@ -3260,6 +3514,7 @@
     main.append(caixa);
     // A página pode ter sido redesenhada durante a busca: desenha na caixa que está na tela agora.
     const desenhar = () => { const atual = document.getElementById("tw-cal"); if (atual) preencherCalendario(atual); };
+    if (codigosB3().length) lerBaseFund("fund");
     if (calendario === null) {
       calendario = "carregando";
       api("GET", "/api/calendario").then((j) => { calendario = j; desenhar(); }).catch((e) => { calendario = { erro: e.message }; desenhar(); });
@@ -3267,6 +3522,17 @@
     desenhar();
   }
 
+  // Cada data leva ao lugar onde se age sobre ela: o ativo, o quadro do imposto, da renda fixa ou da declaração.
+  const QUADRO_CAL = { darf: ["tw-ir", "Ver o DARF"], "renda-fixa": ["tw-rf", "Ver a renda fixa"], declaracao: ["tw-decl", "Ver a declaração"] };
+  function acaoDoEvento(e) {
+    let rotulo, ir;
+    if (e.ativo && /^[A-Z0-9.]{1,12}$/.test(e.ativo)) { rotulo = "Abrir " + e.ativo; ir = () => { location.hash = "ativo-" + e.ativo.toLowerCase(); }; }
+    else if (QUADRO_CAL[e.tipo]) {
+      const [id, r] = QUADRO_CAL[e.tipo]; rotulo = r;
+      ir = () => { const q = document.getElementById(id); if (!q) { toast("Esse quadro ainda está carregando. Tente de novo num instante."); return; } q.scrollIntoView({ block: "start" }); const h = q.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
+    } else return null;
+    return elem("div", { estilo: "grid-column:2/-1;margin-top:-4px" }, botao(rotulo, ir, "btn sm q", rotulo + ": " + e.titulo));
+  }
   function preencherCalendario(caixa) {
     const c = calendario;
     const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-cal-t", texto: "Calendário", tabindex: "-1" }), elem("span", { classe: "lbl", texto: "próximos 120 dias" }));
@@ -3277,9 +3543,14 @@
       return;
     }
     const filhos = [titulo];
-    const ev = c.eventos || [];
+    // Prazos de resultado das empresas da B3 que a pessoa tem: contas no aparelho, sobre a base da CVM.
+    const K = window.KoiwardFund;
+    const codigos = codigosB3();
+    const hoje = new Date(Date.parse(c.ate) - 119 * 86400000).toISOString().slice(0, 10);
+    const extra = K && K.eventosResultado && fundBase && fundBase.e ? K.eventosResultado(fundBase, codigos, hoje, c.ate) : [];
+    const ev = K && K.juntarEventos ? K.juntarEventos(c.eventos, extra) : c.eventos || [];
     if (!ev.length) {
-      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada marcado até " + dataBr(c.ate) + ". Aqui aparecem DARFs, vencimentos da renda fixa, datas-com, pagamentos de proventos e o prazo da declaração." }));
+      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada marcado até " + dataBr(c.ate) + ". Aqui aparecem DARFs, vencimentos da renda fixa, datas-com, pagamentos de proventos, o prazo da declaração e o prazo do resultado das empresas da B3 que você tem." }));
     } else {
       const limite = 8, mostrar = calendarioTodos ? ev : ev.slice(0, limite);
       // Uma lista por mês, com o mês como título (os atrasados vêm antes, numa lista própria).
@@ -3302,14 +3573,16 @@
               elem("div", { classe: "sub small" + temDinheiro(e.detalhe), texto: (e.atrasado ? "Venceu em " + dataBr(e.data) + ". " : "") + e.detalhe })),
             elem("div", { estilo: "text-align:right" },
               e.valor != null ? elem("div", { classe: "money" + (e.atrasado ? " dn" : ""), estilo: "font-weight:600;font-variant-numeric:tabular-nums", texto: brl(e.valor) }) : null,
-              elem("div", { classe: "sub small", texto: ROTULO_CAL[e.tipo] || "" })));
+              elem("div", { classe: "sub small", texto: ROTULO_CAL[e.tipo] || "" })),
+            acaoDoEvento(e));
         })));
       }
       if (ev.length > limite) filhos.push(botao(calendarioTodos ? "Mostrar menos" : "Ver todos (" + ev.length + ")", () => { calendarioTodos = !calendarioTodos; preencherCalendario(caixa); focar(caixa, "button.q"); }, "btn sm q"));
       filhos.push(elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" },
         botao("Levar para o meu calendário", async () => {
           // No celular, a folha de compartilhar entrega o arquivo ao app de calendário; no computador, baixa.
-          const arquivo = new File([c.ics], "koiward.ics", { type: "text/calendar" });
+          const ics = K && K.icsComResultados ? K.icsComResultados(c.ics, extra, undefined, c.sufixo) : c.ics;
+          const arquivo = new File([ics], "koiward.ics", { type: "text/calendar" });
           if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
             try { await navigator.share({ files: [arquivo], title: "Datas do Koiward" }); return; }
             catch (e) { if (e && e.name === "AbortError") return; }
@@ -3322,6 +3595,8 @@
       filhos.push(nota("O arquivo .ics leva estas datas para o calendário do celular ou do computador, com aviso às 9h de cada dia. Se algo mudar, leve de novo: as datas que mudaram são atualizadas, mas as que saíram daqui (um DARF pago, por exemplo) você apaga no seu calendário. No Google Agenda, o arquivo é importado pelo computador."));
     }
     for (const n of c.notas || []) filhos.push(nota(n));
+    if (extra.length) filhos.push(nota("O prazo do resultado é o limite da Resolução CVM 80: 45 dias depois do fim do trimestre e 3 meses depois do fim do ano. A data que a empresa marcou sai no calendário de eventos corporativos dela; quando ele está na base da CVM, o link aparece na página da ação."));
+    else if (codigos.length && fundBase && fundBase.erro) filhos.push(nota("Não consegui abrir a base da CVM agora, então os prazos de resultado das suas empresas ficaram de fora."));
     caixa.replaceChildren(...filhos);
   }
 
@@ -3394,7 +3669,7 @@
           const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi" });
           const varias = new Set(lista.map((x) => x.carteira)).size > 1;
           agendaProv = null; proventos = null; historico = null; esquecerResumo(); render();
-          toast("Proventos lançados" + (varias ? ", cada um na carteira que tinha o ativo" : "") + (r.repetidos ? ". " + r.repetidos + (r.repetidos > 1 ? " já estavam lançados" : " já estava lançado") : "") + ".");
+          toast("Proventos lançados" + (varias ? ", cada um na carteira que tinha o ativo" : "") + (r.repetidos ? ". " + r.repetidos + (r.repetidos > 1 ? " já estavam lançados" : " já estava lançado") : "") + ".", desfazerProventos(r.ids));
         }
         catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
       }, "btn sm pri");
@@ -3527,6 +3802,7 @@
       window.TW.redesenharAporte?.();
       const d = document.getElementById("tw-dolar"); if (d) preencherDolar(d);
       const se = document.getElementById("tw-setor"); if (se && !se.contains(document.activeElement)) preencherSetor(se);
+      const bn = document.getElementById("tw-bens"); if (bn && !bn.contains(document.activeElement)) preencherBens(bn);
       // O teste de estresse soma a renda fixa no total: refaz, sem tirar o foco de quem estiver digitando.
       const e = document.getElementById("tw-estresse");
       if (e && !e.contains(document.activeElement)) preencherEstresse(e);
@@ -3648,6 +3924,146 @@
         await api("POST", "/api/renda-fixa", { tipo: t, nome, emissor: tesouro ? "Tesouro Nacional" : poup ? emissor.value.trim() || null : emissor.value.trim(), indexador: idx, taxa: tx, aplicado: valor, data: data.value, vencimento: vencimento || null, carteira: carteiraDeLancar() });
         formRF = false; rendaFixa = null; calendario = null; taxas = null; render(); toast("Título adicionado.");
       } catch (e) { enviar.disabled = false; enviar.textContent = "Adicionar"; falha("O motor não aceitou: " + e.message); }
+    });
+    ajustar();
+    return form;
+  }
+
+  // ---------- patrimônio fora da bolsa ----------
+  // Conta, imóvel, carro, previdência, FGTS, participação em empresa e dívidas, com o valor que a pessoa
+  // informa e a data desse valor. O app não estima preço de nada disso.
+  let bens = null, formBem = null, editarBens = false; // formBem: null | "novo" | id do bem em edição
+  const TIPOS_BEM = { conta: "Conta e poupança", imovel: "Imóvel", veiculo: "Veículo", previdencia: "Previdência", fgts: "FGTS", negocio: "Participação em empresa", outro: "Outro bem", divida: "Dívida" };
+  function quadroBens() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-bens")) return;
+    const caixa = elem("section", { id: "tw-bens", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-bens-t" });
+    main.append(caixa);
+    const desenhar = () => { const atual = document.getElementById("tw-bens"); if (atual) preencherBens(atual); };
+    if (bens === null) {
+      bens = "carregando";
+      api("GET", "/api/bens").then((j) => { bens = j; desenhar(); }).catch((e) => { bens = { erro: e.message }; desenhar(); });
+    }
+    desenhar();
+  }
+  /** Avisa os quadros que somam o patrimônio quando o total fora da bolsa muda. */
+  function publicarBens() {
+    const t = bens && bens.totais;
+    const antes = window.KoiwardBens?.valor;
+    window.KoiwardBens = t ? { valor: t.bens, dividas: t.dividas } : null;
+    if (antes !== window.KoiwardBens?.valor) {
+      const se = document.getElementById("tw-setor"); if (se && !se.contains(document.activeElement)) preencherSetor(se);
+    }
+  }
+  function preencherBens(caixa) {
+    const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-bens-t", texto: "Fora da bolsa", tabindex: "-1" }),
+      bens && bens.bens && bens.bens.length ? elem("span", { classe: "lbl", texto: bens.bens.length + (bens.bens.length > 1 ? " itens" : " item") }) : null);
+    if (bens === "carregando" || bens === null) { carregando(caixa, "Fora da bolsa"); caixa.querySelector("h2").id = "tw-bens-t"; return; }
+    if (bens.erro) {
+      caixa.replaceChildren(titulo, elem("div", { classe: "banner off", role: "alert", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap" },
+        elem("span", { texto: "Não deu para carregar o que está fora da bolsa: " + bens.erro }), botao("Tentar de novo", () => { bens = null; render(); }, "btn sm")));
+      return;
+    }
+    publicarBens();
+    const lista = bens.bens || [], t = bens.totais || { bens: 0, dividas: 0, liquido: 0, velhos: 0 };
+    const filhos = [titulo];
+    if (!lista.length) filhos.push(elem("p", { classe: "sub", texto: "Conta, imóvel, carro, previdência, FGTS e dívidas, com o valor que você informar. Assim o patrimônio aparece inteiro, não só o que está na bolsa." }));
+    else {
+      const T = window.TW.totais();
+      const investido = (T.v || 0) + (window.KoiwardRF?.valor || 0);
+      filhos.push(numeros([
+        ["Bens", brl(t.bens), null],
+        t.dividas ? ["Dívidas", "− " + brl(t.dividas), null] : null,
+        ["Patrimônio somando tudo", brl(investido + t.liquido), "investimentos " + brl(investido) + (window.KoiwardRF == null ? " (sem a renda fixa, ainda carregando)" : "")],
+      ]));
+      const umAno = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+      const box = elem("div", { classe: "list", estilo: "margin-top:10px" });
+      for (const b of lista) {
+        const velho = b.data < umAno;
+        const sub = [TIPOS_BEM[b.tipo] && b.nome !== TIPOS_BEM[b.tipo] ? TIPOS_BEM[b.tipo] : null, "valor de " + dataBr(b.data) + (velho ? ", vale atualizar" : "")].filter(Boolean).join(" · ");
+        const acoes = editarBens ? elem("span", { classe: "row", estilo: "gap:6px;flex-wrap:wrap;justify-content:flex-end" },
+          botao("Atualizar", () => { formBem = b.id; editarBens = false; preencherBens(caixa); focar(caixa, "#bem-valor"); }, "btn sm q", "Atualizar o valor de " + b.nome),
+          botao("Apagar", async () => {
+            if (!(await window.KW.confirmar({ titulo: "Apagar " + b.nome + "?", texto: "Sai do patrimônio fora da bolsa. Para voltar, é preciso lançar de novo.", botao: "Apagar", perigo: true }))) return;
+            try {
+              bens = await api("DELETE", "/api/bens/" + b.id);
+              if (!bens.bens.length) editarBens = false;
+              if (formBem === b.id) formBem = null;
+              // A página pode ter sido redesenhada enquanto esperava: desenha na caixa que está na tela.
+              const atual = document.getElementById("tw-bens") || caixa;
+              preencherBens(atual); focar(atual, formBem != null ? "#bem-valor" : bens.bens.length ? "#bens-editar" : "#bens-adicionar"); toast(b.nome + " apagado.");
+            }
+            catch (e) { toast("O motor não aceitou: " + e.message); }
+          }, "btn sm q", "Apagar " + b.nome)) : null;
+        box.append(linha(b.nome, sub, b.tipo === "divida" ? "− " + brl(b.valor) : brl(b.valor), null, acoes));
+      }
+      filhos.push(box);
+    }
+    if (formBem != null) filhos.push(formularioBem(caixa));
+    else filhos.push(elem("div", { classe: "row", estilo: "margin-top:14px;gap:8px" },
+      elem("button", { type: "button", id: "bens-adicionar", classe: lista.length ? "btn sm" : "btn sm pri", texto: "Adicionar",
+        onclick: () => { formBem = "novo"; editarBens = false; preencherBens(caixa); focar(caixa, "#bem-tipo"); } }),
+      lista.length ? elem("button", { type: "button", id: "bens-editar", classe: "btn sm q", "aria-pressed": String(editarBens), texto: editarBens ? "Pronto" : "Editar",
+        onclick: () => { editarBens = !editarBens; preencherBens(caixa); focar(caixa, "#bens-editar"); } }) : null));
+    if (lista.length) filhos.push(nota((t.velhos ? (t.velhos === 1 ? "Um valor tem" : t.velhos + " valores têm") + " mais de um ano; vale atualizar. " : "") +
+      "Os valores são os que você informou; o app não estima preço de imóvel, carro ou empresa. Ficam fora do total e da rentabilidade da carteira lá em cima."));
+    caixa.replaceChildren(...filhos);
+  }
+  function formularioBem(caixa) {
+    const atual = formBem === "novo" ? null : (bens.bens || []).find((b) => b.id === formBem);
+    const campo = (rotulo, entrada, ajuda) => {
+      const c = elem("label", { classe: "field" }, elem("span", { texto: rotulo }), entrada);
+      if (ajuda) { const a = elem("small", { classe: "sub small", id: entrada.id + "-ajuda", texto: ajuda }); entrada.setAttribute("aria-describedby", a.id); c.append(a); }
+      return c;
+    };
+    const tipo = elem("select", { id: "bem-tipo", name: "tipo" }, Object.entries(TIPOS_BEM).map(([v, n]) => elem("option", { value: v, texto: n })));
+    if (atual) tipo.value = atual.tipo;
+    const nome = elem("input", { id: "bem-nome", name: "nome", autocomplete: "off", maxlength: "60", placeholder: "ex.: Apartamento, Reserva no Nubank", value: atual ? atual.nome : "" });
+    const valor = elem("input", { id: "bem-valor", name: "valor", inputmode: "decimal", autocomplete: "off", placeholder: "ex.: 350.000,00", value: atual ? atual.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "" });
+    // Ao atualizar, a data começa na do valor antigo e vai para hoje quando o valor muda (dá para trocar).
+    const data = elem("input", { id: "bem-data", name: "data", type: "date", value: atual ? atual.data : hoje(), max: hoje() });
+    let dataMexida = false;
+    data.addEventListener("input", () => { dataMexida = true; });
+    if (atual) valor.addEventListener("input", () => { if (!dataMexida) data.value = hoje(); });
+    const erroEl = elem("div", { classe: "banner off", id: "bem-erro", role: "alert", estilo: "display:none" });
+    const cValor = campo("Valor (R$)", valor, " ");
+    const ajuda = cValor.querySelector("small");
+    const ajustar = () => { ajuda.textContent = tipo.value === "divida" ? "Quanto falta pagar hoje." : tipo.value === "imovel" || tipo.value === "veiculo" || tipo.value === "negocio" ? "Quanto você acha que vale hoje; o app não busca preço." : "Saldo de hoje."; };
+    tipo.addEventListener("change", ajustar);
+    const fechar = () => {
+      formBem = null;
+      const tela = document.getElementById("tw-bens") || caixa; // pode ter sido redesenhada durante o envio
+      preencherBens(tela); focar(tela, "#bens-adicionar");
+    };
+    const form = elem("form", { estilo: "margin-top:16px;padding-top:16px;border-top:1px solid var(--line)", "aria-label": atual ? "Atualizar " + atual.nome : "Adicionar bem ou dívida", novalidate: true },
+      elem("h3", { estilo: "margin-bottom:10px", texto: atual ? "Atualizar " + atual.nome : "Novo item" }),
+      elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px" },
+        campo("Tipo", tipo), campo("Nome", nome), cValor, campo("Valor em", data)),
+      erroEl,
+      elem("div", { classe: "row", estilo: "gap:8px" }, elem("button", { type: "submit", classe: "btn pri", texto: atual ? "Salvar" : "Adicionar" }),
+        elem("button", { type: "button", classe: "btn q", texto: "Cancelar", onclick: fechar })));
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      for (const el of form.querySelectorAll("[aria-invalid]")) {
+        el.removeAttribute("aria-invalid");
+        const resto = (el.getAttribute("aria-describedby") || "").replace(/\bbem-erro\b/g, "").trim();
+        if (resto) el.setAttribute("aria-describedby", resto); else el.removeAttribute("aria-describedby");
+      }
+      const falha = (m, el) => {
+        erroEl.textContent = m; erroEl.style.display = "";
+        if (el) { el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", ((el.getAttribute("aria-describedby") || "") + " bem-erro").trim()); el.focus(); }
+      };
+      const v = num(valor.value.replace(/R\$|\s/g, ""));
+      if (!(v > 0)) return falha(valor.value.trim() ? "Valor inválido: escreva só o número, como 350.000,00." : "Falta o valor.", valor);
+      if (!data.value) return falha("Falta a data do valor.", data);
+      const enviar = form.querySelector("button[type=submit]");
+      enviar.disabled = true;
+      try {
+        bens = await api(atual ? "PUT" : "POST", "/api/bens" + (atual ? "/" + atual.id : ""), { tipo: tipo.value, nome: nome.value.trim(), valor: v, data: data.value });
+        const foi = atual ? "Valor atualizado." : "Adicionado.";
+        fechar(); toast(foi);
+      } catch (e) { enviar.disabled = false; falha("O motor não aceitou: " + e.message); }
     });
     ajustar();
     return form;
@@ -4094,9 +4510,11 @@
         }
       }
       if (codigoNovo) {
-        const copiar = botao("Copiar", async () => { try { await navigator.clipboard.writeText(codigoNovo.codigo); toast("Código copiado."); } catch { toast("Não consegui copiar; selecione o código."); } }, "btn sm");
-        const msg = "Criei um convite para você acompanhar a minha carteira no Koiward, só lendo. No app, em Dados > Modo guardião, use o código " + codigoNovo.codigo + " até " + dataHora(Date.parse(codigoNovo.expira)) + ".";
-        const compartilhar = navigator.share ? botao("Compartilhar", async () => { try { await navigator.share({ text: msg }); } catch { /* fechou */ } }, "btn sm") : null;
+        const copiar = botao("Copiar código", async () => { try { await navigator.clipboard.writeText(codigoNovo.codigo); toast("Código copiado."); } catch { toast("Não consegui copiar; selecione o código."); } }, "btn sm");
+        const link = location.origin + "/?guardiao=" + codigoNovo.codigo + "#dados";
+        const msg = "Criei um convite para você acompanhar a minha carteira no Koiward, só lendo. Abra " + link + " ou, no app, em Dados > Modo guardião, use o código " + codigoNovo.codigo + " até " + dataHora(Date.parse(codigoNovo.expira)) + ".";
+        const compartilhar = navigator.share ? botao("Compartilhar", async () => { try { await navigator.share({ text: msg }); } catch { /* fechou */ } }, "btn sm")
+          : botao("Copiar mensagem com o link", async () => { try { await navigator.clipboard.writeText(msg); toast("Mensagem copiada, com o link que abre o convite."); } catch { toast("Não consegui copiar. " + msg); } }, "btn sm");
         filhos.push(elem("div", { classe: "preview", estilo: "margin-top:12px" },
           elem("p", { classe: "sub small", texto: "Código do convite" }),
           elem("p", { estilo: "font-size:24px;font-weight:600;letter-spacing:.06em;font-variant-numeric:tabular-nums;margin:2px 0 6px", texto: codigoNovo.codigo }),
@@ -4107,10 +4525,12 @@
       if (ativos < 3 && !codigoNovo) {
         const nome = elem("input", { id: "tw-guardiao-nome", autocomplete: "off", maxlength: "40", value: (usuario.displayName || "").split(" ").slice(0, 2).join(" ") });
         const criar = botao("Criar convite", async () => {
-          if (!nome.value.trim()) { toast("Diga como você quer aparecer."); nome.focus(); return; }
+          if (!nome.value.trim()) { if (window.KW) window.KW.erroNoCampo("tw-guardiao-nome", "Diga como você quer aparecer."); else toast("Diga como você quer aparecer."); return; }
           const r = await acaoGuardiao(criar, () => api("POST", "/api/guardiao/convite", { nome: nome.value }), "h2");
           if (r && r.codigo) { codigoNovo = { codigo: r.codigo, expira: r.expira }; const c = document.getElementById("tw-guardiao"); if (c) preencherGuardiao(c); }
         }, "btn sm");
+        nome.setAttribute("enterkeyhint", "go");
+        nome.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); criar.click(); } });
         filhos.push(elem("div", { estilo: "display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:12px" },
           elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: "Como você quer aparecer para quem vai acompanhar" }), nome), criar));
       } else if (!codigoNovo) filhos.push(nota("Até 3 pessoas por carteira, contando convites em aberto."));
@@ -4144,13 +4564,27 @@
     }
     if (!acompanho?.erro && !(acompanho || []).length) filhos.push(elem("p", { classe: "sub small", texto: "Nenhuma por enquanto." }));
     // Aceitar um código.
-    const cod = elem("input", { id: "tw-guardiao-cod", autocomplete: "off", autocapitalize: "characters", placeholder: "KG-XXXX-XXXX-XXXX", maxlength: "20" });
+    // Sem limite de tamanho: a pessoa pode colar a mensagem inteira do convite, e o código sai dela.
+    const cod = elem("input", { id: "tw-guardiao-cod", autocomplete: "off", autocapitalize: "characters", autocorrect: "off", spellcheck: "false", enterkeyhint: "next", placeholder: "KG-XXXX-XXXX-XXXX ou a mensagem do convite" });
+    // Mesmas letras que o motor usa (sem 0/O, 1/I/L): um código impossível não gasta tentativa.
+    const tirarCodigo = () => { const m = cod.value.match(/\bkg[\s-]*([a-hjkmnp-z2-9]{4})[\s-]*([a-hjkmnp-z2-9]{4})[\s-]*([a-hjkmnp-z2-9]{4})(?![a-z0-9])/i); if (m) cod.value = ("KG-" + m[1] + "-" + m[2] + "-" + m[3]).toUpperCase(); return !!m; };
+    cod.addEventListener("paste", () => setTimeout(tirarCodigo, 0));
+    cod.addEventListener("blur", tirarCodigo);
     const meuNome = elem("input", { id: "tw-guardiao-meu", autocomplete: "off", maxlength: "40", value: (usuario.displayName || "").split(" ").slice(0, 2).join(" ") });
     const aceitar = botao("Aceitar", async () => {
-      if (!/^\s*kg[\s-]*[a-z0-9]{4}[\s-]*[a-z0-9]{4}[\s-]*[a-z0-9]{4}\s*$/i.test(cod.value)) { toast("O código tem o formato KG-XXXX-XXXX-XXXX."); cod.focus(); return; }
+      if (!tirarCodigo()) { if (window.KW) window.KW.erroNoCampo("tw-guardiao-cod", "O código tem o formato KG-XXXX-XXXX-XXXX. Pode colar a mensagem inteira do convite."); else toast("O código tem o formato KG-XXXX-XXXX-XXXX."); return; }
       const r = await acaoGuardiao(aceitar, () => api("POST", "/api/guardiao/aceitar", { codigo: cod.value, nome: meuNome.value }), "h2");
-      if (r) toast("Pronto. Falta " + r.nomeDono + " liberar o acesso.");
+      if (r) { codigoDoLink = null; toast("Pronto. Falta " + r.nomeDono + " liberar o acesso."); }
     }, "btn sm");
+    meuNome.setAttribute("enterkeyhint", "go");
+    if (codigoDoLink) {
+      // Um redesenho da tela (cotação que chegou, por exemplo) desenha o campo de novo: o código continua nele.
+      cod.value = codigoDoLink;
+      cod.addEventListener("input", () => { codigoDoLink = null; }, { once: true });
+      if (!conviteAvisado) { conviteAvisado = true; setTimeout(() => { meuNome.scrollIntoView({ block: "center" }); meuNome.focus(); }, 0); toast("Código do convite pronto. Confira seu nome e toque em Aceitar."); }
+    }
+    cod.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (tirarCodigo()) meuNome.focus(); else aceitar.click(); } });
+    meuNome.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); aceitar.click(); } });
     filhos.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "Recebeu um código? Quem convidou vê o nome abaixo e o e-mail do seu login antes de liberar." }),
       elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;align-items:end;margin-top:8px" },
         elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: "Código" }), cod),
@@ -4263,7 +4697,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroSetor(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroFund(); quadroFiltro(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroResumo(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroBens(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroSetor(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroFund(); quadroFiltro(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroResumo(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
@@ -4299,6 +4733,27 @@
       faixa.hidden = false; // a faixa some quando não há aviso; com o convite, ela aparece
     }).catch(() => {});
   }
+  /** Liga os avisos neste aparelho no mesmo toque em que a pessoa escolheu um aviso (pede a permissão se ainda não pediu). */
+  // Nada aqui pode prender o botão: cada espera tem prazo (o pedido do navegador pode ficar sem resposta).
+  const comPrazo = (p, ms, sobra) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(sobra), ms))]);
+  async function garantirPush() {
+    if (!CFG.vapidPublica || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return "sem";
+    if (Notification.permission === "denied") return "negado";
+    try {
+      if (Notification.permission !== "granted") {
+        const resp = await comPrazo(Notification.requestPermission(), 20000, "default"); // pedido sai já, ainda dentro do toque
+        if (resp === "denied") return "negado";
+        if (resp !== "granted") return "pendente"; // fechou ou ignorou o pedido: não é bloqueio
+      }
+      const insc = await comPrazo((async () => {
+        const reg = await navigator.serviceWorker.ready;
+        return (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(CFG.vapidPublica) }));
+      })(), 8000, null);
+      if (!insc) return "erro";
+      await comPrazo(enviarInscricao(insc), 8000, null);
+      return "ok";
+    } catch { return "erro"; }
+  }
   function enviarInscricao(insc) {
     return api("POST", "/api/push", { inscricao: insc.toJSON() });
   }
@@ -4321,7 +4776,11 @@
       // Outra pessoa entrou (em outra aba, sem recarregar): começa do zero, nada da anterior segue na memória.
       if (usuario && u && u.uid !== usuario.uid) { location.reload(); return; }
       // Quem estava dentro saiu (por aqui ou por fora): um arquivo compartilhado à espera não fica para o próximo.
-      if (usuario && !u) { try { if ("caches" in window) caches.delete("koiward-compartilhado"); } catch { /* segue */ } }
+      if (usuario && !u) {
+        try { if ("caches" in window) caches.delete("koiward-compartilhado"); } catch { /* segue */ }
+        if (ST.cfg) { ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = null; ST.cfg.estresse = null; if (window.TW.save) window.TW.save(); }
+        estresse = { sel: "tudo10", choques: null }; codigoDoLink = null;
+      }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
       else { for (const k of Object.keys(resumoCache)) delete resumoCache[k]; simuladas = null; geracaoSim++; cotandoSim.clear(); conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
@@ -4349,7 +4808,7 @@
       ev.stopImmediatePropagation();
       // As listas ficam guardadas na conta; o aparelho não guarda as de quem saiu.
       if (listasPedidas === listasNaConta) { ls.tirar(LS_LISTAS); ls.tirar(LS_DONO); ls.tirar(LS_PENDENTE); }
-      ST.cfg.alvos = null; ST.cfg.tol = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta
+      ST.cfg.alvos = null; ST.cfg.tol = null; ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = null; ST.cfg.estresse = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta; o último aporte é de quem saiu
       try { if ("caches" in window) await caches.delete("koiward-compartilhado"); } catch { /* segue */ }
 
       await auth.mod.signOut(auth.instancia); location.reload(); return;
@@ -4466,11 +4925,37 @@
       if (!r) return;
       await depoisDeMudar(t);
       const fmtQ = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 6 });
-      const nAl = (ST.rAl || []).filter((x) => x.ativo === t && x.armado !== false && (x.lado === "abaixo" || x.lado === "acima") && String(x.id) !== String((zonas[t] || {}).alerta)).length + (zonas[t] ? 1 : 0);
-      const aviso = nAl ? " Confira " + (nAl > 1 ? "os " + nAl + " alertas de preço" : "o alerta de preço") + " de " + t + ": " + (nAl > 1 ? "continuam" : "continua") + " no valor de antes." : "";
+      // Alertas de preço do ativo que ainda estão ligados: a pessoa escolhe quais acompanham a proporção nova.
+      const deP = Number(r.de), paraP = Number(r.para);
+      const als = (ST.rAl || []).filter((x) => x.ativo === t && x.armado !== false && (x.lado === "abaixo" || x.lado === "acima"));
+      let ajustados = [], ajuste = null;
+      if (als.length && window.KW) {
+        const esc = window.TW.esc, preco = (v) => window.TW.cur(t) + Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 8 : 2 });
+        const escolhidos = new Set(als.map((x) => String(x.id)));
+        const marcar = (e) => { const c = e.target.closest && e.target.closest("[data-ajal]"); if (c) { if (c.checked) escolhidos.add(c.dataset.ajal); else escolhidos.delete(c.dataset.ajal); } };
+        document.addEventListener("change", marcar);
+        const zonaId = String((zonas[t] || {}).alerta || "");
+        const linhas = als.map((x) => '<label class="sw" style="cursor:pointer"><div><div class="t">' + (String(x.id) === zonaId ? "Zona de compra" : x.lado === "abaixo" ? "Abaixo de" : "Acima de") +
+          '</div><div class="d money">' + esc(preco(x.limite)) + " → " + esc(preco(Math.round((x.limite * deP / paraP) * 1e8) / 1e8)) + '</div></div><input type="checkbox" checked data-ajal="' + esc(String(x.id)) + '" aria-label="Ajustar este alerta"></label>').join("");
+        const resp = await window.KW.confirmar({ titulo: "Ajustar os alertas de " + t + "?", texto: "Eles estão no preço de antes do " + (paraP > deP ? "desdobramento" : "grupamento") + ". Marque os que devem acompanhar a proporção nova (cada " + deP + " virou " + paraP + ").",
+          html: '<div style="margin:0 0 14px">' + linhas + "</div>", botao: "Ajustar os marcados", cancelar: "Deixar como estão" });
+        document.removeEventListener("change", marcar);
+        if (resp && escolhidos.size) {
+          try { ajuste = await api("POST", "/api/alertas/ajustar", { ativo: t, de: deP, para: paraP, ids: [...escolhidos] }); ajustados = ajuste.ajustados || []; await carregar(); }
+          catch (e) { ajustados = []; toast("Não consegui ajustar os alertas: " + e.message); }
+        }
+      }
+      const sobra = als.length - ajustados.length;
+      const aviso = sobra ? " " + (sobra > 1 ? sobra + " alertas de preço continuam" : "Um alerta de preço continua") + " no valor de antes." : ajustados.length ? " Alertas ajustados." : "";
       toast(t + ": " + r.res.ajustados + (r.res.ajustados > 1 ? " lançamentos ajustados" : " lançamento ajustado") + ". Agora você tem " + fmtQ(r.res.quantidade) + "." + aviso, async () => {
-        try { await api("DELETE", "/api/lancamentos/desdobramento/" + r.res.id); toast("Desfeito: " + t + " voltou como era."); depoisDeMudar(t); }
-        catch (e) { toast("Não consegui desfazer: " + e.message); }
+        // Primeiro o desdobramento; os alertas só voltam se ele voltou.
+        try { await api("DELETE", "/api/lancamentos/desdobramento/" + r.res.id); }
+        catch (e) { toast("Não consegui desfazer: " + e.message); return; }
+        if (ajustados.length) {
+          try { await api("POST", "/api/alertas/ajustar", { ativo: t, restaurar: ajustados.map((x) => ({ id: x.id, limite: x.antes })), zona: ajuste && ajuste.zonaAntes }); }
+          catch (e) { toast("O desdobramento foi desfeito, mas os alertas não voltaram: " + e.message); depoisDeMudar(t); return; }
+        }
+        toast("Desfeito: " + t + " voltou como era" + (ajustados.length ? ", com os alertas." : ".")); depoisDeMudar(t);
       });
       return;
     }

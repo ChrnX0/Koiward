@@ -38,3 +38,17 @@ test("desfazer recusa quando uma venda feita depois depende das compras importad
   assert.equal((await pedir("POST", "/api/lancamentos/desfazer-lote", { ids: [] })).status, 400);
   assert.equal((await pedir("POST", "/api/lancamentos/desfazer-lote", { ids: ["1"] })).status, 400);
 });
+
+test("desfazer a importação por corretora apaga as carteiras que ela criou, se ficaram vazias", async () => {
+  const pedir = coordenador();
+  const r = await pedir("POST", "/api/lancamentos/lote", { origem: "b3", porInstituicao: true, lancamentos: [
+    { ativo: "PETR4", tipo: "compra", quantidade: 10, preco: 30, data: "2026-02-01", instituicao: "XP INVESTIMENTOS" },
+    { ativo: "VALE3", tipo: "compra", quantidade: 5, preco: 60, data: "2026-02-02", instituicao: "BTG PACTUAL" }] });
+  assert.equal(r.json.carteirasNovas.length, 2);
+  // uma operação a mais na carteira da XP faz ela ficar
+  await pedir("POST", "/api/lancamentos", { ativo: "ITUB4", tipo: "compra", quantidade: 1, preco: 30, data: "2026-03-01", moeda: "BRL", carteira: r.json.carteirasNovas[0] });
+  const d = await pedir("POST", "/api/lancamentos/desfazer-lote", { ids: r.json.ids, carteiras: r.json.carteirasNovas });
+  assert.deepEqual(d.json.carteiras, [r.json.carteirasNovas[1]]);
+  const ids = (await pedir("GET", "/api/carteiras")).json.carteiras.map((c) => c.id);
+  assert.ok(ids.includes(r.json.carteirasNovas[0]) && !ids.includes(r.json.carteirasNovas[1]));
+});

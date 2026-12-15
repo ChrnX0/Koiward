@@ -15,7 +15,10 @@ test("classe pelo código e vencimento do DARF (último dia útil do mês seguin
   assert.equal(classeProvavel("HGLG11", "BRL"), "?");
   assert.equal(classeProvavel("BTC", "USD"), "cripto");
   assert.equal(classeProvavel("AAPL", "USD"), "exterior");
-  assert.equal(vencimentoDarf("2026-11"), "2026-12-31");
+  assert.equal(vencimentoDarf("2026-11"), "2026-12-30"); // Agenda Tributária: 31/12 não é dia útil
+  assert.equal(vencimentoDarf("2024-02"), "2024-03-28"); // 29/03/2024 foi Sexta-feira da Paixão (Agenda Tributária)
+  assert.equal(vencimentoDarf("2018-04"), "2018-05-30"); // 31/05/2018 foi Corpus Christi (Agenda Tributária)
+  assert.equal(vencimentoDarf("2028-01"), "2028-02-25"); // 28 e 29/02/2028 são segunda e terça de Carnaval
   assert.equal(vencimentoDarf("2027-01"), "2027-02-26"); // 28/02/2027 é domingo
 });
 
@@ -29,7 +32,7 @@ test("ações: vendas até R$ 20 mil no mês são isentas; acima, 15% menos o IR
   assert.equal(m.comum.base, 3000);
   assert.equal(m.imposto, 450);
   assert.equal(m.irrf, 1.5); // 0,005% de 30.000
-  assert.deepEqual(m.darf6015, { valor: 448.5, acumulaParaOProximo: 0, vence: "2026-12-31" });
+  assert.deepEqual(m.darf6015, { valor: 448.5, acumulaParaOProximo: 0, vence: "2026-12-30" });
 });
 
 test("prejuízo: mês isento também guarda prejuízo; compensa no mês seguinte e não vence", () => {

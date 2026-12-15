@@ -116,7 +116,7 @@ test("lote: grava em ordem de data mesmo vindo do mais novo para o mais velho; r
   const x = carregar();
   const { lancamentos } = x.lerNegociacao(await x.lerXlsx(extrato(LINHAS)));
   const r = (await pedir("POST", "/api/lancamentos/lote", { lancamentos, origem: "b3" })).json;
-  const { ids, ...resto } = r;
+  const { ids, carteirasNovas, ...resto } = r;
   assert.deepEqual(resto, { ok: true, importados: 3, repetidos: 0, ativos: ["ITSA4", "PETR4"] });
   assert.equal(ids.length, 3);
   const pos = (await pedir("GET", "/api/posicoes")).json.posicoes;
