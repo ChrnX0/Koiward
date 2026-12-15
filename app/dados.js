@@ -1481,8 +1481,12 @@
     if (medio) {
       const y = Y(medio);
       svg.append(no("line", { x1: 0, x2: W - D, y1: y, y2: y, stroke: "var(--mute)", "stroke-dasharray": "4 4", "vector-effect": "non-scaling-stroke" }));
-      const t = no("text", { x: 6, y: y - 5, class: "money", style: "fill:var(--mute);stroke:var(--s1);stroke-width:4px;stroke-linejoin:round;paint-order:stroke" }); // contorno da cor do cartão: a curva passa por trás sem apagar o texto
-      t.textContent = "seu preço médio " + din(medio); rotuloMedio = t;
+      // Etiqueta com fundo da cor do cartão, por cima da curva: a curva passa por trás sem cortar o texto.
+      const texto = "seu preço médio " + din(medio), larg = Math.round(texto.length * 6.1) + 10, acima = y - 20 > T;
+      const g = no("g", { class: "money" });
+      g.append(no("rect", { x: 2, y: acima ? y - 19 : y + 3, width: larg, height: 16, rx: 4, fill: "var(--s1)", opacity: ".92" }));
+      const t = no("text", { x: 7, y: acima ? y - 7 : y + 15, style: "fill:var(--mute)" }); t.textContent = texto; g.append(t);
+      rotuloMedio = g;
     }
     svg.append(no("polyline", { points: caminho, fill: "none", stroke: "var(--ink)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
     if (rotuloMedio) svg.append(rotuloMedio);
