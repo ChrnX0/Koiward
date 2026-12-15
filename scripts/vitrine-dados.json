@@ -544,7 +544,7 @@
 ],
 [
 "// ---------- fontes de dados (em Ajustes)",
-"// ---------- apagar a conta inteira"
+"  // ---------- modo guardião"
 ]
 ],
 "globais": {
@@ -563,7 +563,7 @@
 ],
 [
 "// ---------- fontes de dados (em Ajustes)",
-"// ---------- apagar a conta inteira"
+"  // ---------- modo guardião"
 ]
 ],
 "globais": {
@@ -593,7 +593,7 @@
 ],
 [
 "// ---------- fontes de dados (em Ajustes)",
-"// ---------- apagar a conta inteira"
+"  // ---------- modo guardião"
 ]
 ],
 "globais": {
@@ -612,7 +612,7 @@
 ],
 [
 "// ---------- fontes de dados (em Ajustes)",
-"// ---------- apagar a conta inteira"
+"  // ---------- modo guardião"
 ]
 ],
 "globais": {
@@ -1410,5 +1410,167 @@
 ]
 ],
 "chamada": "(()=>{window.POS={PETR4:[100,38.5],AAPL:[10,190]};estadoIA={ia:{provedor:'gemini',modelo:'gemini-exemplo'}};conversaHist.length=0;conversaHist.push({pergunta:'Quanto está PETR4?',texto:'PETR4 está em R$ 39,55 (brapi, 18:00).',via:'reconhecedor'},{pergunta:'Qual ativo pesa mais na minha carteira?',texto:'PETR4 é o maior: R$ 3.955,00 (brapi, 18:00), ou 64,8% (Koiward) da carteira.',via:'gemini'},{pergunta:'E o dólar hoje?',pensando:true});const c=document.createElement('section');c.id='tw-conversa';document.querySelector('.surf').append(c);preencherConversa(c)})()"
+},
+{
+"nome": "guardiao",
+"trechos": [
+[
+"  // ---------- modo guardião",
+"  // ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"guardioes": [
+{
+"id": 3,
+"estado": "aceito",
+"nomeDono": "Ana Souza",
+"nome": "Bia (filha)",
+"email": "bia.souza@gmail.com",
+"criado": 1797213600000,
+"expira": 1797386400000,
+"aceito": 1797296400000,
+"liberado": null,
+"ultimoAcesso": null,
+"encerrado": null,
+"encerradoPor": null
+},
+{
+"id": 2,
+"estado": "liberado",
+"nomeDono": "Ana Souza",
+"nome": "Carlos",
+"email": "carlos@exemplo.com",
+"criado": 1796522400000,
+"expira": 1796695200000,
+"aceito": 1796608800000,
+"liberado": 1796608800000,
+"ultimoAcesso": 1797292800000,
+"encerrado": null,
+"encerradoPor": null
+},
+{
+"id": 1,
+"estado": "encerrado",
+"nomeDono": "Ana Souza",
+"nome": "Dora",
+"email": "dora@exemplo.com",
+"criado": 1795572000000,
+"expira": 1795744800000,
+"aceito": 1795658400000,
+"liberado": 1795658400000,
+"ultimoAcesso": null,
+"encerrado": 1796868000000,
+"encerradoPor": "guardiao"
+}
+],
+"acompanho": [
+{
+"id": 1,
+"nomeDono": "Mãe",
+"desde": 1794708000000,
+"estado": "liberado",
+"lidoEm": 1797300000000,
+"posicoes": [
+{
+"ativo": "ITSA4",
+"quantidade": 1200
+},
+{
+"ativo": "TAEE11",
+"quantidade": 300
+},
+{
+"ativo": "BTC",
+"quantidade": 0.0425
+},
+{
+"ativo": "VOO",
+"quantidade": 12.5
+}
+],
+"foto": {
+"data": "2026-12-12",
+"valor": 184320.55
+},
+"darfs": [
+{
+"mes": "2026-11",
+"valor": 312.4,
+"vence": "2026-12-31",
+"vencido": false,
+"oQue": "ações, FIIs e day trade"
+}
+],
+"rendaFixa": [
+{
+"tipo": "CDB",
+"vencimento": "2027-03-02"
+},
+{
+"tipo": "Tesouro IPCA+",
+"vencimento": "2029-05-15"
+}
+],
+"avisos": []
+},
+{
+"id": 2,
+"nomeDono": "Pai",
+"desde": 1797213600000,
+"estado": "aguardando"
+}
+],
+"codigoNovo": null
+},
+"chamada": "(()=>{usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
+},
+{
+"nome": "guardiao-codigo",
+"trechos": [
+[
+"  // ---------- modo guardião",
+"  // ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"guardioes": [
+{
+"id": 4,
+"estado": "convidado",
+"nomeDono": "Ana Souza",
+"nome": null,
+"email": null,
+"criado": 1797300000000,
+"expira": 1797472800000,
+"aceito": null,
+"liberado": null,
+"ultimoAcesso": null,
+"encerrado": null,
+"encerradoPor": null
+}
+],
+"acompanho": [],
+"codigoNovo": {
+"codigo": "KG-7HQM-R2XA-P9TC",
+"expira": "2026-12-17T18:00:00.000Z"
+}
+},
+"chamada": "(()=>{usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
+},
+{
+"nome": "guardiao-vazio",
+"trechos": [
+[
+"  // ---------- modo guardião",
+"  // ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"guardioes": [],
+"acompanho": [],
+"codigoNovo": null
+},
+"chamada": "(()=>{usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
 }
 ]
