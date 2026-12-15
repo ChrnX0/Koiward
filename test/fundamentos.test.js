@@ -221,7 +221,7 @@ test("alocação por setor e país: setor da CVM, BDR como exterior, o resto diz
   ], caixa: 100, rendaFixa: 100 }, base);
   assert.equal(r.total, 1500);
   const s = Object.fromEntries(Array.from(r.setor, (g) => [g.nome, g.valor]));
-  assert.deepEqual(s, { "Petróleo e Gás": 500, "Energia Elétrica": 200, "Fundos, FIIs e ETFs (sem setor)": 100, "BDRs (sem setor)": 50, "Ações e ETFs dos EUA (sem setor)": 300, Cripto: 150, "Caixa e renda fixa": 200 });
+  assert.deepEqual(s, { "Petróleo e Gás": 500, "Energia Elétrica": 200, "Fundos, FIIs e ETFs (sem setor)": 100, "BDRs (sem setor)": 50, "Ações e ETFs dos EUA (setor ainda não carregado)": 300, Cripto: 150, "Caixa e renda fixa": 200 });
   const p = Object.fromEntries(Array.from(r.pais, (g) => [g.nome, g.valor]));
   assert.deepEqual(p, { Brasil: 1000, "Exterior, por BDR": 50, "Estados Unidos": 300, "Cripto (sem país)": 150 });
   assert.equal(r.pais[0].nome, "Brasil");
@@ -308,4 +308,31 @@ test("alocação: bens fora da bolsa entram como grupo próprio, sem país", () 
   assert.equal(r.total, 400);
   assert.equal(r.setor[0].nome, "Bens fora da bolsa");
   assert.equal(r.pais[0].nome, "Bens fora da bolsa (sem país)");
+});
+
+test("setor dos EUA pelo SIC da SEC, com os nomes da CVM quando há equivalente", () => {
+  assert.equal(K.setorSic(3571), "Tecnologia");
+  assert.equal(K.setorSic(7372), "Tecnologia");
+  assert.equal(K.setorSic(3674), "Tecnologia");
+  assert.equal(K.setorSic(6021), "Bancos");
+  assert.equal(K.setorSic(2834), "Farmacêutico e Higiene");
+  assert.equal(K.setorSic(2911), "Petróleo e Gás");
+  assert.equal(K.setorSic(3711), "Máquinas, Equipamentos, Veículos e Peças");
+  assert.equal(K.setorSic(4911), "Energia Elétrica");
+  assert.equal(K.setorSic(6798), "Imóveis");
+  assert.equal(K.setorSic(9995), "Outros");
+  assert.equal(K.setorSic(null), null);
+  const eua = { campos: ["n", "c", "sic"], l: [["Apple", ["AAPL"], 3571], ["JPMorgan", ["JPM"], 6021]] };
+  assert.equal(K.daEua(eua, "AAPL").s, "Tecnologia");
+  const r = K.alocacao({ linhas: [{ t: "AAPL", v: 100, m: "EUA" }, { t: "JPM", v: 50, m: "EUA" }, { t: "VOO", v: 30, m: "EUA" }] }, null, false, eua);
+  assert.deepEqual(r.setor.map((g) => g.nome).join("|"), "Tecnologia|Bancos|Sem setor na SEC (ETFs e outros)");
+});
+
+test("setor dos EUA: base antiga sem SIC não chama ação de ETF; bebidas 2086 e geração 4991", () => {
+  const antiga = { campos: ["n", "c"], l: [["Apple", ["AAPL"]]] };
+  const r = K.alocacao({ linhas: [{ t: "AAPL", v: 100, m: "EUA" }] }, null, false, antiga);
+  assert.equal(r.setor[0].nome, "Ações e ETFs dos EUA (setor ainda não carregado)");
+  assert.equal(K.setorSic(2086), "Bebidas e Fumo");
+  assert.equal(K.setorSic(4991), "Energia Elétrica");
+  assert.equal(K.setorSic(7510), "Serviços");
 });

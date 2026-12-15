@@ -322,3 +322,10 @@ Pedido do coordenador para a rodada da madrugada: para cada item barrado por lic
 - O quadro aparece só em "Todas as carteiras" e não entra na divisão de uma carteira só. Motivo: um imóvel não é de uma corretora.
 - Fica fora do total e da rentabilidade da carteira lá em cima. Motivo: a rentabilidade vem dos lançamentos; um valor informado à mão mexeria nela sem operação nenhuma.
 
+## 15/12/2026: setor das ações dos EUA pelo código SIC da SEC (paridade, item 19)
+
+- O setor vem do código SIC que a SEC dá a cada empresa (data.sec.gov/submissions, domínio público), traduzido por faixas para os mesmos nomes de setor da CVM quando há equivalente ("Bancos", "Petróleo e Gás", "Energia Elétrica"). Motivo: na divisão por setor, um banco da B3 e um dos EUA caem no mesmo grupo.
+- Computadores, equipamentos de comunicação, semicondutores e software viram "Tecnologia", e não "Comunicação e Informática" da CVM. Motivo: para quem lê, Apple e Nvidia em "Comunicação e Informática" confundem mais do que ajudam.
+- ETFs e fundos dos EUA ficam em "Sem setor na SEC (ETFs e outros)"; com a base antiga (sem o código), as ações ficam em "setor ainda não carregado". Motivo: o app não chama ação de ETF por falta de dado.
+- O script pede um arquivo por empresa à SEC, abaixo do limite de 10 por segundo, tenta de novo com espera quando a SEC recusa, e guarda só o código num cache. Motivo: uma recusa no meio não pode perder a rodada inteira, e o cache poupa a SEC nas próximas.
+
