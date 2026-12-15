@@ -157,7 +157,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
-      rendaFixa = null; formRF = false; editarRF = false; window.KoiwardRF = null;
+      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; window.KoiwardRF = null;
       declaracao = null;
       agendaProv = null;
       disciplina = null;
@@ -773,7 +773,7 @@
       for (const d of darfs) {
         const pago = botao("Já paguei", async (ev) => {
           ev.target.disabled = true;
-          try { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; render(); toast("Marcado como pago."); }
+          try { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render(); toast("Marcado como pago."); }
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Marcar como pago o DARF " + d.codigo + " de " + mesNome(d.mes));
         const quando = d.vencido ? "venceu em " + dataBr(d.vence) : d.diasAte === 0 ? "vence hoje" : "vence em " + dataBr(d.vence) + (d.diasAte <= 7 ? " (" + d.diasAte + (d.diasAte > 1 ? " dias)" : " dia)") : "");
@@ -788,7 +788,7 @@
         vencidos.length > 1 ? elem("div", {}, botao("Já paguei os " + vencidos.length + " vencidos", async (ev) => {
           if (!window.confirm("Marcar como pagos os " + vencidos.length + " DARFs vencidos?")) return;
           ev.target.disabled = true;
-          try { for (const d of vencidos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; render(); toast("Marcados como pagos."); }
+          try { for (const d of vencidos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render(); toast("Marcados como pagos."); }
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
         }, "btn sm")) : null));
       if (darfs.some((d) => !d.vencido)) caixa.append(nota("Os que ainda vão vencer ganham aviso no celular 3 dias antes e no dia, às 10h, se os avisos estiverem ligados. O Koiward não emite nem paga DARF."));
@@ -812,7 +812,7 @@
     // 3. Classe que falta
     for (const ativo of ir.semClasse) {
       const escolher = (classe) => async () => {
-        try { await api("POST", "/api/ir/classe", { ativo, classe }); ir = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+        try { await api("POST", "/api/ir/classe", { ativo, classe }); ir = null; calendario = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
       };
       caixa.append(elem("div", { classe: "banner sig", estilo: "flex-direction:column;align-items:stretch;margin-top:14px" },
         elem("span", { texto: ativo + " termina em 11 e pode ser FII, ETF ou unit. Sem saber, ele fica fora da conta. O que é?" }),
@@ -1115,6 +1115,86 @@
   const focar = (caixa, seletor) => (caixa.querySelector(seletor) || caixa.querySelector("h2"))?.focus({ preventScroll: true });
   const diaMes = (iso) => iso ? +iso.slice(8, 10) + " " + NOME_MES[+iso.slice(5, 7) - 1] + (iso.slice(0, 4) !== String(new Date().getFullYear()) ? " " + iso.slice(0, 4) : "") : "sem data";
 
+  // ---------- calendário único ----------
+  // DARF, vencimentos da renda fixa, datas-com e pagamentos de proventos e o prazo da declaração,
+  // nos próximos 120 dias, num lugar só. O .ics leva as datas para o calendário do celular.
+  let calendario = null, calendarioTodos = false;
+  const ROTULO_CAL = { darf: "Imposto", "renda-fixa": "Renda fixa", "data-com": "Data-com", provento: "Provento", declaracao: "Declaração" };
+  const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  const NOME_MES_LONGO = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  function quadroCalendario() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-cal")) return;
+    const caixa = elem("section", { id: "tw-cal", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-cal-t" });
+    main.append(caixa);
+    // A página pode ter sido redesenhada durante a busca: desenha na caixa que está na tela agora.
+    const desenhar = () => { const atual = document.getElementById("tw-cal"); if (atual) preencherCalendario(atual); };
+    if (calendario === null) {
+      calendario = "carregando";
+      api("GET", "/api/calendario").then((j) => { calendario = j; desenhar(); }).catch((e) => { calendario = { erro: e.message }; desenhar(); });
+    }
+    desenhar();
+  }
+
+  function preencherCalendario(caixa) {
+    const c = calendario;
+    const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-cal-t", texto: "Calendário", tabindex: "-1" }), elem("span", { classe: "lbl", texto: "próximos 120 dias" }));
+    if (c === "carregando" || c === null) { carregando(caixa, "Calendário"); caixa.querySelector("h2").id = "tw-cal-t"; return; }
+    if (c.erro) {
+      caixa.replaceChildren(titulo, elem("div", { classe: "banner off", role: "alert", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap" },
+        elem("span", { texto: "Não consegui montar o calendário: " + c.erro }), botao("Tentar de novo", () => { calendario = null; render(); })));
+      return;
+    }
+    const filhos = [titulo];
+    const ev = c.eventos || [];
+    if (!ev.length) {
+      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada marcado até " + dataBr(c.ate) + ". Aqui aparecem DARFs, vencimentos da renda fixa, datas-com, pagamentos de proventos e o prazo da declaração." }));
+    } else {
+      const limite = 8, mostrar = calendarioTodos ? ev : ev.slice(0, limite);
+      // Uma lista por mês, com o mês como título (os atrasados vêm antes, numa lista própria).
+      const grupos = [];
+      for (const e of mostrar) {
+        const mes = e.atrasado ? "atrasado" : e.data.slice(0, 7);
+        if (!grupos.length || grupos.at(-1).mes !== mes) grupos.push({ mes, itens: [] });
+        grupos.at(-1).itens.push(e);
+      }
+      for (const g of grupos) {
+        filhos.push(elem("h3", { classe: "lbl", estilo: "margin:14px 0 2px", texto: g.mes === "atrasado" ? "Atrasado" : NOME_MES_LONGO[+g.mes.slice(5) - 1] + (g.mes.slice(0, 4) !== String(new Date().getFullYear()) ? " de " + g.mes.slice(0, 4) : "") }));
+        filhos.push(elem("ul", { estilo: "list-style:none;margin:0;padding:0" }, g.itens.map((e) => {
+          const d = new Date(e.data + "T12:00:00Z");
+          return elem("li", { classe: "hold", estilo: "grid-template-columns:44px minmax(0,1fr) auto;padding:10px 0" },
+            elem("div", { estilo: "text-align:center;line-height:1.1", "aria-hidden": "true" },
+              elem("div", { estilo: "font-size:19px;font-weight:600;font-variant-numeric:tabular-nums" + (e.atrasado ? ";color:var(--dn)" : ""), texto: String(d.getUTCDate()) }),
+              elem("div", { classe: "sub small", texto: e.atrasado ? NOME_MES[d.getUTCMonth()] : SEMANA[d.getUTCDay()] })),
+            elem("div", {},
+              elem("div", { classe: "tk" }, elem("span", { estilo: "position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)", texto: dataBr(e.data) + ": " }), e.titulo),
+              elem("div", { classe: "sub small" + temDinheiro(e.detalhe), texto: (e.atrasado ? "Venceu em " + dataBr(e.data) + ". " : "") + e.detalhe })),
+            elem("div", { estilo: "text-align:right" },
+              e.valor != null ? elem("div", { classe: "money" + (e.atrasado ? " dn" : ""), estilo: "font-weight:600;font-variant-numeric:tabular-nums", texto: brl(e.valor) }) : null,
+              elem("div", { classe: "sub small", texto: ROTULO_CAL[e.tipo] || "" })));
+        })));
+      }
+      if (ev.length > limite) filhos.push(botao(calendarioTodos ? "Mostrar menos" : "Ver todos (" + ev.length + ")", () => { calendarioTodos = !calendarioTodos; preencherCalendario(caixa); focar(caixa, "button.q"); }, "btn sm q"));
+      filhos.push(elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" },
+        botao("Levar para o meu calendário", async () => {
+          // No celular, a folha de compartilhar entrega o arquivo ao app de calendário; no computador, baixa.
+          const arquivo = new File([c.ics], "koiward.ics", { type: "text/calendar" });
+          if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+            try { await navigator.share({ files: [arquivo], title: "Datas do Koiward" }); return; }
+            catch (e) { if (e && e.name === "AbortError") return; }
+          }
+          const url = URL.createObjectURL(arquivo);
+          const a = elem("a", { href: url, download: "koiward.ics" });
+          document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }, "btn sm")));
+      filhos.push(nota("O arquivo .ics leva estas datas para o calendário do celular ou do computador, com aviso às 9h de cada dia. Se algo mudar, leve de novo: as datas que mudaram são atualizadas, mas as que saíram daqui (um DARF pago, por exemplo) você apaga no seu calendário. No Google Agenda, o arquivo é importado pelo computador."));
+    }
+    for (const n of c.notas || []) filhos.push(nota(n));
+    caixa.replaceChildren(...filhos);
+  }
+
   // ---------- agenda de proventos ----------
   // Com a chave da brapi da pessoa: o que vem por aí, o que já caiu e falta lançar, e os últimos 12 meses.
   let agendaProv = null;
@@ -1308,7 +1388,7 @@
         const dir2 = t.venceu ? "valor no vencimento" : t.ir || t.iof ? "líquido " + brl(t.liquido) : t.isento ? "isento de IR" : null;
         const apagar = botao("Apagar", async () => {
           if (!window.confirm("Apagar " + quem + "?")) return;
-          try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+          try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; calendario = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Apagar " + quem);
         lista.append(linha(t.nome, sub, brl(t.bruto), dir2, editarRF ? apagar : null));
       }
@@ -1401,7 +1481,7 @@
       enviar.disabled = true; enviar.textContent = "Adicionando…";
       try {
         await api("POST", "/api/renda-fixa", { tipo: t, nome, emissor: tesouro ? "Tesouro Nacional" : poup ? emissor.value.trim() || null : emissor.value.trim(), indexador: idx, taxa: tx, aplicado: valor, data: data.value, vencimento: vencimento || null, carteira: carteiraDeLancar() });
-        formRF = false; rendaFixa = null; render(); toast("Título adicionado.");
+        formRF = false; rendaFixa = null; calendario = null; render(); toast("Título adicionado.");
       } catch (e) { enviar.disabled = false; enviar.textContent = "Adicionar"; falha("O motor não aceitou: " + e.message); }
     });
     ajustar();
@@ -1875,7 +1955,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
