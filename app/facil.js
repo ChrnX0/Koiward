@@ -735,6 +735,12 @@
     if (pri) pri.click();
   });
 
+  // Botão de arquivo feito de label: Enter e espaço abrem a escolha, como num botão.
+  document.addEventListener("keydown", (e) => {
+    if ((e.key !== "Enter" && e.key !== " ") || !(e.target instanceof HTMLLabelElement) || e.target.getAttribute("role") !== "button") return;
+    const f = e.target.querySelector("input[type=file]"); if (!f) return;
+    e.preventDefault(); f.click();
+  });
   // "Colar a chave" do primeiro uso leva direto ao quadro de Fontes em Ajustes.
   document.addEventListener("click", (e) => {
     if (!e.target.closest("[data-kw-fontes]")) return;

@@ -227,3 +227,10 @@ Pedido do Paulo: "facilidade em tudo... auto completar... o sistema tem q trabal
   - **Mesma leitura do texto colado** (opções, termo e futuros ficam de fora; o que não for reconhecido pede o código).
   - **Conferido no Edge do Dell (15/12)** com uma nota de teste feita aqui (duas notas, com senha): senha errada e depois certa, desistir da senha, arquivo que não é PDF, códigos e taxas certos. Não testei com uma nota real de corretora: o formato segue o padrão Sinacor que a leitura do texto colado já usa.
   - **Revisão independente (15/12):** 8 achados, corrigidos: o leitor (com a cópia do arquivo) ficava na memória depois de um erro; fechar a folha na pergunta da senha deixava a leitura pendurada; PDF com mais de 60 folhas era cortado sem aviso (agora até 200, com aviso); duas notas do mesmo dia sem número se juntavam; folha só de taxas perdia as taxas; senha vazia contava como desistir; foco perdido; textos da data e das taxas com várias notas.
+
+## 15/12/2026: zona de compra e desdobramento (rodada 5 do "sem esforço")
+
+- **Zona de compra vira um alerta "abaixo de" no topo da faixa.** Por quê: o motor guarda alertas de preço; entrar na faixa por cima é cruzar o topo. A faixa em si fica na lista Quero comprar deste aparelho, só para mostrar a distância.
+- **Desdobramento reescreve os lançamentos anteriores à data ex**, com o mesmo custo total. Por quê: é como a B3 e as corretoras mostram o histórico ajustado, e assim preço médio, imposto, histórico e exportação continuam certos sem um tipo novo de lançamento em cada conta. Sem arredondar linha a linha (a soma tem que fechar com as vendas). Cada desdobramento fica guardado com os valores de antes: desfazer volta exato, um extrato antigo importado depois passa às unidades novas (e não duplica), e a declaração mostra a quantidade que havia em 31/12.
+- **A data ex não vem preenchida.** Por quê: com a data de hoje, compras feitas depois do desdobramento real seriam ajustadas de novo.
+- **Zona de compra fica na conta** (tabela própria, com o id do alerta). Trocar a faixa troca o alerta; Desfazer volta a faixa de antes ou apaga.

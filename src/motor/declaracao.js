@@ -41,7 +41,7 @@ const arred = (v) => Math.round(v * 100) / 100;
  * Custo de cada ativo em 31/12 de `ano - 1` e de `ano`, em reais, pelo preço médio
  * (taxas somam na compra; venda tira custo na proporção). Operações em dólar usam o dólar do dia.
  */
-export function bensEDireitos(lancamentos, { ano, classes = {}, ptax = () => null, instituicoes = {} }) {
+export function bensEDireitos(lancamentos, { ano, classes = {}, ptax = () => null, instituicoes = {}, desdobramentos = [] }) {
   const fim0 = `${ano - 1}-12-31`, fim1 = `${ano}-12-31`;
   const porAtivo = new Map();
   for (const l of [...lancamentos].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : (a.id ?? 0) - (b.id ?? 0)))) {
@@ -81,13 +81,15 @@ export function bensEDireitos(lancamentos, { ano, classes = {}, ptax = () => nul
     const cod = classe === "?" ? null : codigoBem(classe, ativo);
     const nome = String(ativo).replace(/-USD$/, "");
     const inst = instituicoes[ativo];
+    // Lançamentos ficam nas unidades de hoje; em 31/12 a quantidade era a de antes dos desdobramentos posteriores.
+    const fator = desdobramentos.filter((d) => d.ativo === ativo && d.data > fim1).reduce((f, d) => (f * d.para) / d.de, 1);
     const discriminacao = q > 1e-12
-      ? `${qtd(q)} ${NOME_CLASSE[classe] ?? "unidades de"} ${nome}, custo médio de ${brl(custo / q)} por unidade` +
+      ? `${qtd(q / fator)} ${NOME_CLASSE[classe] ?? "unidades de"} ${nome}, custo médio de ${brl(custo / (q / fator))} por unidade` +
         (moeda !== "BRL" ? ", comprado em dólar e convertido pelo dólar de cada data" : "") + (inst ? `. Custódia: ${inst}` : "") + "."
       : `${nome}: vendido durante ${ano}.`;
     bens.push({
       ativo: nome, classe, grupo: cod?.grupo ?? null, codigo: cod?.codigo ?? null, nomeCodigo: cod?.nome ?? null,
-      quantidade: q, situacaoAnterior: arred(foto0.custo), situacaoAtual: arred(custo), discriminacao, incompleto: falhou,
+      quantidade: q / fator, situacaoAnterior: arred(foto0.custo), situacaoAtual: arred(custo), discriminacao, incompleto: falhou,
     });
     if (!cod) avisos.add(`${nome}: escolha o grupo e o código no programa da Receita (o Koiward não tem certeza para ${classe === "?" ? "esta classe" : NOME_CLASSE[classe] ?? classe}).`);
   }

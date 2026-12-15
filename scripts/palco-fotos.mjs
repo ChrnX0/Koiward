@@ -184,6 +184,24 @@ const CENAS = [
     conferir(toastT.includes("1 posição lançada") && toastT.includes("1 alerta ligado"), "concluir lança a posição e liga o alerta (" + toastT + ")");
     const l = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos');return JSON.stringify(r.lancamentos.map(x=>[x.ativo,x.data,x.preco]))");
     conferir(l.includes('["PETR4","2025-03-01",30]'), "a posição entra com o mês e o preço médio que a pessoa disse (" + l + ")"); }, { vazio: true }],
+  ["18-zona-de-compra", async () => { await p.js("location.hash='ativo-petr4'"); await espera(1800);
+    await focar("#zate"); await p.escrever("40,00"); await p.js("document.querySelector('[data-zona]').click()"); await espera(500);
+    conferir((await p.js("return document.querySelector('.kw-dica.erro')?.textContent||''")).includes("já está abaixo"), "faixa acima do preço de agora é recusada com o motivo");
+    await focar("#zate"); await p.escrever("35,00"); await focar("#zde"); await p.escrever("33,00");
+    await p.js("document.querySelector('[data-zona]').click()"); await espera(1500);
+    conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("Pronto: aviso quando PETR4 chegar a R$ 35,00"), "a zona vira um alerta de verdade, com Desfazer");
+    const al = await p.js("const r=await KoiwardApi.api('GET','/api/alertas');return JSON.stringify(r.alertas.map(x=>[x.ativo,x.lado,x.limite]))");
+    conferir(al.includes('["PETR4","abaixo",35]'), "o motor guarda o alerta da zona (" + al + ")"); }],
+  ["19-desdobramento", async () => { await p.js("location.hash='ativo-petr4'"); await espera(1800);
+    await p.js("document.querySelector('[data-open=desd]').click()"); await espera(600);
+    conferir((await p.js("return document.getElementById('sht')?.textContent||''")).startsWith("Desdobramento ou grupamento de PETR4"), "o botão abre a folha de verdade");
+    await p.js("document.querySelector('#shp .btn.pri').click()"); await espera(400);
+    conferir((await p.js("return document.querySelector('#shp .kw-dica.erro')?.textContent||''")).includes("data ex"), "sem a data ex, a folha pede a data (não supõe hoje)");
+    await p.js("const d=document.querySelector('#shp input[type=date]');d.value='2026-06-01';d.dispatchEvent(new Event('input',{bubbles:true}))");
+    await p.js("document.querySelector('#shp .btn.pri').click()"); await espera(1800);
+    conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("Agora você tem 200"), "100 PETR4 com desdobramento de 1 para 2 viram 200, com Desfazer");
+    const l = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos?ativo=PETR4');return JSON.stringify(r.lancamentos.map(x=>[x.quantidade,x.preco]))");
+    conferir(l === "[[200,16.05]]", "o lançamento passa a 200 a R$ 16,05, mesmo custo (" + l + ")"); }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];

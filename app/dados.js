@@ -146,6 +146,7 @@
     try { await cotar(faltam); render(); } finally { cotando = false; }
   }
 
+  let zonas = {}; // zonas de compra da conta, por ativo
   async function carregar() {
     try {
       const [{ posicoes, avisos: avisosCarteira, custoReais }, { alertas }, { avisos }, { fontes }] = await Promise.all([
@@ -172,6 +173,13 @@
       }
       // O motor guarda alerta de cripto em dólar (BTC-USD); a tela mostra BTC.
       ST.rAl = (alertas || []).map((a) => ({ ...a, motor: a.ativo, ativo: a.ativo.replace(/-USD$/, "") }));
+      // Zonas de compra guardadas na conta: a lista Quero comprar mostra a faixa e a página do ativo, os valores.
+      try {
+        const { zonas: zs = [] } = await api("GET", "/api/zonas");
+        zonas = Object.fromEntries(zs.map((z) => [z.ativo, z]));
+        const Lc = window.TW.LISTS && window.TW.LISTS().find((l) => l.id === "comprar");
+        if (Lc) { Lc.alvo = {}; for (const z of zs) Lc.alvo[z.ativo] = [z.de || z.ate, z.ate]; }
+      } catch { /* sem zonas, fica o que havia */ }
       ST.rAv = avisos || [];
       await Promise.all([cotar(posicoes.map((p) => p.ativo)), atualizarDolar()]);
       // Sem posição e sem ter passado pelo primeiro uso: abre o primeiro uso.
@@ -321,7 +329,7 @@
           await depoisDeMudar(ativo); // o aviso de desfazer vem depois, para nenhum outro aviso cobri-lo
           // Volta pelo lote: o motor refaz a posição na ordem das datas e guarda a origem de antes.
           toast("Apagado: " + descricao + ".", async () => {
-            try { await api("POST", "/api/lancamentos/lote", { lancamentos: [{ ativo: l.ativo, tipo: l.tipo, quantidade: l.quantidade, preco: l.preco, data: l.data, taxas: l.taxas || 0, moeda: l.moeda }], origem: l.origem || "app", carteira: l.carteira || "principal" }); toast("Lançamento de volta."); depoisDeMudar(ativo); }
+            try { await api("POST", "/api/lancamentos/lote", { lancamentos: [{ ativo: l.ativo, tipo: l.tipo, quantidade: l.quantidade, preco: l.preco, data: l.data, taxas: l.taxas || 0, moeda: l.moeda }], origem: l.origem || "app", carteira: l.carteira || "principal", jaNasUnidadesDeHoje: true }); toast("Lançamento de volta."); depoisDeMudar(ativo); }
             catch (e) { toast("Não consegui desfazer: " + e.message); }
           });
         } catch (e) { apagar.disabled = false; toast("O motor não aceitou: " + e.message); }
@@ -1040,7 +1048,27 @@
     entrada.addEventListener("change", async () => {
       const arq = entrada.files && entrada.files[0];
       entrada.value = "";
-      if (!arq) return;
+      if (arq) await importarArquivoB3(arq);
+    });
+    // Nota de corretagem em PDF: lida neste aparelho, na folha de lançar (dá para conferir antes de lançar).
+    const notaPdf = window.KoiwardNotaPdf ? elem("div", { estilo: "margin-top:14px;padding-top:12px;border-top:1px solid var(--line)" },
+      elem("h3", { estilo: "margin:0 0 4px", texto: "Nota de corretagem em PDF" }),
+      elem("p", { classe: "sub small", texto: "A nota que a corretora manda (padrão Sinacor). O PDF e a senha dele ficam neste aparelho; você confere as operações e as taxas antes de lançar." }),
+      botao("Ler nota em PDF", () => { if (window.KW?.abrirLancamento) window.KW.abrirLancamento(); else window.TW.sheet("lanc"); setTimeout(() => { if (!window.KW?.lerNotaPdf?.()) toast("Abra Lançar operação e toque em Ler nota em PDF."); }, 0); }, "btn sm")) : null;
+    caixa.append(h, p, entrada);
+    if (notaPdf) caixa.append(notaPdf);
+    main.append(caixa);
+  }
+  // O primeiro uso também importa o extrato, sem precisar ir à Carteira.
+  document.addEventListener("change", async (ev) => {
+    const entrada = ev.target;
+    if (!(entrada instanceof HTMLInputElement) || !("kwB3" in entrada.dataset)) return;
+    const arq = entrada.files && entrada.files[0];
+    entrada.value = "";
+    if (arq) await importarArquivoB3(arq);
+  });
+  async function importarArquivoB3(arq) {
+    {
       try {
         const abas = await window.KoiwardXlsx.lerXlsx(await arq.arrayBuffer());
         if (window.KoiwardXlsx.tipoDeExtrato(abas) === "movimentacao") { await importarProventos(abas); return; }
@@ -1064,15 +1092,7 @@
         lancamentosDe.clear();
         carregar();
       } catch (e) { toast("Não consegui importar: " + e.message); }
-    });
-    // Nota de corretagem em PDF: lida neste aparelho, na folha de lançar (dá para conferir antes de lançar).
-    const notaPdf = window.KoiwardNotaPdf ? elem("div", { estilo: "margin-top:14px;padding-top:12px;border-top:1px solid var(--line)" },
-      elem("h3", { estilo: "margin:0 0 4px", texto: "Nota de corretagem em PDF" }),
-      elem("p", { classe: "sub small", texto: "A nota que a corretora manda (padrão Sinacor). O PDF e a senha dele ficam neste aparelho; você confere as operações e as taxas antes de lançar." }),
-      botao("Ler nota em PDF", () => { if (window.KW?.abrirLancamento) window.KW.abrirLancamento(); else window.TW.sheet("lanc"); setTimeout(() => { if (!window.KW?.lerNotaPdf?.()) toast("Abra Lançar operação e toque em Ler nota em PDF."); }, 0); }, "btn sm")) : null;
-    caixa.append(h, p, entrada);
-    if (notaPdf) caixa.append(notaPdf);
-    main.append(caixa);
+    }
   }
 
   // ---------- importar planilha de outro app (CSV ou .xlsx) ----------
@@ -3903,6 +3923,63 @@
         if (F) F.erroNaFolha(msg, ficou ? null : "Tentar de novo", ficou ? null : () => b.click());
         else toast("O motor não aceitou o alerta: " + e.message + (ficou ? " Um dos avisos ficou criado." : ""));
       }
+      return;
+    }
+    if (d.open === "desd" && usuario && ST.real) { // desdobramento ou grupamento: uma folha e o motor refaz a história
+      ev.stopImmediatePropagation(); ev.preventDefault();
+      const t = String(d.t || "").toUpperCase();
+      const r = await window.KW.formulario({
+        titulo: "Desdobramento ou grupamento de " + t,
+        texto: "Os lançamentos de " + t + " antes da data passam a contar na quantidade nova. O custo total não muda, então o preço médio e o imposto continuam certos.",
+        campos: [
+          { id: "tipo", rotulo: "O que houve", tipo: "escolha", valor: "desd", opcoes: [["desd", "Desdobramento"], ["grup", "Grupamento"]],
+            aoMudar: (v) => { const f = window.KW.formularioAberto; if (f) { f.definir("de", v.tipo === "desd" ? "1" : "10"); f.definir("para", v.tipo === "desd" ? "2" : "1"); } } },
+          { id: "de", rotulo: "Cada", tipo: "numero", valor: "1", obrigatorio: true, validar: (v) => (Number.isInteger(v) && v >= 1 && v <= 1000 ? "" : "Use um número inteiro, como 1 ou 10.") },
+          { id: "para", rotulo: "virou", tipo: "numero", valor: "2", obrigatorio: true, dica: "Ex.: cada 1 virou 2 (desdobramento) ou cada 10 virou 1 (grupamento).",
+            validar: (v, todos) => (!(Number.isInteger(v) && v >= 1 && v <= 1000) ? "Use um número inteiro, como 1 ou 2." : v === todos.de ? "Os dois números iguais não mudam nada." : "") },
+          { id: "data", rotulo: "A partir de (data ex)", tipo: "data", obrigatorio: true, faltou: "Diga a data ex: o primeiro dia em que a ação negociou na quantidade nova.",
+            validar: (v) => (v > hoje() ? "A data ex ainda não chegou." : ""), dica: "O primeiro dia em que a ação já negociou na quantidade nova. Compras e vendas desse dia em diante não mudam." },
+        ],
+        botao: "Aplicar a " + t, erro: "O motor não aceitou",
+        enviar: async (v) => ({ ...v, res: await api("POST", "/api/lancamentos/desdobramento", { ativo: t, de: v.de, para: v.para, data: v.data }) }),
+      });
+      if (!r) return;
+      await depoisDeMudar(t);
+      const fmtQ = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 6 });
+      toast(t + ": " + r.res.ajustados + (r.res.ajustados > 1 ? " lançamentos ajustados" : " lançamento ajustado") + ". Agora você tem " + fmtQ(r.res.quantidade) + ".", async () => {
+        try { await api("DELETE", "/api/lancamentos/desdobramento/" + r.res.id); toast("Desfeito: " + t + " voltou como era."); depoisDeMudar(t); }
+        catch (e) { toast("Não consegui desfazer: " + e.message); }
+      });
+      return;
+    }
+    if (d.zona) { // Zona de compra: guardada na conta, com um alerta de verdade no topo da faixa
+      ev.stopImmediatePropagation();
+      const t = d.zona, bt = ev.target.closest("[data-zona]");
+      const ler = (id) => { const v = (document.getElementById(id) || {}).value || ""; return v.trim() ? (window.KoiwardBusca ? KoiwardBusca.lerNumero(v) : num(v)) : null; };
+      const de = ler("zde"), ate = ler("zate");
+      const F = window.KW;
+      if (!(ate > 0)) { if (F) F.erroNoCampo("zate", "Diga até que preço a faixa vai, como 42,00."); return; }
+      if (de != null && !(de > 0 && de <= ate)) { if (F) F.erroNoCampo("zde", "O começo da faixa precisa ser um preço menor que o fim."); return; }
+      const a = garantirAtivo(t);
+      if (a.real && a.p > 0 && ate >= a.p) { if (F) F.erroNoCampo("zate", t + " já está abaixo disso (" + window.TW.px(t) + "). Escolha um preço menor que o de agora."); return; }
+      bt.disabled = true;
+      const L = window.TW.LISTS().find((l) => l.id === "comprar");
+      const antes = { tinha: !!(L && L.itens.includes(t)), zona: zonas[t] || null };
+      const codigo = mercado(t) === "Cripto" && !t.endsWith("-USD") ? t + "-USD" : t;
+      try {
+        await api("PUT", "/api/zonas/" + encodeURIComponent(t), { de, ate, codigoAlerta: codigo });
+        if (L && !L.itens.includes(t)) L.itens.push(t);
+        await carregar();
+        const preco = (x) => window.TW.cur(t) + x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: x < 1 ? 8 : 2 });
+        toast((antes.zona ? "Zona trocada" : "Pronto") + ": aviso quando " + t + " chegar a " + preco(ate) + ".", async () => {
+          try {
+            if (antes.zona) await api("PUT", "/api/zonas/" + encodeURIComponent(t), { de: antes.zona.de, ate: antes.zona.ate, codigoAlerta: codigo });
+            else await api("DELETE", "/api/zonas/" + encodeURIComponent(t));
+            if (L && !antes.tinha) L.itens = L.itens.filter((x) => x !== t);
+            toast("Zona desfeita."); carregar();
+          } catch (e) { toast("Não consegui desfazer: " + e.message); }
+        });
+      } catch (e) { bt.disabled = false; toast("O motor não aceitou: " + e.message); }
       return;
     }
     if (d.alx) { // apagar um alerta real

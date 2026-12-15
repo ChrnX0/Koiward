@@ -53,9 +53,13 @@ A tela de Fontes em Ajustes, que era a rodada 3, outra frente já tinha feito; n
 - **Peso alvo**: a parte "por ativo" (com ativos de exemplo e que não salva) fica escondida no modo real.
 - "Por que acompanho" já existe de verdade como "Por que você tem" (feito pela frente do freio).
 
+## Rodada 5 (15/12, madrugada): zona de compra e desdobramento de verdade
+
+- **Zona de compra**: "Avisar quando chegar à zona" cria um alerta no motor para o topo da faixa e põe o ativo em Quero comprar, com Desfazer. Faixa acima do preço de agora é recusada com o motivo. "Comprar em partes", que prometia um aviso por nível e não guardava nada, some no modo real.
+- **Desdobramento e grupamento**: a folha pergunta "cada X virou Y" e a data ex; o motor (`POST /api/lancamentos/desdobramento`) ajusta os lançamentos antes da data (quantidade × Y/X, preço × X/Y, custo igual) e refaz a posição. Desfazer aplica o contrário.
+
 ## Próximas rodadas (na ordem)
 
-8. Desdobramento e grupamento no motor; a Zona de compra, que hoje fica guardada no aparelho, virar dois alertas no motor.
 9. Peso alvo por ativo guardado na conta (hoje escondido).
 10. Primeiro uso importando o extrato da B3 ali mesmo, sem ir à Carteira.
 
