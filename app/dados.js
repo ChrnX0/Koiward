@@ -1482,10 +1482,14 @@
       const y = Y(medio);
       svg.append(no("line", { x1: 0, x2: W - D, y1: y, y2: y, stroke: "var(--mute)", "stroke-dasharray": "4 4", "vector-effect": "non-scaling-stroke" }));
       // Etiqueta com fundo da cor do cartão, por cima da curva: a curva passa por trás sem cortar o texto.
-      const texto = "seu preço médio " + din(medio), larg = Math.round(texto.length * 6.1) + 10, acima = y - 20 > T;
+      // Vai para o canto (esquerda ou direita, acima ou abaixo da linha) por onde a curva não passa; o fundo só cobre se nenhum servir.
+      const texto = "seu preço médio " + din(medio), larg = Math.round(texto.length * 6.1) + 10;
+      const livre = ([x0, y0]) => y0 > T - 2 && y0 + 16 < H - B && pts.every((p, i) => { const px = X(i), py = Y(p[1]); return px < x0 - 3 || px > x0 + larg + 3 || py < y0 - 3 || py > y0 + 19; });
+      const lugares = [[2, y - 19], [2, y + 3], [W - D - larg - 2, y - 19], [W - D - larg - 2, y + 3]];
+      const [lx, ly] = lugares.find(livre) ?? lugares[y - 19 > T ? 0 : 1];
       const g = no("g", { class: "money" });
-      g.append(no("rect", { x: 2, y: acima ? y - 19 : y + 3, width: larg, height: 16, rx: 4, fill: "var(--s1)", opacity: ".92" }));
-      const t = no("text", { x: 7, y: acima ? y - 7 : y + 15, style: "fill:var(--mute)" }); t.textContent = texto; g.append(t);
+      g.append(no("rect", { x: lx, y: ly, width: larg, height: 16, rx: 4, fill: "var(--s1)", opacity: lugares.some(livre) ? "0" : ".92" }));
+      const t = no("text", { x: lx + 5, y: ly + 12, style: "fill:var(--mute)" }); t.textContent = texto; g.append(t);
       rotuloMedio = g;
     }
     svg.append(no("polyline", { points: caminho, fill: "none", stroke: "var(--ink)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
