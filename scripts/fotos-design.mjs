@@ -120,6 +120,7 @@ const CENAS = [
 const TAMANHOS = [["pc", { largura: 1280, altura: 900 }], ["cel", { largura: 390, altura: 844, celular: true }]];
 let porta = 8850;
 const so = args.find((a) => a.startsWith("--so="))?.slice(5);
+const sonda = args.find((a) => a.startsWith("--sonda="))?.slice(8); // JS que devolve um valor, para conferir o DOM
 for (const [nome, passos, op = {}] of CENAS) {
   if (so && !nome.includes(so)) continue;
   for (const [tam, medida] of TAMANHOS) {
@@ -130,6 +131,7 @@ for (const [nome, passos, op = {}] of CENAS) {
       await p.ir(`http://127.0.0.1:${porta}${op.url || "/#inicio"}`, { ...medida, esquema: op.esquema || "dark" });
       await passos();
       await p.foto(`${nome}-${tam}`, !!op.inteira);
+      if (sonda) console.log(`sonda ${nome}-${tam}:`, JSON.stringify(await p.js(sonda)));
       const erros = await p.js("return window.__erros||[]");
       if (erros.length) console.log(`erros em ${nome}-${tam}: ${erros.join(" | ")}`);
     } catch (e) { console.log(`FALHOU: ${nome} (${tam}): ${e.message}`); }
