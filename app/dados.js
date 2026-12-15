@@ -157,6 +157,8 @@
         temChaveCripto = fontes.some((f) => f.id === "coingecko-usd" && f.temChave);
         fontesMotor = fontes; // Ajustes > Fontes de dados mostra o mesmo estado
       }
+      // O último aporte fica no aparelho; só vale para a mesma conta que o digitou.
+      if (ST.cfg && ST.cfg.aporteDono !== usuario.uid) { ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = usuario.uid; if (window.TW.save) window.TW.save(); }
       if (typeof ST.ativarReal === "function") ST.ativarReal(); // tira tudo que é exemplo
       ir = null; // lançamentos podem ter mudado: o imposto é recalculado na próxima vez
       for (const k of Object.keys(POS)) delete POS[k];
@@ -1040,11 +1042,13 @@
     render();
   }
 
-  /** Desfazer de proventos lançados juntos: apaga um por um os que entraram (os ids vêm do motor). */
+  /** Desfazer de proventos lançados juntos: uma ida só ao motor, com os ids que o lote devolveu. */
   const desfazerProventos = (ids) => (ids && ids.length ? async () => {
-    let n = 0;
-    try { for (const id of ids) { await api("DELETE", "/api/proventos/" + id); n++; } toast(n > 1 ? "Desfeito: " + n + " proventos saíram." : "Desfeito: o provento saiu."); }
-    catch (e) { toast("Desfiz " + n + " de " + ids.length + ". Não consegui o resto: " + e.message); }
+    try {
+      const r = await api("POST", "/api/proventos/apagar", { ids });
+      const n = r.apagados || 0;
+      toast((n > 1 ? "Desfeito: " + n + " proventos saíram." : n ? "Desfeito: o provento saiu." : "Nada a desfazer: esses proventos já tinham saído.") + (n && r.jaTinhamSaido ? " " + r.jaTinhamSaido + " já tinham saído antes." : ""));
+    } catch (e) { toast("Não consegui desfazer: " + e.message); }
     finally { agendaProv = null; proventos = null; historico = null; esquecerResumo(); render(); }
   } : null);
 
@@ -1972,7 +1976,9 @@
     if (c) preencherResumo(c, c.contains(document.activeElement) && document.activeElement.id ? "#" + CSS.escape(document.activeElement.id) : null);
   }
   const sinalBrl = (v) => (v > 0.004 ? "+" : v < -0.004 ? "−" : "") + brl(Math.abs(v));
+  let geracaoAvisoResumo = 0; // cada desenho do resumo invalida uma escolha de aviso ainda em andamento
   function preencherResumo(caixa, foco, chegou) {
+    geracaoAvisoResumo++;
     const r = resumoCache[resumoPeriodo];
     if (r === undefined) { lerResumo(resumoPeriodo); return preencherResumo(caixa, foco); }
     const titulo = elem("h2", { id: "tw-resumo-t", tabindex: "-1", texto: resumoPeriodo === "semana" ? "Resumo dos últimos 7 dias" : "Resumo dos últimos 30 dias" });
@@ -2009,12 +2015,16 @@
           [["desligado", "Não"], ["semanal", "Toda segunda"], ["mensal", "Todo dia 1"]].map(([id, rot]) => elem("button", { type: "button", id: "tw-resumo-av-" + id, "aria-pressed": String(id === freq), texto: rot,
             onclick: async (ev) => {
               if (id === freq) return;
-              ev.currentTarget.disabled = true;
+              const grupo = ev.currentTarget.parentElement;
+              for (const b of grupo.querySelectorAll("button")) b.disabled = true; // uma escolha por vez
+              const g = ++geracaoAvisoResumo;
               // Primeiro o aparelho (o pedido de permissão precisa vir do toque), depois a escolha no motor.
               const push = id === "desligado" ? "ok" : await garantirPush();
+              if (g !== geracaoAvisoResumo) { toast("O resumo foi atualizado no meio. Toque de novo na escolha do aviso."); return; } // não grava uma escolha velha
               try {
                 await api("POST", "/api/resumo/aviso", { frequencia: id });
-                if (push === "negado") toast("Guardei a escolha, mas os avisos estão bloqueados neste navegador. Libere nas permissões do site para receber aqui.");
+                if (push === "pendente") toast("Guardei a escolha. Para receber neste aparelho, aceite os avisos quando o navegador perguntar.");
+                else if (push === "negado") toast("Guardei a escolha, mas os avisos estão bloqueados neste navegador. Libere nas permissões do site para receber aqui.");
                 else if (push === "sem") toast("Guardei a escolha. Este navegador não recebe avisos; eles chegam nos aparelhos em que você ligou.");
                 else if (push === "erro") toast("Guardei a escolha, mas não consegui ligar os avisos neste aparelho agora.");
                 for (const k of Object.keys(resumoCache)) if (resumoCache[k] && resumoCache[k].aviso) resumoCache[k].aviso = { frequencia: id };
@@ -4429,7 +4439,8 @@
     // Aceitar um código.
     // Sem limite de tamanho: a pessoa pode colar a mensagem inteira do convite, e o código sai dela.
     const cod = elem("input", { id: "tw-guardiao-cod", autocomplete: "off", autocapitalize: "characters", autocorrect: "off", spellcheck: "false", enterkeyhint: "next", placeholder: "KG-XXXX-XXXX-XXXX ou a mensagem do convite" });
-    const tirarCodigo = () => { const m = cod.value.match(/kg[\s-]*([a-z0-9]{4})[\s-]*([a-z0-9]{4})[\s-]*([a-z0-9]{4})/i); if (m) cod.value = ("KG-" + m[1] + "-" + m[2] + "-" + m[3]).toUpperCase(); return !!m; };
+    // Mesmas letras que o motor usa (sem 0/O, 1/I/L): um código impossível não gasta tentativa.
+    const tirarCodigo = () => { const m = cod.value.match(/\bkg[\s-]*([a-hjkmnp-z2-9]{4})[\s-]*([a-hjkmnp-z2-9]{4})[\s-]*([a-hjkmnp-z2-9]{4})(?![a-z0-9])/i); if (m) cod.value = ("KG-" + m[1] + "-" + m[2] + "-" + m[3]).toUpperCase(); return !!m; };
     cod.addEventListener("paste", () => setTimeout(tirarCodigo, 0));
     cod.addEventListener("blur", tirarCodigo);
     const meuNome = elem("input", { id: "tw-guardiao-meu", autocomplete: "off", maxlength: "40", value: (usuario.displayName || "").split(" ").slice(0, 2).join(" ") });
@@ -4590,14 +4601,23 @@
     }).catch(() => {});
   }
   /** Liga os avisos neste aparelho no mesmo toque em que a pessoa escolheu um aviso (pede a permissão se ainda não pediu). */
+  // Nada aqui pode prender o botão: cada espera tem prazo (o pedido do navegador pode ficar sem resposta).
+  const comPrazo = (p, ms, sobra) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(sobra), ms))]);
   async function garantirPush() {
     if (!CFG.vapidPublica || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return "sem";
     if (Notification.permission === "denied") return "negado";
     try {
-      if (Notification.permission !== "granted" && (await Notification.requestPermission()) !== "granted") return "negado";
-      const reg = await navigator.serviceWorker.ready;
-      const insc = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(CFG.vapidPublica) }));
-      await enviarInscricao(insc);
+      if (Notification.permission !== "granted") {
+        const resp = await comPrazo(Notification.requestPermission(), 20000, "default"); // pedido sai já, ainda dentro do toque
+        if (resp === "denied") return "negado";
+        if (resp !== "granted") return "pendente"; // fechou ou ignorou o pedido: não é bloqueio
+      }
+      const insc = await comPrazo((async () => {
+        const reg = await navigator.serviceWorker.ready;
+        return (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(CFG.vapidPublica) }));
+      })(), 8000, null);
+      if (!insc) return "erro";
+      await comPrazo(enviarInscricao(insc), 8000, null);
       return "ok";
     } catch { return "erro"; }
   }
@@ -4623,7 +4643,10 @@
       // Outra pessoa entrou (em outra aba, sem recarregar): começa do zero, nada da anterior segue na memória.
       if (usuario && u && u.uid !== usuario.uid) { location.reload(); return; }
       // Quem estava dentro saiu (por aqui ou por fora): um arquivo compartilhado à espera não fica para o próximo.
-      if (usuario && !u) { try { if ("caches" in window) caches.delete("koiward-compartilhado"); } catch { /* segue */ } }
+      if (usuario && !u) {
+        try { if ("caches" in window) caches.delete("koiward-compartilhado"); } catch { /* segue */ }
+        if (ST.cfg) { ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = null; if (window.TW.save) window.TW.save(); }
+      }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
       else { for (const k of Object.keys(resumoCache)) delete resumoCache[k]; simuladas = null; geracaoSim++; cotandoSim.clear(); conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
@@ -4651,7 +4674,7 @@
       ev.stopImmediatePropagation();
       // As listas ficam guardadas na conta; o aparelho não guarda as de quem saiu.
       if (listasPedidas === listasNaConta) { ls.tirar(LS_LISTAS); ls.tirar(LS_DONO); ls.tirar(LS_PENDENTE); }
-      ST.cfg.alvos = null; ST.cfg.tol = null; ST.cfg.aporteUltimo = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta; o último aporte é de quem saiu
+      ST.cfg.alvos = null; ST.cfg.tol = null; ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta; o último aporte é de quem saiu
       try { if ("caches" in window) await caches.delete("koiward-compartilhado"); } catch { /* segue */ }
 
       await auth.mod.signOut(auth.instancia); location.reload(); return;

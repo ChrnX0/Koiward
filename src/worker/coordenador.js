@@ -272,6 +272,7 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/proventos") return this.lancarProventos([corpo], "app", corpo?.carteira);
     if (metodo === "POST" && p === "/api/proventos/lote") return this.lancarProventos(corpo?.proventos, corpo?.origem ?? "importacao", corpo?.carteira);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/proventos\/(\d{1,12})$/))) return this.apagarProvento(Number(m[1]));
+    if (metodo === "POST" && p === "/api/proventos/apagar") return this.apagarProventos(corpo?.ids);
     if (metodo === "POST" && p === "/api/historico") return this.fotografar(corpo);
     if (metodo === "GET" && p === "/api/historico") return this.historico();
     if (metodo === "POST" && p === "/api/ir/classe") return this.eDepois(await this.salvarClasse(corpo));
@@ -1641,6 +1642,18 @@ desdobrar(corpo = {}) {
     if (!this.sql.exec("SELECT id FROM proventos WHERE id = ?", id).toArray().length) throw erro(404, "provento não encontrado");
     this.sql.exec("DELETE FROM proventos WHERE id = ?", id);
     return { ok: true };
+  }
+
+  /** Desfazer de um lote: apaga de uma vez os ids que o lote devolveu (os que já saíram são contados à parte). */
+  apagarProventos(ids) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 5000 || !ids.every((x) => Number.isInteger(x) && x > 0)) throw erro(400, "ids: a lista de proventos lançados");
+    // Tudo síncrono numa só chamada: o Durable Object grava junto, sem outra requisição no meio.
+    let apagados = 0;
+    for (const id of new Set(ids)) {
+      if (!this.sql.exec("SELECT id FROM proventos WHERE id = ?", id).toArray().length) continue;
+      this.sql.exec("DELETE FROM proventos WHERE id = ?", id); apagados++;
+    }
+    return { ok: true, apagados, jaTinhamSaido: new Set(ids).size - apagados };
   }
 
   /** Proventos recebidos e a receber, com totais por mês e por ativo (em cada moeda). */
