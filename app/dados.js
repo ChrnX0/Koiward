@@ -985,6 +985,128 @@
     main.append(caixa);
   }
 
+  // ---------- importar planilha de outro app (CSV ou .xlsx) ----------
+  // Lida neste aparelho (app/planilha.js). Prévia com as colunas que o Koiward achou, que a pessoa pode trocar,
+  // e as primeiras operações já convertidas; nada vai para o motor antes do toque em Importar.
+  let previa = null; // { nome, linhas, det, mapa, formato, formatoAchado }
+  const NOME_CAMPO = { data: "Data", ativo: "Ativo", tipo: "Compra ou venda", quantidade: "Quantidade", preco: "Preço unitário", total: "Valor total", taxas: "Taxas", moeda: "Moeda", instituicao: "Corretora" };
+  const moedaPadrao = (cod) => (mercado(cod) === "B3" ? "BRL" : "USD");
+  function quadroPlanilha() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || !window.KoiwardPlanilha) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-planilha")) return;
+    const caixa = elem("section", { id: "tw-planilha", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-planilha-t" });
+    main.append(caixa);
+    preencherPlanilha(caixa);
+  }
+  function preencherPlanilha(caixa, focoDepois) {
+    const P = window.KoiwardPlanilha;
+    const entrada = elem("input", { type: "file", accept: ".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", hidden: true, "aria-hidden": "true" });
+    entrada.addEventListener("change", async () => {
+      const arq = entrada.files && entrada.files[0];
+      entrada.value = "";
+      if (!arq) return;
+      try { previa = await lerArquivo(arq); }
+      catch (e) { previa = null; toast("Não consegui ler o arquivo: " + e.message); return; }
+      preencherPlanilha(caixa, "#tw-planilha-resumo");
+    });
+    const escolher = botao(previa ? "Escolher outro arquivo" : "Escolher arquivo", () => entrada.click(), previa ? "btn sm q" : "btn sm");
+    const titulo = elem("h2", { id: "tw-planilha-t", tabindex: "-1", texto: "Importar de outro app" });
+    if (!previa) {
+      caixa.replaceChildren(titulo,
+        elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: "Exporte as suas operações do app que você usa hoje (Kinvo, Investidor10, Status Invest, Yahoo Finance e outros) ou use a sua própria planilha, em CSV ou Excel. O Koiward acha as colunas, mostra o que entendeu e só importa quando você confirmar. O arquivo é lido neste aparelho." }),
+        elem("div", { estilo: "margin-top:10px" }, escolher), entrada);
+      if (focoDepois) focar(caixa, focoDepois);
+      return;
+    }
+    const conv = P.converter(previa.linhas, { linhaCabecalho: previa.det.linhaCabecalho, mapa: previa.mapa, formatoData: previa.formato, moedaPadrao });
+    const ls = conv.lancamentos;
+    const datas = ls.map((l) => l.data).sort();
+    const compras = ls.filter((l) => l.tipo === "compra").length;
+    const resumo = ls.length
+      ? ls.length + (ls.length > 1 ? " operações" : " operação") + " de " + dataBr(datas[0]) + " a " + dataBr(datas.at(-1)) + ": " + compras + (compras === 1 ? " compra e " : " compras e ") + (ls.length - compras) + (ls.length - compras === 1 ? " venda." : " vendas.")
+      : "Nenhuma operação reconhecida com estas colunas.";
+    const partes = [titulo, elem("p", { classe: "sub small", estilo: "margin-top:2px", texto: previa.nome }),
+      elem("p", { id: "tw-planilha-resumo", tabindex: "-1", estilo: "margin-top:10px;font-weight:600", texto: resumo })];
+    // Colunas: cada campo com a coluna que o Koiward achou; a pessoa troca se errou.
+    const opcoes = previa.det.cabecalho.map((c, i) => [String(i), String(c ?? "").trim() || "Coluna " + (i + 1)]);
+    const grade = elem("div", { classe: "two", estilo: "margin-top:12px" });
+    for (const campo of ["data", "ativo", "tipo", "quantidade", "preco", "total", "taxas", "moeda"]) {
+      const sel = elem("select", { id: "tw-pl-" + campo, classe: "inp" }, elem("option", { value: "", texto: "Não tem" }),
+        opcoes.map(([v, t]) => elem("option", { value: v, texto: t })));
+      sel.value = previa.mapa[campo] == null ? "" : String(previa.mapa[campo]);
+      sel.addEventListener("change", () => {
+        if (sel.value === "") delete previa.mapa[campo]; else previa.mapa[campo] = Number(sel.value);
+        preencherPlanilha(caixa, "#tw-pl-" + campo);
+      });
+      grade.append(elem("label", { classe: "field", for: sel.id, estilo: "margin-bottom:0" }, elem("span", { texto: NOME_CAMPO[campo] }), sel));
+    }
+    partes.push(elem("h3", { estilo: "margin-top:14px", texto: "Colunas" }), grade);
+    if (!previa.formatoAchado) {
+      const fd = elem("select", { id: "tw-pl-formato", classe: "inp" }, elem("option", { value: "dmy", texto: "Dia/mês/ano (31/01/2026)" }), elem("option", { value: "mdy", texto: "Mês/dia/ano (01/31/2026)" }));
+      fd.value = previa.formato;
+      fd.addEventListener("change", () => { previa.formato = fd.value; preencherPlanilha(caixa, "#tw-pl-formato"); });
+      partes.push(elem("label", { classe: "field", for: fd.id, estilo: "margin-top:10px;margin-bottom:0" }, elem("span", { texto: "As datas não dizem se o dia vem antes do mês. Como estão?" }), fd));
+    }
+    if (ls.length) {
+      partes.push(elem("h3", { estilo: "margin-top:14px", texto: "Primeiras operações, como vão entrar" }));
+      const lista = elem("div", { classe: "list" });
+      const valor = (l) => (l.moeda === "BRL" ? brl(l.preco) : l.moeda + " " + l.preco.toLocaleString("pt-BR", { maximumFractionDigits: 6 }));
+      for (const l of ls.slice(0, 5)) lista.append(linha(l.ativo + " · " + (l.tipo === "compra" ? "compra" : "venda"), dataBr(l.data) + (l.taxas ? " · taxas " + l.taxas.toLocaleString("pt-BR") : ""),
+        fmtQtd(l.quantidade) + " × " + valor(l), l.moeda !== "BRL" && l.moeda !== "USD" ? "moeda " + l.moeda : null));
+      partes.push(lista);
+      if (ls.length > 5) partes.push(elem("p", { classe: "note", estilo: "margin-top:6px", texto: "E mais " + (ls.length - 5) + "." }));
+    }
+    const fora = [...conv.problemas, ...conv.ignoradas];
+    if (fora.length) {
+      partes.push(elem("div", { classe: "banner", estilo: "flex-direction:column;align-items:stretch;margin-top:14px" },
+        elem("b", { texto: fora.length + (fora.length > 1 ? " linhas ficam de fora" : " linha fica de fora") }),
+        elem("span", { classe: "sub small", texto: fora.slice(0, 4).map((x) => "linha " + x.linha + ": " + x.motivo).join("; ") + (fora.length > 4 ? "; e mais " + (fora.length - 4) : "") + "." })));
+    }
+    const semMoeda = previa.mapa.moeda == null;
+    partes.push(nota((semMoeda ? "Sem coluna de moeda: ações da B3 em reais, o resto em dólar. " : "") + "Operações iguais às que já estão no Koiward não entram de novo. Vai para a carteira " + nomeDaCarteira(carteiraDeLancar()) + "."));
+    const importar = botao(ls.length ? "Importar " + ls.length + (ls.length > 1 ? " operações" : " operação") : "Importar", async (ev) => {
+      const b = ev.currentTarget;
+      b.disabled = true; b.textContent = "Importando…";
+      try {
+        const r = await api("POST", "/api/lancamentos/lote", { lancamentos: ls.map(({ instituicao, ...l }) => l), origem: "planilha", carteira: carteiraDeLancar() });
+        previa = null;
+        preencherPlanilha(caixa, "#tw-planilha-t");
+        toast(r.importados + (r.importados === 1 ? " operação importada" : " operações importadas") + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
+        lancamentosDe.clear();
+        carregar();
+      } catch (e) { b.disabled = false; b.textContent = "Importar " + ls.length + " operações"; toast("Nada foi importado: " + e.message); }
+    }, "btn sm pri");
+    importar.disabled = !ls.length;
+    partes.push(elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" }, importar,
+      botao("Cancelar", () => { previa = null; preencherPlanilha(caixa, "#tw-planilha-t"); }, "btn sm q"), escolher), entrada);
+    caixa.replaceChildren(...partes);
+    if (focoDepois) focar(caixa, focoDepois);
+  }
+  async function lerArquivo(arq) {
+    const P = window.KoiwardPlanilha;
+    if (arq.size > 5 * 1024 * 1024) throw new Error("o arquivo passa de 5 MB");
+    let linhas;
+    if (/\.xlsx$/i.test(arq.name)) {
+      if (!window.KoiwardXlsx) throw new Error("leitor de Excel indisponível");
+      const abas = await window.KoiwardXlsx.lerXlsx(await arq.arrayBuffer());
+      // A aba com mais colunas reconhecidas.
+      linhas = Object.values(abas).map((l) => [l, Object.keys(P.detectar(l).mapa).length]).sort((a, b) => b[1] - a[1])[0]?.[0] ?? [];
+      linhas = linhas.map((l) => Array.from(l, (c) => (c == null ? "" : c)));
+    } else {
+      let texto = await arq.text();
+      if (texto.includes("�")) texto = new TextDecoder("windows-1252").decode(await arq.arrayBuffer()); // Excel brasileiro salva em ANSI
+      linhas = P.lerCsv(texto);
+    }
+    if (linhas.length < 2) throw new Error("não achei linhas com dados");
+    const det = P.detectar(linhas);
+    if (Object.keys(det.mapa).length < 2) throw new Error("não reconheci as colunas; a primeira linha precisa ter os títulos (Data, Ativo, Quantidade, Preço…)");
+    const datas = det.mapa.data == null ? [] : linhas.slice(det.linhaCabecalho + 1).map((l) => l[det.mapa.data]);
+    const formatoAchado = P.formatoDasDatas(datas);
+    const soIso = datas.every((d) => typeof d === "number" || /^\d{4}/.test(String(d ?? "").trim()) || String(d ?? "").trim() === "");
+    return { nome: arq.name, linhas, det, mapa: { ...det.mapa }, formato: formatoAchado ?? "dmy", formatoAchado: formatoAchado ?? (soIso ? "iso" : null) };
+  }
+
   // ---------- metas com simulação de aportes no CDI ----------
   let metas = null;
   const mesAno = (aaaamm) => NOME_MES[+aaaamm.slice(5, 7) - 1] + "/" + aaaamm.slice(0, 4);
@@ -1955,7 +2077,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
