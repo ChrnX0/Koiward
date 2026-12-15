@@ -158,10 +158,13 @@
     const b = e.target.closest && e.target.closest("button[data-tema],button[data-paleta]"); // o <html> também tem data-paleta
     if (!b || e.vidaReenvio || !document.startViewTransition || calmo.matches) return;
     e.stopImmediatePropagation(); e.preventDefault();
-    document.startViewTransition(() => {
+    const vt = document.startViewTransition(() => {
       const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
       ev.vidaReenvio = true;
       b.dispatchEvent(ev);
     });
+    // se a tela mudar de tamanho no meio, o navegador desiste da transição; a troca de cor acontece do mesmo jeito
+    const nada = () => {};
+    vt.ready.catch(nada); vt.finished.catch(nada); vt.updateCallbackDone.catch(nada);
   }, true);
 })();
