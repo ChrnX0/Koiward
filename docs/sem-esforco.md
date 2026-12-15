@@ -82,9 +82,26 @@ A tela de Fontes em Ajustes, que era a rodada 3, outra frente já tinha feito; n
 - Desfazer volta os valores exatos (guardados, não recalculados: em 1 para 3, recalcular perde centavos) e tira o desdobramento primeiro.
 - Desfazer uma importação "uma carteira por corretora" apaga as carteiras que ela criou, se ficaram vazias.
 
-## Ainda falta
+## Rodada 10 (15/12, madrugada): as telas novas da noite
 
-- Nada da lista original. Próximas ideias ficam com a coordenação.
+Inventário das 12 telas que outras frentes puseram no ar (comparador, carteira simulada, nota em PDF, resumo da semana, números das empresas, filtro, DARF, aporte, simulador de venda, calendário, guardião, estresse): 50 atritos. Entraram os mais úteis e baratos:
+
+- **Nota e frases em lote**: lançar tem Desfazer (só as operações daquele lote).
+- **DARF**: "Já paguei" e "Já paguei os vencidos" têm Desfazer. Quando o DARF já tinha um pagamento antes (só faltava a diferença), não há Desfazer, para não apagar o pagamento antigo.
+- **Antes de vender**: "Lançar esta venda" abre a folha já com a venda e as taxas; "Simular com N" quando a venda estoura a isenção do mês.
+- **Compra simulada**: o preço de agora entra ao escolher o ativo; numa data passada com esse preço, a folha pede o preço daquele dia.
+- **Comparador**: "Comparar com" acha pelo nome, como as outras buscas.
+- **Conserto**: a carteira simulada e o simulador de venda usavam o mesmo id de quadro.
+
+## Ainda falta (do inventário de 15/12)
+
+- PDF da nota pelo Compartilhar do celular; várias notas de uma vez; completar quantidade e preço na linha da nota.
+- Copiar os dados do DARF para o Sicalc; estimar multa e juros do vencido.
+- Guardião: erro no campo, Enter que envia, código tirado do texto colado; aviso quando alguém aceita.
+- Ligar os avisos do celular no mesmo toque em que se escolhe o resumo da semana.
+- Desfazer ao lançar proventos em lote; lembrar o valor do aporte e chip com o caixa.
+- Filtro: aceitar "15%", chips prontos, "+ Lista" e "Comparar" na linha.
+- Estresse: chips −10/−20/−30 e teclado numérico.
 
 
 ---
