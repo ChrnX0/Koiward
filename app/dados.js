@@ -37,7 +37,7 @@
       body: corpo ? JSON.stringify(corpo) : undefined,
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.erro || "o motor respondeu " + r.status);
+    if (!r.ok) { const e = new Error(j.erro || "o motor respondeu " + r.status); e.status = r.status; throw e; }
     return j;
   }
 
@@ -97,7 +97,7 @@
           const d = await APARELHO.cripto(codigo, fetch.bind(window));
           if (d) { preco = d.preco; credito = d.atribuicao; }
         }
-        if (preco) { a.p = preco; a.d = 0; a.w = 0; a.real = 1; a.porCusto = 0; semPreco.delete(t); conferirAlertasAqui(t, preco); }
+        if (preco) { a.p = preco; a.d = 0; a.w = 0; a.real = 1; a.porCusto = 0; a.moedaCot = (c && c.mostrar && c.mostrar.moeda) || (a.m === "Cripto" ? "USD" : null); semPreco.delete(t); conferirAlertasAqui(t, preco); }
         else semPreco.add(t);
         if (credito) creditos.add(credito);
       } catch { semPreco.add(t); }
@@ -139,9 +139,12 @@
     try {
       const [{ posicoes, avisos: avisosCarteira }, { alertas }, { avisos }, { fontes }] = await Promise.all([
         api("GET", "/api/posicoes?carteira=" + encodeURIComponent(carteiraAtual)), api("GET", "/api/alertas"), api("GET", "/api/avisos"),
-        api("GET", "/api/fontes").catch(() => ({ fontes: [] })),
+        api("GET", "/api/fontes").catch(() => ({ fontes: null })),
       ]);
-      temChaveCripto = (fontes || []).some((f) => f.id === "coingecko-usd" && f.temChave);
+      if (Array.isArray(fontes)) { // sem a lista (falha), fica o que já se sabia
+        temChaveCripto = fontes.some((f) => f.id === "coingecko-usd" && f.temChave);
+        fontesMotor = fontes; // Ajustes > Fontes de dados mostra o mesmo estado
+      }
       if (typeof ST.ativarReal === "function") ST.ativarReal(); // tira tudo que é exemplo
       ir = null; // lançamentos podem ter mudado: o imposto é recalculado na próxima vez
       for (const k of Object.keys(POS)) delete POS[k];
@@ -169,6 +172,7 @@
       agendaProv = null;
       disciplina = null;
       if (avisosCarteira && avisosCarteira.length) toast(avisosCarteira.join(" "));
+      await lerListas();
       render();
       fotografar();
       cotarFaltantes();
@@ -247,7 +251,7 @@
     if (lista === undefined) {
       lancamentosDe.set(ativo, "carregando");
       api("GET", "/api/lancamentos?ativo=" + encodeURIComponent(ativo))
-        .then((j) => { lancamentosDe.set(ativo, j.lancamentos || []); quadroLancamentos(); })
+        .then((j) => { lancamentosDe.set(ativo, j.lancamentos || []); quadroLancamentos(); quadroSimular(); })
         .catch(() => lancamentosDe.delete(ativo));
       return;
     }
@@ -295,8 +299,122 @@
     }
     main.append(caixa);
   }
+  // ---------- antes de vender: o imposto e o que sobra se vender hoje ----------
+  // Simulação no motor, com a mesma conta do quadro do imposto. Nada é vendido nem lançado.
+  const simulacoes = new Map(); // ativo -> { q, p, t, r | erro | "carregando" }
+  function quadroSimular() {
+    if (!usuario || !ST.real || !String(ST.r || "").startsWith("ativo-")) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-sim")) return;
+    const ativo = ST.r.slice(6).toUpperCase();
+    const lista = lancamentosDe.get(ativo);
+    if (!Array.isArray(lista) || !lista.length) return; // quadroLancamentos busca a lista
+    const posicao = Math.round(lista.reduce((s, l) => s + (l.tipo === "compra" ? l.quantidade : -l.quantidade), 0) * 1e8) / 1e8;
+    if (!(posicao > 0)) return;
+    const moeda = lista[0].moeda, a = A[ativo];
+    // Preço de agora, só se a cotação está na mesma moeda dos lançamentos.
+    const moedaCot = a && (a.moedaCot || (a.m === "B3" ? "BRL" : "USD"));
+    const cotacaoNaMoeda = a && a.real && a.p > 0 && moedaCot === moeda ? a.p : null;
+    const est = simulacoes.get(ativo) || { q: posicao, p: cotacaoNaMoeda, t: 0 };
+    if (est.q > posicao) est.q = posicao;
+    simulacoes.set(ativo, est);
+    const caixa = elem("section", { id: "tw-sim", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-sim-t" });
+    const nomeMoeda = moeda === "BRL" ? "reais" : "dólares";
+    const dicas = {};
+    const campo = (rotulo, valor, chave, dica) => {
+      const input = elem("input", { id: "tw-sim-i" + chave, inputmode: "decimal", autocomplete: "off", value: valor == null ? "" : fmtQtd(valor), "aria-describedby": dica != null ? "tw-sim-d" + chave : null });
+      input.addEventListener("input", () => { est[chave] = input.value.trim() === "" ? (chave === "t" ? 0 : NaN) : num(input.value); atualizarDicas(); agendar(); });
+      dicas[chave] = dica != null ? elem("span", { id: "tw-sim-d" + chave, classe: "sub small", texto: dica }) : null;
+      return elem("div", { classe: "field", estilo: "margin:0" }, elem("label", { for: "tw-sim-i" + chave, texto: rotulo }), input, dicas[chave]);
+    };
+    const tem = "Você tem " + fmtQtd(posicao) + (carteiraAtual !== "todas" ? ", somando todas as carteiras (o imposto é por pessoa)" : "");
+    const atualizarDicas = () => { if (dicas.p) dicas.p.textContent = cotacaoNaMoeda && est.p === cotacaoNaMoeda ? "Cotação de agora" : "Preço que você escreveu"; };
+    const resultado = elem("div", { estilo: "margin-top:14px" });
+    caixa.append(
+      elem("div", { classe: "hd" }, elem("h2", { id: "tw-sim-t", texto: "Antes de vender" }), elem("span", { classe: "lbl", texto: "simulação" })),
+      elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "O imposto e quanto sobra se vender hoje. Nada é vendido nem lançado." }),
+      elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px" },
+        campo("Quantidade", est.q, "q", tem),
+        campo("Preço, em " + nomeMoeda, est.p, "p", cotacaoNaMoeda ? "" : null),
+        campo("Taxas, em " + nomeMoeda, est.t, "t")),
+      resultado);
+    atualizarDicas();
+    let espera = null, pedido = 0;
+    const agendar = () => { clearTimeout(espera); espera = setTimeout(simular, 450); };
+    async function simular() {
+      const meu = ++pedido;
+      if (!(est.q > 0) || !(est.p > 0)) { resultado.replaceChildren(elem("p", { classe: "sub small", role: "status", texto: "Escreva a quantidade e o preço para simular." })); return; }
+      if (est.q > posicao + 1e-9) { resultado.replaceChildren(elem("p", { classe: "small dn", role: "status", texto: tem + "." })); return; }
+      resultado.setAttribute("aria-busy", "true");
+      try {
+        const r = await api("POST", "/api/simular-venda", { ativo, quantidade: est.q, preco: est.p, taxas: est.t || 0 });
+        if (meu === pedido) preencherSimulacao(resultado, r);
+      } catch (e) { if (meu === pedido) resultado.replaceChildren(elem("p", { classe: "small dn", role: "status", texto: "Não consegui simular: " + e.message })); }
+      finally { if (meu === pedido) resultado.removeAttribute("aria-busy"); }
+    }
+    const lanc = main.querySelector("#tw-lanc");
+    if (lanc) main.insertBefore(caixa, lanc); else main.append(caixa);
+    simular();
+  }
+
+  function preencherSimulacao(caixa, r) {
+    const imposto = r.impostoMensal + r.impostoAnual;
+    const ganhoTxt = (r.ganho >= 0 ? "+" : "−") + brl(Math.abs(r.ganho));
+    const pctGanho = r.custo > 0 ? " (" + (r.ganho >= 0 ? "+" : "−") + Math.abs((r.ganho / r.custo) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%)" : "";
+    const d = r.darfDoMes || {};
+    const legendaImposto = r.impostoAnual > 0 ? "na declaração anual"
+      : r.impostoMensal > 0.005 && d.depois > 0 && r.vence ? "DARF do mês: " + brl(d.depois) + ", até " + dataBr(r.vence)
+      : r.impostoMensal > 0.005 && r.darfAMais === 0 && r.irrfRetido >= r.impostoMensal - 0.005 ? "retido na fonte pela corretora"
+      : r.impostoMensal > 0.005 ? "menos de R$ 10: fica para o próximo DARF"
+      : r.isencao?.dentro ? "isento neste mês" : null;
+    const filhos = [
+      // Resumo anunciado ao leitor de tela; o resto do quadro não fala a cada tecla.
+      elem("div", { role: "status" },
+        elem("p", { classe: "sub small", texto: "Sobra para você" }),
+        elem("p", { classe: "mid money", estilo: "margin:2px 0 10px", texto: brl(r.liquido) }),
+        elem("span", { classe: "money", estilo: "position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)", texto: imposto > 0 ? "Imposto: " + brl(imposto) + "." : "Sem imposto." })),
+      numeros([
+        ["Você vende", brl(r.bruto), r.taxas > 0 ? "menos " + brl(r.taxas) + " de taxas" : null],
+        ["Ganho sobre o preço médio", ganhoTxt, "custo " + brl(r.custo) + pctGanho, r.ganho > 0 ? "money up" : r.ganho < 0 ? "money dn" : "money"],
+        ["Imposto", imposto > 0 ? brl(imposto) : "Nada", legendaImposto, imposto > 0 ? "money" : ""],
+      ]),
+    ];
+    const i = r.isencao;
+    if (i) {
+      const nomeMes = mesNome(r.data.slice(0, 7)), oque = r.classe === "cripto" ? "cripto" : "ações";
+      const cheioAntes = Math.min(1, i.antes / i.limite), cheioDepois = Math.min(1, i.depois / i.limite), passou = i.depois > i.limite;
+      const cor = passou ? "var(--dn)" : "var(--c2, var(--sig))";
+      filhos.push(elem("div", { classe: "lg", estilo: "grid-template-columns:minmax(0,1fr) auto;margin-top:12px" },
+        elem("span", { texto: "Vendas de " + oque + " em " + nomeMes + (i.antes > 0 ? ", com esta" : "") }),
+        elem("span", { classe: "money" + (passou ? " dn" : ""), estilo: "font-weight:600", texto: brl(i.depois) + " de " + brl(i.limite) }),
+        elem("div", { classe: "bar", "aria-hidden": "true", estilo: "grid-column:1/-1;background:var(--s3);border-radius:2px;overflow:hidden" },
+          elem("i", { estilo: "width:" + (cheioDepois * 100).toFixed(1) + "%;background:" + cor + ";opacity:.45" }),
+          elem("i", { estilo: "width:" + (cheioAntes * 100).toFixed(1) + "%;background:" + cor }))));
+      if (i.estoura) {
+        const qtd = r.classe === "cripto" ? Math.floor(i.quantidadeQueCabe * 1e6) / 1e6 : Math.floor(i.quantidadeQueCabe);
+        filhos.push(elem("div", { classe: "banner sig", estilo: "margin-top:10px;display:block" },
+          elem("p", { texto: "Com esta venda, as vendas de " + oque + " de " + nomeMes + " passam de " + brl(i.limite) + " e o mês deixa de ser isento." }),
+          i.cabe > 0 ? elem("p", { classe: "small money", estilo: "margin-top:6px", texto: "Até " + brl(i.cabe) + " em vendas de " + oque + " neste mês, o mês continua isento" + (qtd > 0 ? ": cerca de " + fmtQtd(qtd) + " " + r.ativo + " a este preço." : ".") }) : null));
+      }
+    }
+    if (r.proximoMes) filhos.push(nota("Vendendo a partir de " + dataBr(r.proximoMes.data) + ", pelo mesmo preço, o imposto seria " + (r.proximoMes.imposto > 0 ? brl(r.proximoMes.imposto) : "zero") + ", " + brl(r.proximoMes.economia) + " a menos, se você não vender outras " + (r.classe === "cripto" ? "cripto" : "ações") + " naquele mês. O preço até lá pode subir ou cair."));
+    if (r.daytrade) filhos.push(nota((r.daytradeQtd < r.quantidade ? fmtQtd(r.daytradeQtd) + " das " + fmtQtd(r.quantidade) + " unidades casam" : "A venda casa") + " com compras de hoje: essa parte é day trade, que paga 20% sobre o ganho, não tem isenção e deixa de ser day trade se a venda for a partir de amanhã."));
+    if (r.ganho < -0.005) {
+      const perda = -r.ganho, guardado = Math.min(perda, r.prejuizoGerado);
+      filhos.push(nota("A venda dá " + brl(perda) + " de prejuízo" + (perda - guardado > 0.005 ? ": " + brl(perda - guardado) + " abatem ganhos deste mês e " + brl(guardado) + " ficam guardados para abater de ganhos futuros do mesmo tipo." : ", que fica guardado para abater de ganhos futuros do mesmo tipo.")));
+    }
+    if (r.prejuizoUsado > 0) filhos.push(nota("O ganho abate " + brl(r.prejuizoUsado) + " de prejuízo que você tinha de vendas anteriores."));
+    if (r.irrfRetido > 0) filhos.push(nota("A corretora retém " + brl(r.irrfRetido) + " de imposto na fonte nesta venda. Ele já está no imposto acima e pode ser abatido do DARF."));
+    if (r.impostoAnual > 0) filhos.push(nota("Ativo no exterior: o ganho entra no imposto anual de 15% sobre o lucro do ano, pago na declaração, não por DARF no mês."));
+    for (const a of r.avisos || []) filhos.push(nota(a));
+    filhos.push(nota("Estimativa com os seus lançamentos e a mesma conta do quadro do imposto. O preço de verdade é o da hora da venda. Não é recomendação para vender nem para manter."));
+    for (const n of filhos) if (n && n.classList?.contains("note") && /R\$/.test(n.textContent)) n.classList.add("money");
+    caixa.replaceChildren(...filhos);
+  }
+
   function depoisDeMudar(ativo) {
     lancamentosDe.delete(ativo);
+    simulacoes.delete(ativo);
     const a = A[ativo];
     if (a) { a.real = 0; a.pede = 0; } // a posição mudou: recota e recalcula
     carregar();
@@ -1409,6 +1527,262 @@
     p("Não é recomendação: mostra o efeito de escolher ativos e datas contra seguir os próprios alvos.", "sub small");
   }
 
+  // ---------- listas de acompanhamento guardadas na conta ----------
+  // A tela guarda as listas no aparelho (salvaListas) e avisa aqui; o motor guarda a cópia da conta,
+  // com uma versão: se outro aparelho mudou antes, o motor recusa (409) e este aparelho relê.
+  // Uma marca no aparelho lembra mudança que ainda não subiu (aba fechada, sem rede): ela sobe na próxima carga.
+  const LS_LISTAS = "koiward-listas", LS_DONO = "koiward-listas-dono", LS_PENDENTE = "koiward-listas-pendente";
+  const ls = { ler: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+    pôr: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem guardar */ } },
+    tirar: (k) => { try { localStorage.removeItem(k); } catch { /* sem guardar */ } } };
+  let listasLidas = false, versaoListas = null, listasNaConta = null, listasPedidas = null, enviandoListas = false, enviarListasEm = null, avisouListas = false;
+  const listasJson = (v) => JSON.stringify((v || []).map((l) => ({ id: l.id, nome: l.nome, cor: l.cor, itens: l.itens || [] })));
+  const temConteudo = (v) => (v || []).some((l) => (l.itens || []).length || /^l-/.test(l.id));
+  ST.aoSalvarListas = (v) => {
+    if (!usuario || !ST.real || !listasLidas) return; // antes de ler a conta, não sobrescreve nada
+    listasPedidas = listasJson(v);
+    clearTimeout(enviarListasEm);
+    if (listasPedidas === listasNaConta) { if (!enviandoListas) ls.tirar(LS_PENDENTE); return; }
+    ls.pôr(LS_PENDENTE, usuario.uid);
+    enviarListasEm = setTimeout(enviarListas, 800);
+  };
+  async function enviarListas() {
+    if (enviandoListas || !usuario) return; // quem está no ar manda de novo ao terminar, se mudou
+    const j = listasPedidas;
+    if (j === null || j === listasNaConta) return;
+    enviandoListas = true;
+    let conflito = false;
+    try {
+      const r = await api("PUT", "/api/listas", { listas: JSON.parse(j), base: versaoListas });
+      versaoListas = r.versao; listasNaConta = listasJson(r.listas); avisouListas = false;
+    } catch (e) {
+      if (e.status === 409) conflito = true;
+      else if (!avisouListas) { avisouListas = true; toast("Não consegui guardar as listas na sua conta agora. Elas ficam neste aparelho e sobem na próxima vez que o Koiward abrir."); }
+    } finally { enviandoListas = false; }
+    if (conflito) { await relerListas(true); return; }
+    if (listasPedidas === listasNaConta) ls.tirar(LS_PENDENTE);
+    else if (!avisouListas) enviarListasEm = setTimeout(enviarListas, 800);
+  }
+  /** Lê a conta e mostra o que está lá (a conta vale). */
+  async function relerListas(conflito) {
+    let r;
+    try { r = await api("GET", "/api/listas"); } catch { return; }
+    versaoListas = r.versao;
+    listasNaConta = listasPedidas = listasJson(r.listas);
+    if (typeof ST.aplicarListas === "function") ST.aplicarListas(r.listas);
+    ls.tirar(LS_PENDENTE);
+    render();
+    if (conflito) toast("As listas mudaram em outro aparelho. Mostrei as mais novas; a última mudança feita aqui não foi guardada.");
+  }
+  async function lerListas() {
+    if (listasLidas) return;
+    // Listas de outra pessoa que entrou antes neste aparelho: saem da tela e nunca sobem.
+    const dono = ls.ler(LS_DONO);
+    if (dono && dono !== usuario.uid) {
+      ls.tirar(LS_LISTAS); ls.tirar(LS_PENDENTE);
+      if (typeof ST.aplicarListas === "function") ST.aplicarListas([]);
+      render();
+    }
+    let r;
+    try { r = await api("GET", "/api/listas"); } catch { return; } // sem a conta, nada sobe; tenta de novo na próxima carga
+    ls.pôr(LS_DONO, usuario.uid);
+    versaoListas = r.versao;
+    listasNaConta = listasJson(r.listas);
+    listasLidas = true;
+    let local = [];
+    try { local = JSON.parse(ls.ler(LS_LISTAS) || "[]"); } catch { /* fica vazio */ }
+    const pendente = ls.ler(LS_PENDENTE) === usuario.uid;
+    if ((pendente || !temConteudo(r.listas)) && temConteudo(local)) {
+      // Mudança daqui que não subiu, ou conta ainda sem listas: sobem as do aparelho.
+      listasPedidas = listasJson(local);
+      enviarListas();
+      return;
+    }
+    listasPedidas = listasNaConta;
+    if (typeof ST.aplicarListas === "function") ST.aplicarListas(r.listas);
+    ls.tirar(LS_PENDENTE);
+    render();
+  }
+  // Voltar ao Koiward (outro aparelho pode ter mudado as listas): relê, se nada daqui está para subir.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && listasLidas && !enviandoListas && listasPedidas === listasNaConta) relerListas(false);
+  });
+
+  // ---------- fontes de dados (em Ajustes) ----------
+  // As chaves grátis da própria pessoa: brapi (B3) e CoinGecko (cripto com o app fechado).
+  // A chave vai cifrada para o motor e nunca volta para a tela; o teste gasta 1 consulta.
+  const FONTES_CHAVE = [
+    { id: "brapi-cotacao", nome: "brapi", faz: "Ações, FIIs e ETFs da B3, com até 30 minutos de atraso. Liga também a agenda de proventos, o Ibovespa e a busca de ativos da B3.",
+      como: "Crie a sua de graça em brapi.dev, sem cartão. O plano grátis dá 1.000 consultas por mês.", link: "https://brapi.dev/dashboard",
+      valida: /^[A-Za-z0-9_-]{8,120}$/, sem: "Sem chave, as ações da B3 ficam pelo preço de compra." },
+    { id: "coingecko-usd", nome: "CoinGecko", faz: "Cripto conferida no servidor, para os alertas chegarem com o Koiward fechado.",
+      como: "Crie a sua de graça em coingecko.com, no plano Demo: 10 mil consultas por mês.", link: "https://www.coingecko.com/en/api/pricing",
+      valida: /^[A-Za-z0-9_-]{10,80}$/, sem: "Sem chave, a cripto é cotada pelo seu aparelho, com o Koiward aberto." },
+  ];
+  const FONTES_ABERTAS = [
+    ["Banco Central e Ipeadata", "Dólar, CDI e IPCA. Abertas, sem chave."],
+    ["CoinPaprika", "Cripto, pelo seu aparelho, com o Koiward aberto. Sem chave."],
+  ];
+  let fontesMotor = null; // lista de /api/fontes, "carregando", "erro" ou null
+  let fonteAberta = null; // id da fonte com o campo de chave aberto
+  let testes = {}; // id -> { ok, texto } do último teste nesta sessão
+  const testando = new Set(); // ids com teste em andamento (o botão fica desligado mesmo se a tela redesenhar)
+  function erroDaFonte(nome, e) {
+    const t = String(e || "");
+    if (t === "espere") return "Teste feito há pouco. Para poupar a sua cota, o próximo fica liberado em alguns segundos.";
+    if (/HTTP 40[13]/.test(t)) return nome + " recusou a chave. Confira se copiou a chave inteira.";
+    if (/HTTP 429/.test(t)) return nome + " diz que a cota da sua chave acabou por agora.";
+    if (/HTTP 402/.test(t)) return nome + " diz que o plano da sua chave não inclui esta consulta.";
+    if (/lista esperada|não veio|preço ausente|hora ausente/.test(t)) return nome + " respondeu, mas sem a cotação de teste.";
+    return "Não consegui falar com " + nome + " agora (" + t + ").";
+  }
+  /** Anúncio para leitor de tela: uma região fixa, fora do quadro que é redesenhado. */
+  function anunciar(texto) {
+    let r = document.getElementById("tw-fontes-anuncio");
+    if (!r) { r = elem("p", { id: "tw-fontes-anuncio", role: "status", classe: "sr", estilo: "position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap" }); document.body.append(r); }
+    r.textContent = "";
+    setTimeout(() => { r.textContent = texto; }, 50);
+  }
+  function quadroFontes() {
+    if (!usuario || !ST.real || ST.r !== "dados") return;
+    const caixa = document.getElementById("tw-fontes");
+    if (!caixa || caixa.dataset.cheio) return;
+    caixa.dataset.cheio = "1";
+    if (fontesMotor === null) lerFontes();
+    preencherFontes(caixa);
+  }
+  function lerFontes() {
+    fontesMotor = "carregando";
+    api("GET", "/api/fontes").then((j) => { fontesMotor = Array.isArray(j.fontes) ? j.fontes : "erro"; }).catch(() => { fontesMotor = "erro"; })
+      .then(() => { const c = document.getElementById("tw-fontes"); if (c) preencherFontes(c); });
+  }
+  function preencherFontes(caixa, focoDepois) {
+    // O que a pessoa estava digitando e onde estava o foco sobrevivem ao redesenho.
+    const ativo = document.activeElement && caixa.contains(document.activeElement) ? document.activeElement : null;
+    const foco = focoDepois || (ativo && (ativo.id ? "#" + ativo.id : ativo.dataset.acao ? "[data-acao='" + ativo.dataset.acao + "']" : null));
+    const digitado = fonteAberta ? (caixa.querySelector("#tw-chave-" + fonteAberta) || {}).value || "" : "";
+    if (fontesMotor === "carregando" || fontesMotor === null) {
+      caixa.replaceChildren(elem("p", { classe: "sub small", estilo: "padding:4px 0 14px", texto: "Carregando as fontes…" }));
+      return;
+    }
+    const linhas = [];
+    if (fontesMotor === "erro") {
+      // Sem a lista não dá para dizer se a pessoa tem chave: não mostra "sem chave" para quem tem.
+      linhas.push(elem("div", { classe: "banner", estilo: "margin:6px 0 12px;align-items:center;justify-content:space-between;flex-wrap:wrap" },
+        elem("span", { texto: "Não consegui ler as suas fontes agora. As chaves guardadas continuam lá." }),
+        botao("Tentar de novo", () => { lerFontes(); preencherFontes(caixa); anunciar("Carregando as fontes."); }, "btn sm")));
+    } else {
+      for (const f of FONTES_CHAVE) linhas.push(...linhaDaFonte(f, caixa, digitado));
+    }
+    for (const [nome, faz] of FONTES_ABERTAS) {
+      linhas.push(elem("div", { classe: "sw" }, elem("div", {},
+        elem("div", { classe: "t" }, elem("span", { classe: "hl ok", "aria-hidden": "true" }), nome),
+        elem("div", { classe: "d", texto: faz }))));
+    }
+    linhas.push(elem("p", { classe: "note", estilo: "padding:10px 0 14px", texto: "As chaves ficam cifradas no seu perfil, só servem às suas consultas e nunca voltam para a tela. Quem cobra a cota é a própria fonte: o Koiward não paga nem repassa esses dados." }));
+    caixa.replaceChildren(...linhas);
+    if (foco) focar(caixa, foco);
+  }
+  function linhaDaFonte(f, caixa, digitado) {
+    const l = fontesMotor.find((x) => x.id === f.id);
+    const tem = !!(l && l.temChave);
+    const teste = testes[f.id];
+    const cor = !tem ? "idle" : teste ? (teste.ok ? "ok" : "bad") : l.estado === "aberto" ? "bad" : "ok";
+    const situacao = testando.has(f.id) ? "Testando…" : !tem ? f.sem : teste ? teste.texto : l.estado === "aberto" ? "Ligada, mas sem responder nas últimas consultas." : "Ligada.";
+    const aberto = fonteAberta === f.id;
+    const acoes = elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" });
+    const abrir = () => { fonteAberta = f.id; preencherFontes(caixa, "#tw-chave-" + f.id); };
+    if (tem) {
+      const b = botao(testando.has(f.id) ? "Testando…" : "Testar agora", () => testarFonte(f), "btn sm");
+      b.dataset.acao = "testar-" + f.id;
+      b.disabled = testando.has(f.id);
+      acoes.append(b);
+      if (!aberto) { const t = botao("Trocar a chave", abrir, "btn sm q"); t.dataset.acao = "abrir-" + f.id; acoes.append(t); }
+    } else if (!aberto) {
+      const c = botao("Colar chave", abrir, "btn sm pri");
+      c.dataset.acao = "abrir-" + f.id;
+      acoes.append(c);
+    }
+    const linha = elem("div", { classe: "sw", estilo: "display:block" + (aberto ? ";border-bottom:0;padding-bottom:4px" : "") },
+      elem("h3", { classe: "t", estilo: "font-size:inherit;margin:0" }, elem("span", { classe: "hl " + cor, "aria-hidden": "true" }), f.nome),
+      elem("div", { classe: "d", texto: f.faz }),
+      elem("div", { classe: "d", estilo: "margin-top:4px;color:var(" + (cor === "bad" ? "--dn" : cor === "ok" ? "--ink" : "--mute") + ")", texto: situacao }),
+      acoes.childElementCount ? acoes : null);
+    return aberto ? [linha, formularioChave(f, tem, caixa, digitado)] : [linha];
+  }
+  function formularioChave(f, tem, caixa, digitado) {
+    const id = "tw-chave-" + f.id;
+    const campo = elem("input", { id, type: "password", autocomplete: "off", spellcheck: "false", autocapitalize: "off", classe: "inp",
+      placeholder: tem ? "Nova chave" : "Cole a chave aqui", "aria-describedby": id + "-ajuda " + id + "-erro" });
+    campo.value = digitado || "";
+    const erroCampo = elem("p", { id: id + "-erro", classe: "small", role: "alert", estilo: "color:var(--dn);margin:6px 0 0" });
+    const rotulo = tem ? "Trocar e testar" : "Guardar e testar";
+    const guardar = botao(rotulo, async (ev) => {
+      const b = ev.currentTarget;
+      const chave = campo.value.trim();
+      if (!f.valida.test(chave)) { erroCampo.textContent = "Isso não parece uma chave da " + f.nome + ". Copie de novo, sem espaços."; campo.setAttribute("aria-invalid", "true"); campo.focus(); return; }
+      b.disabled = true; b.textContent = "Guardando…";
+      try { await api("POST", "/api/fontes", { catalogo: f.id, chave }); }
+      catch (e) { b.disabled = false; b.textContent = rotulo; erroCampo.textContent = "O motor não guardou: " + e.message; return; }
+      campo.value = "";
+      fonteAberta = null; delete testes[f.id];
+      fontesMotor = (Array.isArray(fontesMotor) ? fontesMotor.filter((x) => x.id !== f.id) : []).concat([{ id: f.id, temChave: true, estado: "fechado" }]);
+      await testarFonte(f);
+      depoisDeLigar(f, true);
+    }, "btn sm pri");
+    guardar.dataset.acao = "guardar-" + f.id;
+    campo.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); guardar.click(); } });
+    const linhaBotoes = elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" }, guardar,
+      botao("Cancelar", () => { fonteAberta = null; preencherFontes(caixa, "[data-acao='abrir-" + f.id + "']"); }, "btn sm q"));
+    if (tem) {
+      const tirar = botao("Tirar a chave", async (ev) => {
+        const b = ev.currentTarget;
+        if (!window.confirm("Tirar a chave da " + f.nome + "? " + f.sem)) return;
+        b.disabled = true;
+        try { await api("DELETE", "/api/fontes/" + f.id); }
+        catch (e) { b.disabled = false; toast("Não consegui tirar: " + e.message); return; }
+        fonteAberta = null; delete testes[f.id];
+        fontesMotor = (Array.isArray(fontesMotor) ? fontesMotor : []).filter((x) => x.id !== f.id);
+        preencherFontes(caixa, "[data-acao='abrir-" + f.id + "']");
+        anunciar("Chave da " + f.nome + " tirada.");
+        depoisDeLigar(f, false);
+      }, "btn sm q");
+      tirar.style.color = "var(--dn)";
+      linhaBotoes.append(tirar);
+    }
+    const ajuda = elem("p", { id: id + "-ajuda", classe: "d", estilo: "margin-top:6px" }, f.como + " ",
+      elem("a", { href: f.link, target: "_blank", rel: "noopener noreferrer", texto: "Abrir " + new URL(f.link).hostname.replace(/^www\./, "") }));
+    return elem("div", { classe: "sw", estilo: "display:block" },
+      elem("label", { classe: "field", for: id, estilo: "margin-bottom:0" }, elem("span", { texto: "Chave da " + f.nome }), campo),
+      ajuda, erroCampo, linhaBotoes);
+  }
+  async function testarFonte(f) {
+    if (testando.has(f.id)) return;
+    testando.add(f.id);
+    const redesenhar = () => { const c = document.getElementById("tw-fontes"); if (c) preencherFontes(c); };
+    redesenhar();
+    anunciar("Testando a chave da " + f.nome + ".");
+    let r;
+    try { r = await api("POST", "/api/fontes/testar", { id: f.id }); }
+    catch (e) { r = { ok: false, erro: e.message }; }
+    testando.delete(f.id);
+    const valor = (v, m) => (m === "BRL" ? brl(v) : "US$ " + Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    const quando = (iso) => { if (!iso) return ""; const d = new Date(iso); return ", de " + d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+    // "Espere" não apaga o resultado anterior: só avisa.
+    if (r.erro === "espere") { anunciar(erroDaFonte(f.nome, "espere")); toast(erroDaFonte(f.nome, "espere")); redesenhar(); return; }
+    testes[f.id] = r.ok
+      ? { ok: true, texto: "Funcionando: " + String(r.ativo).replace(/-USD$/, "") + " a " + valor(r.preco, r.moeda) + quando(r.hora) + "." }
+      : { ok: false, texto: erroDaFonte(f.nome, r.erro) };
+    redesenhar();
+    anunciar(f.nome + ": " + testes[f.id].texto);
+  }
+  /** Com fonte nova (ou sem ela), o que dependia dela é buscado de novo. */
+  function depoisDeLigar(f, ligada) {
+    if (f.id === "brapi-cotacao") { agendaProv = null; historico = null; disciplina = null; }
+    if (f.id === "coingecko-usd") temChaveCripto = ligada;
+    carregar();
+  }
+
   // ---------- apagar a conta inteira (em Ajustes) ----------
   // Apaga no motor tudo o que é da pessoa (carteira, chaves, alertas, avisos, conexões de IA,
   // parte social) e depois o login dela no Firebase. Confirmação forte: digitar APAGAR.
@@ -1511,7 +1885,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
@@ -1566,6 +1940,8 @@
     const instancia = mod.getAuth(app.initializeApp(fb));
     auth = { mod, instancia };
     mod.onAuthStateChanged(instancia, (u) => {
+      // Outra pessoa entrou (em outra aba, sem recarregar): começa do zero, nada da anterior segue na memória.
+      if (usuario && u && u.uid !== usuario.uid) { location.reload(); return; }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
       else { ST.state = "login"; render(); mostrarFaixa(""); }
@@ -1589,7 +1965,12 @@
       catch (e) { if (e.code !== "auth/popup-closed-by-user") toast("O login não deu certo: " + (e.code || e.message)); }
       return;
     }
-    if ("logout" in d && usuario) { ev.stopImmediatePropagation(); await auth.mod.signOut(auth.instancia); location.reload(); return; }
+    if ("logout" in d && usuario) {
+      ev.stopImmediatePropagation();
+      // As listas ficam guardadas na conta; o aparelho não guarda as de quem saiu.
+      if (listasPedidas === listasNaConta) { ls.tirar(LS_LISTAS); ls.tirar(LS_DONO); ls.tirar(LS_PENDENTE); }
+      await auth.mod.signOut(auth.instancia); location.reload(); return;
+    }
     if (!usuario) return; // sem login, o protótipo segue sozinho, só neste aparelho
 
     if (d.saved === "Operação lançada") {

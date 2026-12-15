@@ -26,6 +26,7 @@ import { eventosDaBrapi, agenda as agendaDoAtivo } from "../motor/agenda-provent
 import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao } from "../motor/declaracao.js";
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
+import { simularVenda } from "../motor/simular-venda.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
 const SEG = 1000;
@@ -48,6 +49,8 @@ export class Coordenador {
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS dono (uid TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS fontes_pessoa (id TEXT PRIMARY KEY, ficha TEXT NOT NULL, chave TEXT);
+      CREATE TABLE IF NOT EXISTS listas (id TEXT PRIMARY KEY, nome TEXT NOT NULL, cor TEXT NOT NULL, ordem INTEGER NOT NULL, itens TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS listas_versao (id INTEGER PRIMARY KEY CHECK (id = 1), versao INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS ia_pessoa (id INTEGER PRIMARY KEY CHECK (id = 1), provedor TEXT NOT NULL, modelo TEXT NOT NULL, chave TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS posicoes (ativo TEXT PRIMARY KEY, quantidade REAL NOT NULL, preco_medio REAL NOT NULL, moeda TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS lancamentos (id INTEGER PRIMARY KEY, ativo TEXT NOT NULL, tipo TEXT NOT NULL, quantidade REAL NOT NULL,
@@ -182,12 +185,16 @@ export class Coordenador {
     if (metodo === "GET" && (m = p.match(/^\/api\/cotacao\/([^/]+)$/))) return this.cotacao(decodeURIComponent(m[1]).toUpperCase());
     if (metodo === "POST" && p === "/api/fontes") return this.salvarFonte(corpo);
     if (metodo === "GET" && p === "/api/fontes") return this.listarFontes();
+    if (metodo === "POST" && p === "/api/fontes/testar") return this.testarFonte(corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/fontes\/([a-z0-9-]{1,60})$/))) return this.tirarFonte(m[1]);
     if (metodo === "POST" && p === "/api/ia") return this.salvarIA(corpo);
     if (metodo === "GET" && p === "/api/alertas") return { alertas: this.listarAlertas() };
     if (metodo === "POST" && p === "/api/alertas") return this.criarAlerta(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/alertas\/([^/]+)$/))) { this.motor().alertas.apagar(decodeURIComponent(m[1])); return { ok: true }; }
     if (metodo === "GET" && p === "/api/posicoes") return this.posicoesDa(url.searchParams.get("carteira"));
     if (metodo === "GET" && p === "/api/carteiras") return { carteiras: this.listarCarteiras() };
+    if (metodo === "GET" && p === "/api/listas") return { listas: this.listarListas(), versao: this.versaoListas() };
+    if (metodo === "PUT" && p === "/api/listas") return this.guardarListas(corpo);
     if (metodo === "GET" && p === "/api/exportar") return this.exportar();
     if (metodo === "GET" && p === "/api/espelho") return this.espelho();
     if (metodo === "GET" && p === "/api/disciplina") return this.disciplina(url.searchParams.get("alvos"));
@@ -204,6 +211,7 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/lancamentos") return this.eDepois(await this.lancar(corpo, "app"));
     if (metodo === "GET" && p === "/api/ir") return this.imposto();
     if (metodo === "POST" && p === "/api/darf/pago") return this.marcarDarf(corpo);
+    if (metodo === "POST" && p === "/api/simular-venda") return this.simular(corpo);
     if (metodo === "GET" && p === "/api/declaracao") return this.declaracao(url.searchParams.get("ano"));
     if (metodo === "GET" && p === "/api/proventos") return this.listarProventos();
     if (metodo === "GET" && p === "/api/proventos/agenda") return this.agendaProventos();
@@ -261,9 +269,47 @@ export class Coordenador {
     this.sql.exec("INSERT INTO fontes_pessoa (id, ficha, chave) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET ficha = excluded.ficha, chave = COALESCE(excluded.chave, fontes_pessoa.chave)",
       f.id, JSON.stringify(f), cifrada);
     this.mercado = null; // remonta o motor com a fonte nova
+    this.ultimoTeste?.delete(f.id); // chave nova: o teste logo depois de guardar sempre vale
     this.clientesMcp = null; // e abre de novo as conversas MCP (a chave pode ter mudado)
     this.sql.exec("DELETE FROM mcp_aprovadas WHERE fonte = ?", f.id); // salvar de novo = aprovar a definição atual
     return { ok: true, id: f.id, quarentena: !CATALOGO.has(f.id) };
+  }
+
+  /**
+   * Testa a fonte da pessoa com o ativo de teste da ficha (o "canário"), sem passar pelo
+   * roteador nem pelo cache: gasta uma consulta da cota dela e diz se a chave funciona.
+   */
+  async testarFonte({ id } = {}) {
+    if (this.concessao) throw erro(403, "as fontes só são testadas pelo próprio app");
+    const l = this.sql.exec("SELECT ficha FROM fontes_pessoa WHERE id = ?", String(id ?? "")).toArray()[0];
+    if (!l) throw erro(404, "fonte não ligada");
+    const ficha = fichaDaPessoa(JSON.parse(l.ficha), this.uid);
+    const ativo = ficha.canario?.[0];
+    if (!ativo || ficha.tipo !== "http") return { ok: false, erro: "esta fonte não tem ativo de teste" };
+    // Um teste por fonte a cada 20 s: cada teste gasta uma consulta da cota grátis da pessoa.
+    this.ultimoTeste ??= new Map();
+    const espera = 20_000 - (this.agora() - (this.ultimoTeste.get(ficha.id) ?? -Infinity));
+    if (espera > 0) return { ok: false, ativo, erro: "espere", esperarMs: espera };
+    this.ultimoTeste.set(ficha.id, this.agora());
+    const chave = await this.chave(ficha.id);
+    try {
+      const r = await executarFicha(ficha, ativo, { chave, fetch: this.fetchExterno, agora: this.agora() });
+      return { ok: true, ativo, preco: r.preco, moeda: r.moeda ?? null, hora: r.tsBolsa ? new Date(r.tsBolsa).toISOString() : null };
+    } catch (e) {
+      return { ok: false, ativo, erro: mascarar(e.message, chave ? [chave] : []) };
+    }
+  }
+
+  /** Tira a fonte e apaga a chave dela. Fontes do catálogo podem ser ligadas de novo a qualquer hora. */
+  tirarFonte(id) {
+    if (this.concessao) throw erro(403, "as fontes só são tiradas pelo próprio app");
+    const existia = this.sql.exec("SELECT id FROM fontes_pessoa WHERE id = ?", id).toArray().length > 0;
+    this.sql.exec("DELETE FROM fontes_pessoa WHERE id = ?", id);
+    this.ultimoTeste?.delete(id);
+    this.sql.exec("DELETE FROM mcp_aprovadas WHERE fonte = ?", id);
+    this.mercado = null;
+    this.clientesMcp = null;
+    return { ok: true, existia };
   }
 
   listarFontes() {
@@ -420,6 +466,46 @@ export class Coordenador {
   // --- carteira ---------------------------------------------------------------------------
 
   /** Tudo o que a pessoa guardou no Koiward, para levar embora (planilha ou CSV). Chaves e segredos ficam de fora. */
+  // --- listas de acompanhamento ----------------------------------------------------------
+  // Ativos que a pessoa segue sem ter. Guardadas aqui para aparecerem em todo aparelho dela.
+
+  listarListas() {
+    return this.sql.exec("SELECT id, nome, cor, itens FROM listas ORDER BY ordem").toArray().map((l) => ({ ...l, itens: JSON.parse(l.itens) }));
+  }
+
+  versaoListas() {
+    return this.sql.exec("SELECT versao FROM listas_versao WHERE id = 1").toArray()[0]?.versao ?? 0;
+  }
+
+  /**
+   * Troca todas as listas de uma vez (o app manda o estado inteiro depois de cada mudança).
+   * "base" é a versão que o aparelho leu: se outro aparelho mudou as listas depois, responde
+   * 409 e o aparelho relê, em vez de apagar o que o outro fez.
+   */
+  guardarListas({ listas, base } = {}) {
+    if (!Array.isArray(listas) || listas.length > 20) throw erro(400, "mande de 0 a 20 listas");
+    if (!Number.isInteger(base)) throw erro(400, "falta a versão das listas que o aparelho leu");
+    if (base !== this.versaoListas()) throw erro(409, "as listas mudaram em outro aparelho");
+    const CORES = new Set(["var(--sig)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--dn)"]);
+    const vistas = new Set();
+    const limpas = listas.map((l, i) => {
+      const id = String(l?.id ?? "");
+      if (!/^(fav|acomp|comprar|l-[a-z0-9]{4,20})$/.test(id) || vistas.has(id)) throw erro(400, "lista com id inválido ou repetido");
+      vistas.add(id);
+      const nome = String(l.nome ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 40);
+      if (!nome) throw erro(400, "lista sem nome");
+      if (!Array.isArray(l.itens) || l.itens.length > 300) throw erro(400, "cada lista vai até 300 ativos");
+      // Código que o motor não cota fica de fora sozinho; a lista não é recusada por um item.
+      const itens = [...new Set(l.itens.map((t) => String(t).toUpperCase()).filter((t) => /^[A-Z0-9.\-^=_]{1,24}$/.test(t)))];
+      return { id, nome, cor: CORES.has(l.cor) ? l.cor : "var(--c2)", ordem: i, itens };
+    });
+    const versao = base + 1;
+    this.sql.exec("DELETE FROM listas");
+    for (const l of limpas) this.sql.exec("INSERT INTO listas (id, nome, cor, ordem, itens) VALUES (?, ?, ?, ?, ?)", l.id, l.nome, l.cor, l.ordem, JSON.stringify(l.itens));
+    this.sql.exec("INSERT INTO listas_versao (id, versao) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET versao = excluded.versao", versao);
+    return { ok: true, versao, listas: this.listarListas() };
+  }
+
   exportar() {
     return {
       geradoEm: new Date(this.agora()).toISOString(),
@@ -430,6 +516,7 @@ export class Coordenador {
       carteiras: this.listarCarteiras(),
       historico: this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray(),
       alertas: this.listarAlertas(),
+      listas: this.listarListas(),
     };
   }
 
@@ -1011,6 +1098,19 @@ export class Coordenador {
     await this.guardarLembretes(darfs);
     return { ...apuracao, darfs, isencaoDoMes: isencaoDoMes(apuracao, hoje),
       aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
+  }
+
+  /** O que muda no imposto se a pessoa vender hoje. Não grava nada. */
+  async simular(corpo) {
+    const ativo = String(corpo?.ativo ?? "").trim().toUpperCase();
+    if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
+    const hoje = this.hojeBr();
+    const lancamentos = this.listarLancamentos();
+    const venda = { ativo, quantidade: Number(corpo.quantidade), preco: Number(corpo.preco), taxas: corpo.taxas == null ? 0 : Number(corpo.taxas), data: hoje };
+    const ptax = await this.ptaxDas([...lancamentos, { moeda: lancamentos.find((l) => l.ativo === ativo)?.moeda ?? "BRL", data: hoje }]);
+    const r = simularVenda(lancamentos, venda, { classes: this.classesSalvas(), ptax });
+    if (r.erro) throw erro(400, r.erro);
+    return r;
   }
 
   /** Depois de mudar lançamentos ou classes: refaz os DARFs e os lembretes, e só então responde. */
