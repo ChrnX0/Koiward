@@ -271,6 +271,15 @@ const CENAS = [
     conferir((await lim()) === "28", "Desfazer volta o alerta para R$ 28,00");
     const l = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos?ativo=PETR4');return JSON.stringify(r.lancamentos.map(x=>x.quantidade))");
     conferir(l === "[100]", "e o desdobramento também (" + l + ")"); }],
+  ["25-guardiao-colar", async () => { await p.js("location.hash='dados'"); await espera(2500);
+    await p.js("const c=document.getElementById('tw-guardiao-cod');c.focus();c.value='Criei um convite para você acompanhar a minha carteira no Koiward, só lendo. Use o código kg-ab23-cd34-ef56 até amanhã.';c.dispatchEvent(new Event('paste',{bubbles:true}))"); await espera(300);
+    conferir((await valor("#tw-guardiao-cod")) === "KG-AB23-CD34-EF56", "colar a mensagem inteira do convite deixa só o código");
+    await p.js("const c=document.getElementById('tw-guardiao-cod');c.value='abc';document.querySelector('#tw-guardiao-cod').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))"); await espera(400);
+    conferir((await p.js("return document.querySelector('.kw-dica.erro')?.textContent||''")).includes("formato KG-"), "código errado mostra o erro no próprio campo"); }],
+  ["26-estresse-sinal", async () => { await p.js("location.hash='carteira'"); await espera(2500);
+    const id = await p.js("const i=document.querySelector('#tw-estresse input');i.value='30';i.dispatchEvent(new Event('input',{bubbles:true}));return i.id");
+    await p.js("document.querySelector('#tw-estresse .btn.q[aria-label^=\"Trocar\"]').click()"); await espera(300);
+    conferir((await valor("#" + id)) === "-30", "o botão ± troca 30 por −30 sem procurar o sinal no teclado"); }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];

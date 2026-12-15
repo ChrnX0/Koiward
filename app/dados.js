@@ -157,6 +157,8 @@
         temChaveCripto = fontes.some((f) => f.id === "coingecko-usd" && f.temChave);
         fontesMotor = fontes; // Ajustes > Fontes de dados mostra o mesmo estado
       }
+      // O último aporte fica no aparelho; só vale para a mesma conta que o digitou.
+      if (ST.cfg && ST.cfg.aporteDono !== usuario.uid) { ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = usuario.uid; if (window.TW.save) window.TW.save(); }
       if (typeof ST.ativarReal === "function") ST.ativarReal(); // tira tudo que é exemplo
       ir = null; // lançamentos podem ter mudado: o imposto é recalculado na próxima vez
       for (const k of Object.keys(POS)) delete POS[k];
@@ -926,7 +928,16 @@
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Marcar como pago o DARF " + d.codigo + " de " + mesNome(d.mes));
         const quando = d.vencido ? "venceu em " + dataBr(d.vence) : d.diasAte === 0 ? "vence hoje" : "vence em " + dataBr(d.vence) + (d.diasAte <= 7 ? " (" + d.diasAte + (d.diasAte > 1 ? " dias)" : " dia)") : "");
-        const l = linha("DARF " + d.codigo + " · " + mesNome(d.mes), d.oQue + " · " + quando, brl(d.valor), d.diferenca ? "falta: o valor do mês subiu depois que você marcou como pago" : null, pago);
+        // Os campos que o Sicalc pede, prontos para colar (período de apuração = último dia do mês).
+        const [ano, mm] = d.mes.split("-").map(Number), fimMes = new Date(Date.UTC(ano, mm, 0)).getUTCDate();
+        const dadosDarf = "Código da receita: " + d.codigo + "\nPeríodo de apuração: " + String(fimMes).padStart(2, "0") + "/" + String(mm).padStart(2, "0") + "/" + ano +
+          "\nVencimento: " + dataBr(d.vence) + "\nValor do principal: " + brl(d.valor);
+        const copiar = botao("Copiar dados", async () => {
+          try { await navigator.clipboard.writeText(dadosDarf); toast("Dados do DARF " + d.codigo + " copiados: código, período, vencimento e valor."); }
+          catch { toast("Não consegui copiar. " + dadosDarf.replace(/\n/g, "; ") + "."); }
+        }, "btn sm q", "Copiar os dados do DARF " + d.codigo + " de " + mesNome(d.mes) + " para o Sicalc");
+        const acoes = elem("div", { classe: "row", estilo: "gap:4px;flex-wrap:wrap;justify-content:flex-end" }, copiar, pago);
+        const l = linha("DARF " + d.codigo + " · " + mesNome(d.mes), d.oQue + " · " + quando, brl(d.valor), d.diferenca ? "falta: o valor do mês subiu depois que você marcou como pago" : null, acoes);
         if (d.vencido) l.querySelector(".sub")?.classList.add("dn");
         lista.append(l);
       }
@@ -1026,10 +1037,20 @@
       " Os que já estiverem no Koiward não entram de novo.";
     if (!(await window.KW.confirmar({ titulo: "Importar " + lista.length + " proventos?", texto: msg, botao: "Importar " + lista.length }))) return;
     const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "b3", carteira: carteiraDeLancar() });
-    toast(r.importados + " proventos importados" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
+    toast(r.importados + " proventos importados" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".", desfazerProventos(r.ids));
     proventos = null; historico = null; esquecerResumo();
     render();
   }
+
+  /** Desfazer de proventos lançados juntos: uma ida só ao motor, com os ids que o lote devolveu. */
+  const desfazerProventos = (ids) => (ids && ids.length ? async () => {
+    try {
+      const r = await api("POST", "/api/proventos/apagar", { ids });
+      const n = r.apagados || 0;
+      toast((n > 1 ? "Desfeito: " + n + " proventos saíram." : n ? "Desfeito: o provento saiu." : "Nada a desfazer: esses proventos já tinham saído.") + (n && r.jaTinhamSaido ? " " + r.jaTinhamSaido + " já tinham saído antes." : ""));
+    } catch (e) { toast("Não consegui desfazer: " + e.message); }
+    finally { agendaProv = null; proventos = null; historico = null; esquecerResumo(); render(); }
+  } : null);
 
   function quadroProventos() {
     if (!usuario || !ST.real || ST.r !== "carteira") return;
@@ -1955,7 +1976,9 @@
     if (c) preencherResumo(c, c.contains(document.activeElement) && document.activeElement.id ? "#" + CSS.escape(document.activeElement.id) : null);
   }
   const sinalBrl = (v) => (v > 0.004 ? "+" : v < -0.004 ? "−" : "") + brl(Math.abs(v));
+  let geracaoAvisoResumo = 0; // cada desenho do resumo invalida uma escolha de aviso ainda em andamento
   function preencherResumo(caixa, foco, chegou) {
+    geracaoAvisoResumo++;
     const r = resumoCache[resumoPeriodo];
     if (r === undefined) { lerResumo(resumoPeriodo); return preencherResumo(caixa, foco); }
     const titulo = elem("h2", { id: "tw-resumo-t", tabindex: "-1", texto: resumoPeriodo === "semana" ? "Resumo dos últimos 7 dias" : "Resumo dos últimos 30 dias" });
@@ -1992,9 +2015,18 @@
           [["desligado", "Não"], ["semanal", "Toda segunda"], ["mensal", "Todo dia 1"]].map(([id, rot]) => elem("button", { type: "button", id: "tw-resumo-av-" + id, "aria-pressed": String(id === freq), texto: rot,
             onclick: async (ev) => {
               if (id === freq) return;
-              ev.currentTarget.disabled = true;
+              const grupo = ev.currentTarget.parentElement;
+              for (const b of grupo.querySelectorAll("button")) b.disabled = true; // uma escolha por vez
+              const g = ++geracaoAvisoResumo;
+              // Primeiro o aparelho (o pedido de permissão precisa vir do toque), depois a escolha no motor.
+              const push = id === "desligado" ? "ok" : await garantirPush();
+              if (g !== geracaoAvisoResumo) { toast("O resumo foi atualizado no meio. Toque de novo na escolha do aviso."); return; } // não grava uma escolha velha
               try {
                 await api("POST", "/api/resumo/aviso", { frequencia: id });
+                if (push === "pendente") toast("Guardei a escolha. Para receber neste aparelho, aceite os avisos quando o navegador perguntar.");
+                else if (push === "negado") toast("Guardei a escolha, mas os avisos estão bloqueados neste navegador. Libere nas permissões do site para receber aqui.");
+                else if (push === "sem") toast("Guardei a escolha. Este navegador não recebe avisos; eles chegam nos aparelhos em que você ligou.");
+                else if (push === "erro") toast("Guardei a escolha, mas não consegui ligar os avisos neste aparelho agora.");
                 for (const k of Object.keys(resumoCache)) if (resumoCache[k] && resumoCache[k].aviso) resumoCache[k].aviso = { frequencia: id };
                 preencherResumo(caixa, "#tw-resumo-av-" + id);
                 anunciar(id === "desligado" ? "Aviso do resumo desligado." : id === "semanal" ? "O aviso chega toda segunda às 8h." : "O aviso chega todo dia 1 às 8h.");
@@ -2197,11 +2229,14 @@
     const campos = {};
     const campo = (k, rotulo, dica, passo) => {
       const id = "tw-filtro-" + k;
-      const inp = elem("input", { id, type: "text", inputmode: "decimal", value: filtroCrit[k], placeholder: "qualquer", autocomplete: "off", estilo: "width:100%", "aria-describedby": dica ? id + "-d" : null });
+      const inp = elem("input", { id, type: "text", inputmode: "decimal", enterkeyhint: "done", value: filtroCrit[k], placeholder: "qualquer", autocomplete: "off", estilo: "width:100%", "aria-describedby": dica ? id + "-d" : null });
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } });
       inp.addEventListener("input", () => {
-        // Aceita vírgula ou ponto; o que ainda não é número ("-", "0,") fica no campo e não filtra.
-        const v = inp.value.trim().replace(",", ".");
+        // Aceita vírgula ou ponto e o "%" no fim; o que ainda não é número ("-", "0,") fica no campo e não filtra.
+        const v = inp.value.trim().replace(/\s*%$/, "").replace(",", ".");
         filtroCrit[k] = v === "" || isNaN(+v) ? "" : String(+v);
+        const parcial = /^-?$|^-?\d+[.]$/.test(v);
+        if (v !== "" && isNaN(+v) && !parcial) inp.setAttribute("aria-invalid", "true"); else inp.removeAttribute("aria-invalid");
         mudou();
       });
       campos[k] = inp;
@@ -2861,7 +2896,15 @@
         estresse.sel = "seu"; marcar(); desenhar(true);
       });
       campos[k] = input;
-      grade.append(elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: rotulo + " (%)" }), input));
+      input.setAttribute("enterkeyhint", "done");
+      // Teclado numérico do celular nem sempre tem o sinal de menos: um toque troca subida por queda.
+      const sinal = elem("button", { type: "button", classe: "btn sm q", texto: "±", "aria-label": "Trocar entre subida e queda em " + rotulo, estilo: "flex:none;min-width:44px" });
+      sinal.addEventListener("click", () => {
+        const v = input.value.trim().replace(/[\u2010-\u2015\u2212\uFE63\uFF0D]/g, "-");
+        input.value = v.startsWith("-") ? v.slice(1) : v === "" || v === "0" ? "-" : "-" + v.replace(/^\+/, "");
+        input.dispatchEvent(new Event("input", { bubbles: true })); input.focus();
+      });
+      grade.append(elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: rotulo + " (%)" }), elem("div", { classe: "row", estilo: "gap:6px" }, input, sinal)));
     }
     caixa.replaceChildren(
       elem("div", { classe: "hd" }, elem("h2", { id: "tw-estresse-t", texto: "E se o mercado cair?" }), elem("span", { classe: "lbl", texto: "cenário hipotético" })),
@@ -3501,7 +3544,7 @@
           const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi" });
           const varias = new Set(lista.map((x) => x.carteira)).size > 1;
           agendaProv = null; proventos = null; historico = null; esquecerResumo(); render();
-          toast("Proventos lançados" + (varias ? ", cada um na carteira que tinha o ativo" : "") + (r.repetidos ? ". " + r.repetidos + (r.repetidos > 1 ? " já estavam lançados" : " já estava lançado") : "") + ".");
+          toast("Proventos lançados" + (varias ? ", cada um na carteira que tinha o ativo" : "") + (r.repetidos ? ". " + r.repetidos + (r.repetidos > 1 ? " já estavam lançados" : " já estava lançado") : "") + ".", desfazerProventos(r.ids));
         }
         catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
       }, "btn sm pri");
@@ -4355,10 +4398,12 @@
       if (ativos < 3 && !codigoNovo) {
         const nome = elem("input", { id: "tw-guardiao-nome", autocomplete: "off", maxlength: "40", value: (usuario.displayName || "").split(" ").slice(0, 2).join(" ") });
         const criar = botao("Criar convite", async () => {
-          if (!nome.value.trim()) { toast("Diga como você quer aparecer."); nome.focus(); return; }
+          if (!nome.value.trim()) { if (window.KW) window.KW.erroNoCampo("tw-guardiao-nome", "Diga como você quer aparecer."); else toast("Diga como você quer aparecer."); return; }
           const r = await acaoGuardiao(criar, () => api("POST", "/api/guardiao/convite", { nome: nome.value }), "h2");
           if (r && r.codigo) { codigoNovo = { codigo: r.codigo, expira: r.expira }; const c = document.getElementById("tw-guardiao"); if (c) preencherGuardiao(c); }
         }, "btn sm");
+        nome.setAttribute("enterkeyhint", "go");
+        nome.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); criar.click(); } });
         filhos.push(elem("div", { estilo: "display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:12px" },
           elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: "Como você quer aparecer para quem vai acompanhar" }), nome), criar));
       } else if (!codigoNovo) filhos.push(nota("Até 3 pessoas por carteira, contando convites em aberto."));
@@ -4392,13 +4437,21 @@
     }
     if (!acompanho?.erro && !(acompanho || []).length) filhos.push(elem("p", { classe: "sub small", texto: "Nenhuma por enquanto." }));
     // Aceitar um código.
-    const cod = elem("input", { id: "tw-guardiao-cod", autocomplete: "off", autocapitalize: "characters", placeholder: "KG-XXXX-XXXX-XXXX", maxlength: "20" });
+    // Sem limite de tamanho: a pessoa pode colar a mensagem inteira do convite, e o código sai dela.
+    const cod = elem("input", { id: "tw-guardiao-cod", autocomplete: "off", autocapitalize: "characters", autocorrect: "off", spellcheck: "false", enterkeyhint: "next", placeholder: "KG-XXXX-XXXX-XXXX ou a mensagem do convite" });
+    // Mesmas letras que o motor usa (sem 0/O, 1/I/L): um código impossível não gasta tentativa.
+    const tirarCodigo = () => { const m = cod.value.match(/\bkg[\s-]*([a-hjkmnp-z2-9]{4})[\s-]*([a-hjkmnp-z2-9]{4})[\s-]*([a-hjkmnp-z2-9]{4})(?![a-z0-9])/i); if (m) cod.value = ("KG-" + m[1] + "-" + m[2] + "-" + m[3]).toUpperCase(); return !!m; };
+    cod.addEventListener("paste", () => setTimeout(tirarCodigo, 0));
+    cod.addEventListener("blur", tirarCodigo);
     const meuNome = elem("input", { id: "tw-guardiao-meu", autocomplete: "off", maxlength: "40", value: (usuario.displayName || "").split(" ").slice(0, 2).join(" ") });
     const aceitar = botao("Aceitar", async () => {
-      if (!/^\s*kg[\s-]*[a-z0-9]{4}[\s-]*[a-z0-9]{4}[\s-]*[a-z0-9]{4}\s*$/i.test(cod.value)) { toast("O código tem o formato KG-XXXX-XXXX-XXXX."); cod.focus(); return; }
+      if (!tirarCodigo()) { if (window.KW) window.KW.erroNoCampo("tw-guardiao-cod", "O código tem o formato KG-XXXX-XXXX-XXXX. Pode colar a mensagem inteira do convite."); else toast("O código tem o formato KG-XXXX-XXXX-XXXX."); return; }
       const r = await acaoGuardiao(aceitar, () => api("POST", "/api/guardiao/aceitar", { codigo: cod.value, nome: meuNome.value }), "h2");
       if (r) toast("Pronto. Falta " + r.nomeDono + " liberar o acesso.");
     }, "btn sm");
+    meuNome.setAttribute("enterkeyhint", "go");
+    cod.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (tirarCodigo()) meuNome.focus(); else aceitar.click(); } });
+    meuNome.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); aceitar.click(); } });
     filhos.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "Recebeu um código? Quem convidou vê o nome abaixo e o e-mail do seu login antes de liberar." }),
       elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;align-items:end;margin-top:8px" },
         elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: "Código" }), cod),
@@ -4547,6 +4600,27 @@
       faixa.hidden = false; // a faixa some quando não há aviso; com o convite, ela aparece
     }).catch(() => {});
   }
+  /** Liga os avisos neste aparelho no mesmo toque em que a pessoa escolheu um aviso (pede a permissão se ainda não pediu). */
+  // Nada aqui pode prender o botão: cada espera tem prazo (o pedido do navegador pode ficar sem resposta).
+  const comPrazo = (p, ms, sobra) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(sobra), ms))]);
+  async function garantirPush() {
+    if (!CFG.vapidPublica || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return "sem";
+    if (Notification.permission === "denied") return "negado";
+    try {
+      if (Notification.permission !== "granted") {
+        const resp = await comPrazo(Notification.requestPermission(), 20000, "default"); // pedido sai já, ainda dentro do toque
+        if (resp === "denied") return "negado";
+        if (resp !== "granted") return "pendente"; // fechou ou ignorou o pedido: não é bloqueio
+      }
+      const insc = await comPrazo((async () => {
+        const reg = await navigator.serviceWorker.ready;
+        return (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(CFG.vapidPublica) }));
+      })(), 8000, null);
+      if (!insc) return "erro";
+      await comPrazo(enviarInscricao(insc), 8000, null);
+      return "ok";
+    } catch { return "erro"; }
+  }
   function enviarInscricao(insc) {
     return api("POST", "/api/push", { inscricao: insc.toJSON() });
   }
@@ -4569,7 +4643,10 @@
       // Outra pessoa entrou (em outra aba, sem recarregar): começa do zero, nada da anterior segue na memória.
       if (usuario && u && u.uid !== usuario.uid) { location.reload(); return; }
       // Quem estava dentro saiu (por aqui ou por fora): um arquivo compartilhado à espera não fica para o próximo.
-      if (usuario && !u) { try { if ("caches" in window) caches.delete("koiward-compartilhado"); } catch { /* segue */ } }
+      if (usuario && !u) {
+        try { if ("caches" in window) caches.delete("koiward-compartilhado"); } catch { /* segue */ }
+        if (ST.cfg) { ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = null; if (window.TW.save) window.TW.save(); }
+      }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
       else { for (const k of Object.keys(resumoCache)) delete resumoCache[k]; simuladas = null; geracaoSim++; cotandoSim.clear(); conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
@@ -4597,7 +4674,7 @@
       ev.stopImmediatePropagation();
       // As listas ficam guardadas na conta; o aparelho não guarda as de quem saiu.
       if (listasPedidas === listasNaConta) { ls.tirar(LS_LISTAS); ls.tirar(LS_DONO); ls.tirar(LS_PENDENTE); }
-      ST.cfg.alvos = null; ST.cfg.tol = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta
+      ST.cfg.alvos = null; ST.cfg.tol = null; ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta; o último aporte é de quem saiu
       try { if ("caches" in window) await caches.delete("koiward-compartilhado"); } catch { /* segue */ }
 
       await auth.mod.signOut(auth.instancia); location.reload(); return;
