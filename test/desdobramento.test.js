@@ -83,7 +83,17 @@ test("alertas depois do desdobramento: só os escolhidos, a zona acompanha, e vo
   // alerta de outro ativo é recusado, sem mexer em nada
   assert.equal((await pedir("POST", "/api/alertas/ajustar", { ativo: "PETR4", de: 1, para: 2, ids: [a2, outro] })).status, 400);
   assert.equal((await lim())[a2], 40);
-  await pedir("POST", "/api/alertas/ajustar", { ativo: "PETR4", de: 2, para: 1, ids: [a1, z] });
+  await pedir("POST", "/api/alertas/ajustar", { ativo: "PETR4", restaurar: r.json.ajustados.map((x) => ({ id: x.id, limite: x.antes })), zona: r.json.zonaAntes });
   l = await lim();
   assert.deepEqual([l[a1], l[z]], [28, 27]);
+  assert.deepEqual((await pedir("GET", "/api/zonas")).json.zonas.map((x) => [x.de, x.ate]), [[25, 27]]);
+});
+
+test("ajustar alertas em 1 para 3 e desfazer volta ao valor exato", async () => {
+  const pedir = coordenador();
+  const a = (await pedir("POST", "/api/alertas", { ativo: "ITUB4", lado: "abaixo", limite: 10 })).json.id;
+  const r = await pedir("POST", "/api/alertas/ajustar", { ativo: "ITUB4", de: 1, para: 3, ids: [a] });
+  assert.equal(r.json.ajustados[0].depois, 3.33333333);
+  await pedir("POST", "/api/alertas/ajustar", { ativo: "ITUB4", restaurar: r.json.ajustados.map((x) => ({ id: x.id, limite: x.antes })) });
+  assert.equal((await pedir("GET", "/api/alertas")).json.alertas.find((x) => x.id === a).limite, 10);
 });
