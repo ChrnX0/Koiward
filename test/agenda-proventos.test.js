@@ -74,3 +74,56 @@ test("motor: /api/proventos/agenda usa a chave da pessoa, guarda por um dia e n�
   await pedir("GET", "/api/proventos/agenda");
   assert.equal(pedidos.filter((u) => u.includes("dividends=true")).length, 1); // guardado por um dia
 });
+
+test("correções da revisão: evento repetido, lançado com outra data ou como juros, 'outro' fora dos 12 meses", () => {
+  const ev = eventosDaBrapi({ dividendsData: { cashDividends: [
+    { paymentDate: "2026-08-20T03:00:00.000Z", rate: 1, label: "JCP", lastDatePrior: "2026-06-01T03:00:00.000Z" },
+    { paymentDate: "2026-08-20T03:00:00.000Z", rate: 1, label: "JCP", lastDatePrior: "2026-06-01T03:00:00.000Z" },
+    { paymentDate: "2026-09-20T03:00:00.000Z", rate: 5, label: "AMORTIZACAO", lastDatePrior: "2026-09-01T03:00:00.000Z" },
+  ] } });
+  assert.equal(ev.length, 2);
+  const base = { ativo: "PETR4", eventos: ev, lancamentos: L, custo: 6500, hoje: "2026-12-15" };
+  assert.equal(agenda({ ...base, lancados: [] }).faltando.length, 2);
+  const a = agenda({ ...base, lancados: [{ tipo: "juros", data: "2026-08-21" }] });
+  assert.equal(a.faltando.length, 1);
+  assert.equal(a.faltando[0].tipo, "outro");
+  assert.equal(a.doze.valor, 200); // só o JCP, com 200 ações hoje
+});
+
+test("motor: chave recusada para no primeiro ativo e não insiste por 6 horas; resposta sem proventos não vira cache", async () => {
+  let agora = Date.UTC(2026, 11, 15, 12);
+  const pedidos = [];
+  let modo = "401";
+  const env = { SEGREDO_COFRE: "c".repeat(40), __relogio: () => agora,
+    __fetch: async (url) => {
+      const u = String(url); pedidos.push(u);
+      if (u.includes("dividends=true")) {
+        if (modo === "401") return { ok: false, status: 401, json: async () => ({}) };
+        return { ok: true, status: 200, json: async () => ({ error: true, message: "limite" }) };
+      }
+      return { ok: true, status: 200, text: async () => JSON.stringify({ value: [] }), json: async () => ({}) };
+    } };
+  const cofre = new Compartilhado({ storage: { sql: criarSqlDeTeste() } }, env);
+  env.COMPARTILHADO = { idFromName: (n) => n, get: () => cofre };
+  const co = new Coordenador({ storage: { sql: criarSqlDeTeste(), setAlarm: async () => {}, deleteAlarm: async () => {} } }, env);
+  const pedir = async (metodo, caminho, corpo) => {
+    const r = await co.fetch(new Request(`https://interno${caminho}`, { method: metodo,
+      headers: { "x-koiward-uid": "ana", "content-type": "application/json" }, body: corpo ? JSON.stringify(corpo) : undefined }));
+    return { status: r.status, json: await r.json() };
+  };
+  for (const a of ["PETR4", "VALE3", "ITUB4"]) await pedir("POST", "/api/lancamentos", { ativo: a, tipo: "compra", quantidade: 10, preco: 30, data: "2026-03-01", moeda: "BRL" });
+  await pedir("POST", "/api/fontes", { catalogo: "brapi-cotacao", chave: "brapi-da-ana" });
+  const conta = () => pedidos.filter((u) => u.includes("dividends=true")).length;
+  const r1 = (await pedir("GET", "/api/proventos/agenda")).json;
+  assert.equal(conta(), 1);
+  assert.equal(r1.avisos.length, 1);
+  await pedir("GET", "/api/proventos/agenda");
+  assert.equal(conta(), 1);
+  agora += 7 * 3600000; modo = "lixo";
+  const r3 = (await pedir("GET", "/api/proventos/agenda")).json;
+  assert.equal(conta(), 2); // para no primeiro: o plano pode não incluir proventos
+  assert.ok(r3.avisos.length === 1 && r3.avisos[0].includes("sem os proventos"));
+  await pedir("GET", "/api/proventos/agenda");
+  assert.equal(conta(), 2); // e não insiste por 6 horas
+  assert.ok(!JSON.stringify(r3).includes("brapi-da-ana"));
+});

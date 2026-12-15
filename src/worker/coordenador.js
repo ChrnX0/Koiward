@@ -540,30 +540,50 @@ export class Coordenador {
    */
   async agendaProventos() {
     const lancamentos = this.listarLancamentos().filter((l) => l.moeda === "BRL");
-    const ativos = [...new Set(lancamentos.map((l) => l.ativo))].filter((a) => /^[A-Z]{4}\d{1,2}F?$/.test(a));
+    const posicoes = Object.fromEntries(this.listarPosicoes().map((p) => [p.ativo, p]));
+    // Posições de hoje primeiro; depois as vendidas, mais recentes primeiro (o corte de 40 pega as que importam).
+    const ultimaData = {};
+    for (const l of lancamentos) ultimaData[l.ativo] = l.data;
+    const ativos = Object.keys(ultimaData).filter((a) => /^[A-Z]{4}\d{1,2}F?$/.test(a))
+      .sort((a, b) => (posicoes[b] ? 1 : 0) - (posicoes[a] ? 1 : 0) || ultimaData[b].localeCompare(ultimaData[a]));
     if (!ativos.length) return { proximos: [], faltando: [], doze: [], avisos: [] };
     const chave = await this.chave("brapi-cotacao").catch(() => undefined);
     if (!chave) return { proximos: [], faltando: [], doze: [], avisos: [], semChave: true };
-    const posicoes = Object.fromEntries(this.listarPosicoes().map((p) => [p.ativo, p]));
     const proventos = this.sql.exec("SELECT ativo, tipo, data FROM proventos").toArray();
     const hoje = this.hojeBr(), avisos = [];
     const proximos = [], faltando = [], doze = [];
     let buscados = 0;
+    // Chave recusada ou limite do plano: não insiste por 6 horas (cada tentativa gasta a cota da pessoa).
+    const bloqueio = this.sql.exec("SELECT valor, buscado FROM cache_externo WHERE chave = 'div:bloqueio'").toArray()[0];
+    let parar = bloqueio && this.agora() - bloqueio.buscado < 6 * 60 * 60 * SEG ? bloqueio.valor : null;
+    if (parar) avisos.push(parar);
     for (const ativo of ativos.slice(0, 40)) {
       const guardado = this.sql.exec("SELECT valor, buscado FROM cache_externo WHERE chave = ?", "div:" + ativo).toArray()[0];
       let eventos;
-      if (guardado && this.agora() - guardado.buscado < DIA) eventos = JSON.parse(guardado.valor);
+      if (guardado && (this.agora() - guardado.buscado < DIA || parar)) eventos = JSON.parse(guardado.valor);
+      else if (parar) continue;
       else {
         try {
           const r = await this.fetchExterno(`https://brapi.dev/api/quote/${ativo}?dividends=true&token=${encodeURIComponent(chave)}`,
             { headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(8000) });
           buscados++;
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          eventos = eventosDaBrapi((await r.json())?.results?.[0]);
-          this.sql.exec("INSERT INTO cache_externo (chave, valor, buscado) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, buscado = excluded.buscado",
-            "div:" + ativo, JSON.stringify(eventos), this.agora());
+          const res = r.ok ? (await r.json())?.results?.[0] : null;
+          if ([401, 402, 403, 429].includes(r.status) || (r.ok && !res?.dividendsData)) {
+            parar = r.status === 429 ? "A brapi pediu para esperar (limite do plano). A agenda volta a buscar daqui a algumas horas."
+              : r.ok ? "A brapi respondeu sem os proventos (o plano da sua chave pode não incluir). A agenda tenta de novo daqui a 6 horas."
+              : `A brapi recusou a chave ou o plano não inclui proventos (HTTP ${r.status}). A agenda tenta de novo daqui a 6 horas.`;
+            this.sql.exec("INSERT INTO cache_externo (chave, valor, buscado) VALUES ('div:bloqueio', ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, buscado = excluded.buscado", parar, this.agora());
+            avisos.push(parar);
+            if (!guardado) continue;
+            eventos = JSON.parse(guardado.valor);
+          } else {
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            eventos = eventosDaBrapi(res);
+            this.sql.exec("INSERT INTO cache_externo (chave, valor, buscado) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, buscado = excluded.buscado",
+              "div:" + ativo, JSON.stringify(eventos), this.agora());
+          }
         } catch (e) {
-          avisos.push(`${ativo}: a brapi não respondeu (${mascarar(e.message)}).`);
+          avisos.push(`${ativo}: a brapi não respondeu (${mascarar(e.message, [chave])}).`);
           if (!guardado) continue;
           eventos = JSON.parse(guardado.valor); // o de ontem serve
         }

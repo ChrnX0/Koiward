@@ -12,12 +12,19 @@ export function eventosDaBrapi(resultado) {
   const lista = resultado?.dividendsData?.cashDividends;
   if (!Array.isArray(lista)) return [];
   const data = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+  const vistos = new Set();
   return lista.map((e) => ({
     tipo: TIPO[String(e?.label ?? "").toUpperCase()] ?? "outro",
     valorPorUnidade: Number(e?.rate),
     dataCom: data(e?.lastDatePrior),
     pagamento: data(e?.paymentDate),
-  })).filter((e) => e.valorPorUnidade > 0 && e.valorPorUnidade < 1e6 && e.dataCom);
+  })).filter((e) => {
+    if (!(e.valorPorUnidade > 0 && e.valorPorUnidade < 1e6 && e.dataCom)) return false;
+    const k = [e.tipo, e.dataCom, e.pagamento, e.valorPorUnidade].join("|"); // a brapi pode repetir o evento
+    if (vistos.has(k)) return false;
+    vistos.add(k);
+    return true;
+  });
 }
 
 /** Quantidade em carteira ao fim de `data` (compras e vendas até esse dia). */
@@ -40,11 +47,20 @@ export function agenda({ ativo, eventos, lancamentos, lancados, custo, hoje }) {
   const proximos = [], faltando = [];
   const qHoje = quantidadeEm(lancamentos, hoje);
   const primeiro = lancamentos.map((l) => l.data).sort()[0];
-  const jaTem = (e) => lancados.some((p) => p.data === e.pagamento && (p.tipo === e.tipo || e.tipo === "outro"));
+  // Já lançado: mesmo ativo, pagamento até 7 dias de diferença e tipo compatível (JCP do extrato
+  // da B3 entra como "juros"; "outro" casa com qualquer um). Cada lançado vale para um evento só.
+  const usados = new Set();
+  const compativel = (a, b) => a === b || a === "outro" || b === "outro" || (["jcp", "juros"].includes(a) && ["jcp", "juros"].includes(b));
+  const jaTem = (e) => {
+    const i = lancados.findIndex((p, k) => !usados.has(k) && compativel(p.tipo, e.tipo) && Math.abs(Date.parse(p.data) - Date.parse(e.pagamento)) <= 7 * DIA);
+    if (i < 0) return false;
+    usados.add(i);
+    return true;
+  };
   let ultimos12 = 0;
   const ha12 = new Date(Date.parse(hoje) - 365 * DIA).toISOString().slice(0, 10);
   for (const e of eventos) {
-    if (e.pagamento && e.pagamento > ha12 && e.pagamento <= hoje) ultimos12 += e.valorPorUnidade;
+    if (e.tipo !== "outro" && e.pagamento && e.pagamento > ha12 && e.pagamento <= hoje) ultimos12 += e.valorPorUnidade; // "outro" pode ser amortização
     const futuraDataCom = e.dataCom >= hoje;
     const q = futuraDataCom ? qHoje : quantidadeEm(lancamentos, e.dataCom);
     if (!(q > 0)) continue;
@@ -57,6 +73,6 @@ export function agenda({ ativo, eventos, lancamentos, lancados, custo, hoje }) {
   const porAno = qHoje * ultimos12;
   return {
     proximos, faltando,
-    doze: qHoje > 0 ? { valor: arred(porAno), sobreCusto: custo > 0 ? Math.round((porAno / custo) * 1e4) / 1e2 : null } : null,
+    doze: qHoje > 0 && porAno > 0 ? { valor: arred(porAno), sobreCusto: custo > 0 ? Math.round((porAno / custo) * 1e4) / 1e2 : null } : null,
   };
 }
