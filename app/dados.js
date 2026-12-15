@@ -154,7 +154,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
-      rendaFixa = null; formRF = false; editarRF = false;
+      rendaFixa = null; formRF = false; editarRF = false; window.KoiwardRF = null;
       declaracao = null;
       agendaProv = null;
       disciplina = null;
@@ -1164,6 +1164,10 @@
     const visiveis = (rendaFixa.titulos || []).filter((t) => carteiraAtual === "todas" || t.carteira === carteiraAtual);
     const ativos = visiveis.filter((t) => !t.venceu);
     const s = (k) => ativos.reduce((x, t) => x + t[k], 0);
+    // O aporte por classe avisa que a renda fixa fica fora dos pesos.
+    const antes = window.KoiwardRF?.titulos || 0;
+    window.KoiwardRF = { titulos: ativos.length };
+    if (antes !== ativos.length) window.TW.redesenharAporte?.();
     caixa.replaceChildren(cabecalho("Renda fixa", ativos.length ? ativos.length + (ativos.length > 1 ? " títulos" : " título") : null));
     caixa.querySelector("h2").tabIndex = -1; // recebe o foco depois de redesenhar, se o botão sumir
     if (rendaFixa.erro) {
