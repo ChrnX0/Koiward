@@ -1010,9 +1010,10 @@
     const P = window.KoiwardPlanilha;
     const corpo = previa.linhas.slice(previa.det.linhaCabecalho + 1);
     previa.formatoAchado = previa.mapa.data == null ? "iso" : P.formatoDasDatas(corpo.map((l) => l[previa.mapa.data]));
-    if (previa.formatoAchado) previa.formato = previa.formatoAchado === "mdy" ? "mdy" : "dmy";
+    // A resposta da pessoa fica guardada à parte: trocar uma coluna e voltar não a substitui pelo que outra coluna sugeriu.
+    previa.formato = previa.formatoAchado ? (previa.formatoAchado === "mdy" ? "mdy" : "dmy") : previa.formatoEscolhido ?? null;
     previa.decimalAchado = P.separadorDecimal(previa.linhas, { linhaCabecalho: previa.det.linhaCabecalho, mapa: previa.mapa }, previa.sepCampo);
-    if (previa.decimalAchado) previa.decimal = previa.decimalAchado;
+    previa.decimal = previa.decimalAchado || previa.decimalEscolhido || null;
   }
   function preencherPlanilha(caixa, focoDepois) {
     const P = window.KoiwardPlanilha;
@@ -1044,7 +1045,7 @@
     const compras = ls.filter((l) => l.tipo === "compra").length;
     const resumo = ls.length
       ? ls.length + (ls.length > 1 ? " operações" : " operação") + " de " + dataBr(datas[0]) + " a " + dataBr(datas.at(-1)) + ": " + [[compras, " compra", " compras"], [ls.length - compras, " venda", " vendas"]].filter(([n]) => n).map(([n, um, varias]) => n + (n === 1 ? um : varias)).join(" e ") + "."
-      : "Nenhuma operação reconhecida com estas escolhas.";
+      : (!previa.decimalAchado && previa.decimal == null) || (!previa.formatoAchado && previa.formato == null) ? "Responda às perguntas abaixo para ver as operações." : "Nenhuma operação reconhecida com estas escolhas.";
     const partes = [titulo, elem("p", { classe: "sub small", estilo: "margin-top:2px", texto: previa.nome + (previa.abas ? ", aba " + previa.aba : "") }),
       elem("p", { id: "tw-planilha-resumo", tabindex: "-1", role: "status", estilo: "margin-top:10px;font-weight:600", texto: resumo })];
     const seletor = (id, rotulo, opcoes, valor, aoMudar) => {
@@ -1055,9 +1056,9 @@
     };
     // Perguntas que só a pessoa responde: aba, separador decimal, formato das datas, moeda.
     const perguntas = elem("div", { estilo: "display:grid;gap:10px;margin-top:12px" });
-    if (previa.abas && previa.abas.length > 1) perguntas.append(seletor("tw-pl-aba", "Aba", previa.abas.map((a) => [a, a]), previa.aba, (v) => { previa = montarPrevia(previa.nome, previa.todas, v, previa.sepCampo); preencherPlanilha(caixa, "#tw-pl-aba"); }));
-    if (!previa.decimalAchado) perguntas.append(seletor("tw-pl-decimal", "Números como 1.000 são", [["", "Escolha"], [",", "Mil (vírgula é decimal: 38,50)"], [".", "Um (ponto é decimal: 38.50)"]], previa.decimal ?? "", (v) => { previa.decimal = v || null; preencherPlanilha(caixa, "#tw-pl-decimal"); }));
-    if (!previa.formatoAchado) perguntas.append(seletor("tw-pl-formato", "As datas estão como", [["", "Escolha"], ["dmy", "Dia/mês/ano (31/01/2026)"], ["mdy", "Mês/dia/ano (01/31/2026)"]], previa.formato ?? "", (v) => { previa.formato = v || null; preencherPlanilha(caixa, "#tw-pl-formato"); }));
+    if (previa.abas && previa.abas.length > 1) perguntas.append(seletor("tw-pl-aba", "Aba", previa.abas.map((a) => [a, a]), previa.aba, (v) => { try { previa = montarPrevia(previa.nome, previa.todas, v, previa.sepCampo); } catch (e) { toast("Não consegui ler a aba " + v + ": " + e.message); } preencherPlanilha(caixa, "#tw-pl-aba"); }));
+    if (!previa.decimalAchado) perguntas.append(seletor("tw-pl-decimal", "Números como 1.000 são", [["", "Escolha"], [",", "Mil (vírgula é decimal: 38,50)"], [".", "Um (ponto é decimal: 38.50)"]], previa.decimal ?? "", (v) => { previa.decimal = previa.decimalEscolhido = v || null; preencherPlanilha(caixa, "#tw-pl-decimal"); }));
+    if (!previa.formatoAchado) perguntas.append(seletor("tw-pl-formato", "As datas estão como", [["", "Escolha"], ["dmy", "Dia/mês/ano (31/01/2026)"], ["mdy", "Mês/dia/ano (01/31/2026)"]], previa.formato ?? "", (v) => { previa.formato = previa.formatoEscolhido = v || null; preencherPlanilha(caixa, "#tw-pl-formato"); }));
     if (previa.mapa.moeda == null) perguntas.append(seletor("tw-pl-moeda", "Moeda (a planilha não diz)", [["", previa.brasileiro ? "Automática (B3 e cripto em reais)" : "Automática (B3 em R$, resto em US$)"], ["BRL", "Tudo em reais"], ["USD", "Tudo em dólar"]], previa.moedaFixa ?? "", (v) => { previa.moedaFixa = v || null; preencherPlanilha(caixa, "#tw-pl-moeda"); }));
     if (perguntas.childElementCount) partes.push(perguntas);
     // Colunas: cada campo com a coluna que o Koiward achou; a pessoa troca se errou.

@@ -170,7 +170,7 @@
     else if ((r = /^(\d{4})(\d{2})(\d{2})$/.exec(s))) [a, m, d] = [r[1], r[2], r[3]];
     else if ((r = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/.exec(s))) {
       [d, m] = formato === "mdy" ? [r[2], r[1]] : [r[1], r[2]];
-      a = r[3].length === 2 ? "20" + r[3] : r[3];
+      a = r[3].length === 2 ? (2000 + +r[3] > new Date().getFullYear() ? "19" : "20") + r[3] : r[3]; // 99 é 1999, não 2099
     } else return null;
     const iso = `${a}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const dt = new Date(iso + "T00:00:00Z");
