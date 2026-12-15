@@ -33,14 +33,15 @@
 }
 /* marca: tancho koi. Uma cor só, num lugar só. */
 :root{--koi:#EF4B32;--onda:light-dark(rgb(19 32 34/.07),rgb(238 232 220/.055));
- --f-ui:"Schibsted Grotesk",system-ui,sans-serif;
- --f-num:"Bricolage Grotesque","Schibsted Grotesk",system-ui,sans-serif;
+ /* uma família só (Bricolage, com eixo de tamanho óptico) para interface e números: a Schibsted
+    trocava ponto e vírgula por versões tabulares ("0 , 05"); a Bricolage só troca os algarismos */
+ --f-ui:"Bricolage Grotesque",system-ui,sans-serif;
+ --f-num:"Bricolage Grotesque",system-ui,sans-serif;
  --f-voz:"Newsreader",Georgia,serif}
 
 /* ---------- 2. tipografia: dado em grotesca, voz do koi em serifa itálica ---------- */
-/* números tabulares só onde há número em coluna: com "tnum" no texto todo, o ponto e a vírgula
-   viram da largura de um algarismo e aparecem soltos ("agora .") */
-body{font-family:var(--f-ui);font-size:15px;letter-spacing:-.003em;font-variant-numeric:normal}
+/* números tabulares só onde há número em coluna */
+body{font-family:var(--f-ui);font-size:15px;letter-spacing:0;font-variant-numeric:normal;font-variation-settings:"opsz" 14}
 .money,.px,td,.kv strong,.pc,.lg,.mid,.retro b,.tn,.step output,.xtra,svg.ch text{font-variant-numeric:tabular-nums}
 .big{font-variant-numeric:proportional-nums lining-nums}
 h1,h2,.brand,.big,.mid,.kv strong,.retro b,.ob h1,.tk,.mid{font-family:var(--f-num);font-stretch:normal}
@@ -165,3 +166,7 @@ th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:60
 .nologin .brand{font-size:54px!important;letter-spacing:-.03em}
 .nologin .brand .koimark{display:none}
 .nologin .btn{border-radius:99px}
+
+/* ---------- 8. koi no papel (tema claro): o corpo branco precisa de um contorno de tinta ---------- */
+[data-theme=light] .koimasc{filter:drop-shadow(0 0 .6px rgb(19 32 34/.7)) drop-shadow(0 3px 4px rgb(19 32 34/.12))}
+@media(prefers-color-scheme:light){:root:not([data-theme]) .koimasc{filter:drop-shadow(0 0 .6px rgb(19 32 34/.7)) drop-shadow(0 3px 4px rgb(19 32 34/.12))}}
