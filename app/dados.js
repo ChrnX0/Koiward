@@ -3402,6 +3402,29 @@
       }
       return;
     }
+    if (d.zona) { // Zona de compra: vira um alerta de verdade no topo da faixa e o ativo entra em Quero comprar
+      ev.stopImmediatePropagation();
+      const t = d.zona, b = ev.target.closest("[data-zona]");
+      const ler = (id) => { const v = (document.getElementById(id) || {}).value || ""; return window.KoiwardBusca ? KoiwardBusca.lerNumero(v) : num(v); };
+      const de = ler("zde"), ate = ler("zate");
+      const F = window.KW;
+      if (!(ate > 0)) { if (F) F.erroNoCampo("zate", "Diga até que preço a faixa vai, como 42,00."); return; }
+      if (de > 0 && de > ate) { if (F) F.erroNoCampo("zde", "O começo da faixa precisa ser menor que o fim."); return; }
+      const a = garantirAtivo(t);
+      if (a.real && a.p > 0 && ate >= a.p) { if (F) F.erroNoCampo("zate", t + " já está abaixo disso (" + window.TW.px(t) + "). Escolha um preço menor que o de agora."); return; }
+      b.disabled = true;
+      const cripto = mercado(t) === "Cripto";
+      try {
+        const r = await api("POST", "/api/alertas", { ativo: cripto && !t.endsWith("-USD") ? t + "-USD" : t, lado: "abaixo", limite: ate });
+        const L = window.TW.LISTS().find((l) => l.id === "comprar");
+        if (L) { if (!L.itens.includes(t)) L.itens.push(t); L.alvo = L.alvo || {}; L.alvo[t] = [de > 0 ? de : ate, ate]; }
+        await carregar();
+        toast("Pronto: aviso quando " + t + " chegar a " + (mercado(t) === "B3" || mercado(t) === "Câmbio" ? "R$ " : "US$ ") + ate.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ".", async () => {
+          try { await api("DELETE", "/api/alertas/" + encodeURIComponent(r.id)); toast("Aviso da zona desfeito."); carregar(); } catch (e) { toast("Não consegui desfazer: " + e.message); }
+        });
+      } catch (e) { b.disabled = false; toast("O motor não aceitou o alerta: " + e.message); }
+      return;
+    }
     if (d.alx) { // apagar um alerta real
       ev.stopImmediatePropagation();
       // Apaga na hora e oferece desfazer (cria de novo o mesmo aviso, ligado).
