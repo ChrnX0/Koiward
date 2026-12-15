@@ -444,5 +444,108 @@
 "index:sugAporte"
 ],
 "chamada": "(()=>{for(const k in CLS)CLS[k].alvo={\"A\\u00e7\\u00f5es BR\": 40, \"EUA\": 40, \"Cripto\": 10, \"Caixa\": 10}[k];ST.real=true;ST.cfg={alvos:1};ST.aporte=1000;window.KoiwardRF={\"titulos\": 0};const T={byc:{\"A\\u00e7\\u00f5es BR\": 0, \"EUA\": 0, \"Cripto\": 0, \"Caixa\": 0}};return '<h2>Aportar sem vender</h2><label class=\"field\" style=\"margin-top:12px\"><span>Quanto vai aportar, em reais</span><input inputmode=\"numeric\" value=\"1000\"></label><div id=\"sug\">'+sugAporte(T)+'</div><p class=\"note\" style=\"margin-top:10px\">Só compras, então não gera imposto de venda. Diz quanto pôr em cada classe; quais ativos comprar é escolha sua.</p>'})()"
+},
+{
+"nome": "fontes-nada",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"// ---------- fontes de dados (em Ajustes)",
+"// ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"fontesMotor": [],
+"testes": {},
+"fonteAberta": null
+},
+"chamada": "(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"
+},
+{
+"nome": "fontes-ok",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"// ---------- fontes de dados (em Ajustes)",
+"// ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"fontesMotor": [
+{
+"id": "brapi-cotacao",
+"temChave": true,
+"estado": "fechado"
+}
+],
+"testes": {
+"brapi-cotacao": {
+"ok": true,
+"texto": "Funcionando: PETR4 a R$ 39,55, de 14/12, 18:00."
+}
+},
+"fonteAberta": "coingecko-usd"
+},
+"chamada": "(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"
+},
+{
+"nome": "fontes-erro",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"// ---------- fontes de dados (em Ajustes)",
+"// ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"fontesMotor": "erro",
+"testes": {},
+"fonteAberta": null
+},
+"chamada": "(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"
+},
+{
+"nome": "fontes-recusada",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"// ---------- fontes de dados (em Ajustes)",
+"// ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"fontesMotor": [
+{
+"id": "brapi-cotacao",
+"temChave": true,
+"estado": "fechado"
+},
+{
+"id": "coingecko-usd",
+"temChave": true,
+"estado": "aberto"
+}
+],
+"testes": {
+"brapi-cotacao": {
+"ok": false,
+"texto": "brapi recusou a chave. Confira se copiou a chave inteira."
+}
+},
+"fonteAberta": "brapi-cotacao"
+},
+"chamada": "(()=>{const s=document.createElement('section');s.className='set';const d=document.createElement('div');d.id='tw-fontes';s.append(d);preencherFontes(d);return s})()"
 }
 ]

@@ -1,8 +1,8 @@
 {
   "id": "brapi-cotacao",
   "nome": "brapi (chave da pessoa)",
-  "conferida": false,
-  "observacao": "Campos da resposta ainda não conferidos contra uma chamada real. O agente noturno confere.",
+  "conferida": true,
+  "observacao": "Campos conferidos numa chamada real em 15/12/2026 (brapi.dev/api/quote/PETR4, sandbox sem chave, pelo Dell): results[].symbol, regularMarketPrice, regularMarketTime em ISO, currency BRL. Plano grátis (brapi.dev/pricing, lido em 15/12): 1.000 consultas por mês, 1 ativo por consulta, atualização a cada 30 min, histórico de até 3 meses.",
   "tipo": "http",
   "docs": "https://brapi.dev/docs",
   "http": { "url": "https://brapi.dev/api/quote/{ativo}" },

@@ -182,6 +182,8 @@ export class Coordenador {
     if (metodo === "GET" && (m = p.match(/^\/api\/cotacao\/([^/]+)$/))) return this.cotacao(decodeURIComponent(m[1]).toUpperCase());
     if (metodo === "POST" && p === "/api/fontes") return this.salvarFonte(corpo);
     if (metodo === "GET" && p === "/api/fontes") return this.listarFontes();
+    if (metodo === "POST" && p === "/api/fontes/testar") return this.testarFonte(corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/fontes\/([a-z0-9-]{1,60})$/))) return this.tirarFonte(m[1]);
     if (metodo === "POST" && p === "/api/ia") return this.salvarIA(corpo);
     if (metodo === "GET" && p === "/api/alertas") return { alertas: this.listarAlertas() };
     if (metodo === "POST" && p === "/api/alertas") return this.criarAlerta(corpo);
@@ -261,9 +263,47 @@ export class Coordenador {
     this.sql.exec("INSERT INTO fontes_pessoa (id, ficha, chave) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET ficha = excluded.ficha, chave = COALESCE(excluded.chave, fontes_pessoa.chave)",
       f.id, JSON.stringify(f), cifrada);
     this.mercado = null; // remonta o motor com a fonte nova
+    this.ultimoTeste?.delete(f.id); // chave nova: o teste logo depois de guardar sempre vale
     this.clientesMcp = null; // e abre de novo as conversas MCP (a chave pode ter mudado)
     this.sql.exec("DELETE FROM mcp_aprovadas WHERE fonte = ?", f.id); // salvar de novo = aprovar a definição atual
     return { ok: true, id: f.id, quarentena: !CATALOGO.has(f.id) };
+  }
+
+  /**
+   * Testa a fonte da pessoa com o ativo de teste da ficha (o "canário"), sem passar pelo
+   * roteador nem pelo cache: gasta uma consulta da cota dela e diz se a chave funciona.
+   */
+  async testarFonte({ id } = {}) {
+    if (this.concessao) throw erro(403, "as fontes só são testadas pelo próprio app");
+    const l = this.sql.exec("SELECT ficha FROM fontes_pessoa WHERE id = ?", String(id ?? "")).toArray()[0];
+    if (!l) throw erro(404, "fonte não ligada");
+    const ficha = fichaDaPessoa(JSON.parse(l.ficha), this.uid);
+    const ativo = ficha.canario?.[0];
+    if (!ativo || ficha.tipo !== "http") return { ok: false, erro: "esta fonte não tem ativo de teste" };
+    // Um teste por fonte a cada 20 s: cada teste gasta uma consulta da cota grátis da pessoa.
+    this.ultimoTeste ??= new Map();
+    const espera = 20_000 - (this.agora() - (this.ultimoTeste.get(ficha.id) ?? -Infinity));
+    if (espera > 0) return { ok: false, ativo, erro: "espere", esperarMs: espera };
+    this.ultimoTeste.set(ficha.id, this.agora());
+    const chave = await this.chave(ficha.id);
+    try {
+      const r = await executarFicha(ficha, ativo, { chave, fetch: this.fetchExterno, agora: this.agora() });
+      return { ok: true, ativo, preco: r.preco, moeda: r.moeda ?? null, hora: r.tsBolsa ? new Date(r.tsBolsa).toISOString() : null };
+    } catch (e) {
+      return { ok: false, ativo, erro: mascarar(e.message, chave ? [chave] : []) };
+    }
+  }
+
+  /** Tira a fonte e apaga a chave dela. Fontes do catálogo podem ser ligadas de novo a qualquer hora. */
+  tirarFonte(id) {
+    if (this.concessao) throw erro(403, "as fontes só são tiradas pelo próprio app");
+    const existia = this.sql.exec("SELECT id FROM fontes_pessoa WHERE id = ?", id).toArray().length > 0;
+    this.sql.exec("DELETE FROM fontes_pessoa WHERE id = ?", id);
+    this.ultimoTeste?.delete(id);
+    this.sql.exec("DELETE FROM mcp_aprovadas WHERE fonte = ?", id);
+    this.mercado = null;
+    this.clientesMcp = null;
+    return { ok: true, existia };
   }
 
   listarFontes() {
