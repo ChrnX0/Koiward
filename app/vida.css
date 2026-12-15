@@ -399,3 +399,21 @@ main :is(input:not([type]),input[type=text],input[type=number],input[type=search
 main :is(input:not([type]),input[type=text],input[type=number],input[type=search],input[type=email]):not([class]):not(.field *)::placeholder{color:var(--faint)}
 /* caixas de marcar e botões de opção na cor da ação, em vez do cinza do navegador */
 html{accent-color:var(--acc,var(--c2))}
+
+/* =====================================================================
+   13. Rodada 6 (15/12): as telas novas desta noite (números das empresas,
+   fatos relevantes, simulador, imposto, importar) no mesmo desenho
+   ===================================================================== */
+/* subtítulos dentro de uma seção ("Balanço em…", "Por ação", "Fatos relevantes") na cor da tela */
+:root:not([data-paleta]) main .surf h3.lbl{color:color-mix(in srgb,var(--tela) 70%,var(--mute))}
+/* grades de números: cada número com um traço fino na cor da tela, como uma marca d'água na borda */
+:root:not([data-paleta]) main .kv>div{padding-left:10px;border-left:2px solid color-mix(in srgb,var(--tela) 32%,transparent)}
+/* fatos relevantes: lista limpa, sem o sublinhado azul do navegador */
+#tw-fatos li a{color:var(--ink);text-decoration:none;font-weight:550;line-height:1.35}
+#tw-fatos li a::after{content:" ↗";color:var(--faint);font-weight:400}
+@media (hover:hover){#tw-fatos li a:hover{color:var(--acc,var(--c2));text-decoration:underline;text-underline-offset:3px}}
+#tw-fatos li a:focus-visible{text-decoration:underline;text-underline-offset:3px}
+/* escolher arquivo: o botão do navegador vira uma pílula como as outras */
+input[type=file]{font:inherit;font-size:14px;color:var(--mute);max-width:100%}
+input[type=file]::file-selector-button{font:inherit;font-weight:600;font-size:14px;color:var(--ink);background:var(--s1);border:1px solid var(--line);border-radius:999px;padding:8px 16px;margin-right:12px;cursor:pointer}
+@media (hover:hover){input[type=file]::file-selector-button:hover{border-color:var(--acc,var(--c2))}}
