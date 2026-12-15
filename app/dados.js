@@ -1171,8 +1171,8 @@
     // Nota de corretagem em PDF: lida neste aparelho, na folha de lançar (dá para conferir antes de lançar).
     const notaPdf = window.KoiwardNotaPdf ? elem("div", { estilo: "margin-top:14px;padding-top:12px;border-top:1px solid var(--line)" },
       elem("h3", { estilo: "margin:0 0 4px", texto: "Nota de corretagem em PDF" }),
-      elem("p", { classe: "sub small", texto: "A nota que a corretora manda (padrão Sinacor). O PDF e a senha dele ficam neste aparelho; você confere as operações e as taxas antes de lançar." }),
-      botao("Ler nota em PDF", () => { if (window.KW?.abrirLancamento) window.KW.abrirLancamento(); else window.TW.sheet("lanc"); setTimeout(() => { if (!window.KW?.lerNotaPdf?.()) toast("Abra Lançar operação e toque em Ler nota em PDF."); }, 0); }, "btn sm")) : null;
+      elem("p", { classe: "sub small", texto: "A nota que a corretora manda (padrão Sinacor), uma ou várias de uma vez. No celular, também pelo Compartilhar > Koiward. Os PDFs e a senha ficam neste aparelho; você confere as operações e as taxas antes de lançar." }),
+      botao("Ler notas em PDF", () => { if (window.KW?.abrirLancamento) window.KW.abrirLancamento(); else window.TW.sheet("lanc"); setTimeout(() => { if (!window.KW?.lerNotaPdf?.()) toast("Abra Lançar operação e toque em Ler notas em PDF."); }, 0); }, "btn sm")) : null;
     caixa.append(h, p, entrada);
     if (notaPdf) caixa.append(notaPdf);
     main.append(caixa);
@@ -1195,13 +1195,28 @@
     try {
       const c = await caches.open("koiward-compartilhado");
       const r = await c.match("/compartilhado");
-      await c.delete("/compartilhado");
+      // Notas em PDF compartilhadas: lidas antes de apagar a guarda.
+      const nPdfs = r ? Number(r.headers.get("x-pdfs") || 0) : 0;
+      const pdfs = [];
+      for (let i = 0; i < Math.min(nPdfs, 20); i++) {
+        const x = await c.match("/compartilhado/pdf/" + i);
+        if (x) pdfs.push(new File([await x.blob()], decodeURIComponent(x.headers.get("x-nome") || "nota.pdf"), { type: "application/pdf" }));
+      }
+      const corpoGuardado = r && !r.headers.has("x-pdfs") ? await r.blob() : null; // lido antes de apagar a guarda
+      await caches.delete("koiward-compartilhado");
       history.replaceState(null, "", location.pathname + (location.hash || "#carteira"));
-      // Só um arquivo que acabou de chegar (até 30 min): um antigo nunca aparece como se fosse novo.
+      // Só o que acabou de chegar (até 30 min): um arquivo antigo nunca aparece como se fosse novo.
       if (!r || !(Date.now() - Number(r.headers.get("x-quando") || 0) < 30 * 60 * 1000)) { toast("O arquivo compartilhado não chegou. Tente de novo ou escolha o extrato na Carteira."); return; }
+      if (r.headers.has("x-pdfs")) {
+        const fora = Number(r.headers.get("x-fora") || 0);
+        if (!pdfs.length) { toast(fora ? "As notas compartilhadas passam do tamanho que leio (15 MB cada, 60 MB juntas)." : "As notas compartilhadas não chegaram. Tente de novo ou toque em Ler notas em PDF."); return; }
+        if (fora) toast(fora + (fora > 1 ? " arquivos ficaram" : " arquivo ficou") + " de fora: até 20 notas, 15 MB cada e 60 MB juntas.");
+        if (!window.KW?.lerPdfsRecebidos || !window.KoiwardNotaPdf || !(await window.KW.lerPdfsRecebidos(pdfs))) toast("Não consegui abrir a folha de lançar. Toque em Lançar operação e depois em Ler notas em PDF.");
+        return;
+      }
       if (r.headers.get("x-grande")) { toast("O arquivo compartilhado passa de 10 MB. O extrato da B3 costuma ter bem menos: confira se é o arquivo certo."); return; }
       const nome = decodeURIComponent(r.headers.get("x-nome") || "extrato.xlsx");
-      const corpo = await r.blob();
+      const corpo = corpoGuardado;
       const cabeca = new Uint8Array(await corpo.slice(0, 4).arrayBuffer());
       const ehXlsx = /\.xlsx$/i.test(nome) || /spreadsheetml/.test(r.headers.get("x-tipo") || "") || (cabeca[0] === 0x50 && cabeca[1] === 0x4b && cabeca[2] === 3 && cabeca[3] === 4);
       if (!ehXlsx) { toast("Recebi " + nome + ", mas só leio o extrato da B3 em Excel (.xlsx)."); return; }

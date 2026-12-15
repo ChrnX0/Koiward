@@ -93,16 +93,27 @@ Inventário das 12 telas que outras frentes puseram no ar (comparador, carteira 
 - **Comparador**: "Comparar com" acha pelo nome, como as outras buscas.
 - **Conserto**: a carteira simulada e o simulador de venda usavam o mesmo id de quadro.
 
+## Rodada 11 (15/12, madrugada): guardião, avisos, proventos, aporte, filtro, estresse, DARF
+
+- **Guardião**: cola a mensagem inteira do convite e o app tira o código (só com as letras que o motor gera: sem 0/O, 1/I/L, para um código impossível não gastar tentativa). Erro no próprio campo; Enter vai do código ao nome e depois aceita.
+- **Resumo**: tocar em "Toda segunda" ou "Todo dia 1" já pede a permissão e inscreve o aparelho. Cada espera tem prazo (20 s para o pedido do navegador, 8 s para o resto); fechar o pedido sem responder não é chamado de bloqueio.
+- **Proventos em lote** (extrato de movimentação da B3 e "Lançar os N" da agenda): Desfazer numa ida só ao motor (`POST /api/proventos/apagar`), que conta à parte os que já tinham saído.
+- **Aporte**: lembra o último valor, preso à conta que o digitou (outra conta no mesmo aparelho começa do zero).
+- **Filtro** aceita "15%"; **estresse** tem botão ± em cada campo; **DARF** tem "Copiar dados" (código, período de apuração, vencimento e valor) para colar no Sicalc.
+
+## Rodada 12 (15/12, madrugada): notas em PDF
+
+- **Várias de uma vez**: "Ler notas em PDF" aceita até 20 arquivos. As folhas são lidas juntas; a mesma nota em dois arquivos entra uma vez só. A senha digitada vale para as outras notas do mesmo envio (só na memória, até o fim da leitura); se não servir, o app pergunta de novo, dizendo de qual arquivo.
+- **Pelo Compartilhar do celular** (Android, app instalado): PDFs mandados ao Koiward abrem a folha de lançar já lida, com a mesma conferência antes de lançar. Até 20 notas, 15 MB cada, 60 MB juntas.
+- **Completar na linha**: linha sem quantidade ou sem preço ganha o campo ali mesmo; Enter grava e passa para o próximo que falta, ou para Lançar. Na nota, com o valor da operação, o outro número sai da conta.
+
 ## Ainda falta (do inventário de 15/12)
 
-- PDF da nota pelo Compartilhar do celular; várias notas de uma vez; completar quantidade e preço na linha da nota.
-- Copiar os dados do DARF para o Sicalc; estimar multa e juros do vencido.
-- Guardião: erro no campo, Enter que envia, código tirado do texto colado; aviso quando alguém aceita.
-- Ligar os avisos do celular no mesmo toque em que se escolhe o resumo da semana.
-- Desfazer ao lançar proventos em lote; lembrar o valor do aporte e chip com o caixa.
-- Filtro: aceitar "15%", chips prontos, "+ Lista" e "Comparar" na linha.
-- Estresse: chips −10/−20/−30 e teclado numérico.
-
+- DARF: estimar multa e juros do vencido (precisa da Selic acumulada; sem fonte aberta confiável no motor, prefiro não mostrar número aproximado).
+- Guardião: link que abre o app com o código; aviso quando alguém aceita.
+- Filtro: chips prontos, "+ Lista" e "Comparar" na linha.
+- Estresse: chips −10/−20/−30 e lembrar o cenário.
+- Comparador: chips do mesmo setor. Calendário: ações em cada item. Aporte: chip com o caixa.
 
 ---
 
