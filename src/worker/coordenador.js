@@ -26,6 +26,7 @@ import { eventosDaBrapi, agenda as agendaDoAtivo } from "../motor/agenda-provent
 import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao } from "../motor/declaracao.js";
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
+import { simularVenda } from "../motor/simular-venda.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
 const SEG = 1000;
@@ -206,6 +207,7 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/lancamentos") return this.eDepois(await this.lancar(corpo, "app"));
     if (metodo === "GET" && p === "/api/ir") return this.imposto();
     if (metodo === "POST" && p === "/api/darf/pago") return this.marcarDarf(corpo);
+    if (metodo === "POST" && p === "/api/simular-venda") return this.simular(corpo);
     if (metodo === "GET" && p === "/api/declaracao") return this.declaracao(url.searchParams.get("ano"));
     if (metodo === "GET" && p === "/api/proventos") return this.listarProventos();
     if (metodo === "GET" && p === "/api/proventos/agenda") return this.agendaProventos();
@@ -1049,6 +1051,19 @@ export class Coordenador {
     await this.guardarLembretes(darfs);
     return { ...apuracao, darfs, isencaoDoMes: isencaoDoMes(apuracao, hoje),
       aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
+  }
+
+  /** O que muda no imposto se a pessoa vender hoje. Não grava nada. */
+  async simular(corpo) {
+    const ativo = String(corpo?.ativo ?? "").trim().toUpperCase();
+    if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
+    const hoje = this.hojeBr();
+    const lancamentos = this.listarLancamentos();
+    const venda = { ativo, quantidade: Number(corpo.quantidade), preco: Number(corpo.preco), taxas: corpo.taxas == null ? 0 : Number(corpo.taxas), data: hoje };
+    const ptax = await this.ptaxDas([...lancamentos, { moeda: lancamentos.find((l) => l.ativo === ativo)?.moeda ?? "BRL", data: hoje }]);
+    const r = simularVenda(lancamentos, venda, { classes: this.classesSalvas(), ptax });
+    if (r.erro) throw erro(400, r.erro);
+    return r;
   }
 
   /** Depois de mudar lançamentos ou classes: refaz os DARFs e os lembretes, e só então responde. */
