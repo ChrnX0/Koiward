@@ -500,6 +500,7 @@
       (fim.dolar != null ? "; em dólar " + brl(fim.dolar) : "") + ".");
     if (h.periodos) caixa.append(quadroPeriodos(h.periodos));
     caixa.append(grafico(pts, h.fotos));
+    if (h.risco) caixa.append(quadroRisco(h.risco));
     const ult = [h.comparacao.ultimoCdi && "CDI até " + dataBr(h.comparacao.ultimoCdi),
       h.comparacao.ultimoIpca && "IPCA até " + NOME_MES[+h.comparacao.ultimoIpca.slice(5, 7) - 1] + "/" + h.comparacao.ultimoIpca.slice(0, 4) + " (o de cada mês sai no seguinte)"].filter(Boolean).join("; ");
     p((ult ? ult + ". " : "") + (h.fotos.length
@@ -507,6 +508,24 @@
       : "A linha da carteira aparece a partir de hoje: o Koiward guarda um ponto por dia em que você abre o app com cotações.") +
       (h.fonte ? " Fonte dos índices: " + h.fonte + "." : ""), "sub small");
     for (const a of h.avisos || []) p(a, "sub small");
+  }
+
+  // Risco: quanto a carteira oscila, a pior queda e o retorno acima do CDI por ponto de oscilação.
+  function quadroRisco(r) {
+    const bloco = document.createElement("div");
+    bloco.style.marginTop = "12px";
+    const h = document.createElement("h3"); h.textContent = "Quanto ela balança"; bloco.append(h);
+    const n = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const linhas = [
+      "Oscilação (volatilidade): " + n(r.volatilidade) + "% ao ano. Em cerca de 2 de cada 3 anos, o resultado ficaria a menos dessa distância, para cima ou para baixo, do retorno médio.",
+      r.piorQueda ? "Pior queda: " + n(r.piorQueda.pct) + "%, de " + dataBr(r.piorQueda.pico) + " a " + dataBr(r.piorQueda.vale) + "." + (r.abaixoDoPico < 0 ? " Hoje ela está " + n(-r.abaixoDoPico) + "% abaixo do ponto mais alto." : " Hoje ela está no ponto mais alto.") : "Sem queda desde " + dataBr(r.desde) + ".",
+      r.sharpe != null ? "Retorno de " + n(r.retornoAnual) + "% ao ano contra " + n(r.cdiAnual) + "% do CDI no mesmo período: " + n(r.sharpe) + " ponto de ganho acima do CDI para cada ponto de oscilação (índice de Sharpe). Acima de 0, ela pagou o balanço; abaixo, o CDI rendeu mais com menos susto." : null,
+    ].filter(Boolean);
+    for (const t of linhas) { const e = document.createElement("p"); e.className = "small"; e.style.marginTop = "6px"; e.textContent = t; bloco.append(e); }
+    const nota = document.createElement("p"); nota.className = "sub small"; nota.style.marginTop = "6px";
+    nota.textContent = "Conta com " + r.fotos + " dias guardados entre " + dataBr(r.desde) + " e " + dataBr(r.ate) + ", pelo retorno no tempo (aportes não contam). Com poucos meses, os números mudam bastante. Mede o passado, não diz o que fazer.";
+    bloco.append(nota);
+    return bloco;
   }
 
   // Rentabilidade por período: % pelo tempo (TWR, o dinheiro que entra não conta como ganho) e ganho em reais.
