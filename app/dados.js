@@ -520,7 +520,7 @@
     const per = document.createElement("span"); per.className = "lbl"; per.textContent = dataBr(r.desde) + " a " + dataBr(r.ate);
     hd.append(h, per); bloco.append(hd);
     const n = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const kv = document.createElement("div"); kv.className = "kv";
+    const kv = document.createElement("div"); kv.className = "kv"; kv.style.gridTemplateColumns = "repeat(auto-fit,minmax(150px,1fr))";
     const item = (rotulo, valor, legenda, cls) => {
       const d = document.createElement("div");
       const a = document.createElement("span"); a.textContent = rotulo;
@@ -531,12 +531,12 @@
     item("Oscilação no ano", n(r.volatilidade) + "%", "volatilidade");
     item("Pior queda", r.piorQueda ? n(r.piorQueda.pct) + "%" : "nenhuma", r.piorQueda ? dataBr(r.piorQueda.pico) + " a " + dataBr(r.piorQueda.vale) : "desde " + dataBr(r.desde), r.piorQueda ? "dn" : null);
     item("Abaixo do pico", r.abaixoDoPico < 0 ? n(-r.abaixoDoPico) + "%" : "no pico", r.abaixoDoPico < 0 ? "hoje, contra o ponto mais alto" : "hoje é o ponto mais alto");
-    if (r.sharpe != null) item("Ganho por oscilação", n(r.sharpe), "Sharpe: " + n(r.retornoAnual) + "% ao ano contra " + n(r.cdiAnual) + "% do CDI", r.sharpe > 0 ? "up" : r.sharpe < 0 ? "dn" : null);
+    if (r.sharpe != null) item("Ganho por oscilação", n(r.sharpe), n(r.retornoAnual) + "% ao ano contra " + n(r.cdiAnual) + "% do CDI (índice de Sharpe)", r.sharpe > 0 ? "up" : r.sharpe < 0 ? "dn" : null);
     bloco.append(kv);
     const nota = document.createElement("p"); nota.className = "note"; nota.style.marginTop = "12px";
-    nota.textContent = "A oscilação diz quanto o resultado de um ano costuma se afastar da média (em cerca de 2 de cada 3 anos, fica dentro dela). " +
-      (r.sharpe != null ? "Ganho por oscilação acima de 0: rendeu mais que o CDI; abaixo: o CDI rendeu mais com menos susto. " : "") +
-      "Conta com " + r.fotos + " dias guardados, sem os aportes. Mede o passado, não diz o que fazer.";
+    nota.textContent = "Em cerca de 2 de cada 3 anos, o resultado fica a menos de uma oscilação da média. " +
+      (r.sharpe != null ? "Ganho por oscilação acima de 0 quer dizer que rendeu mais que o CDI. " : "") +
+      "Base: " + r.fotos + " dias guardados, sem contar aportes. Mede o passado; não diz o que fazer.";
     bloco.append(nota);
     return bloco;
   }
