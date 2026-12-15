@@ -171,7 +171,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
-      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; window.KoiwardRF = null;
+      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; notas = null; window.KoiwardRF = null;
       declaracao = null;
       agendaProv = null;
       disciplina = null;
@@ -1550,6 +1550,162 @@
     if (taxasFoco) { const f = taxasFoco; taxasFoco = null; focar(caixa, f); }
   }
 
+  // ---------- razões e freio anti-pânico ----------
+  // O "Por quê?" de cada lançamento (e o que a pessoa anotar na página do ativo) volta para ela:
+  // na venda abaixo do preço médio, na revisão de 90 dias e na página do ativo. Nunca diz o que fazer.
+  let notas = null; // todas as razões da pessoa, "carregando" ou { erro }
+  let notasPedido = 0;
+  const LIMITE_QUEDA = -10; // % abaixo do preço médio que liga o freio da venda
+  function buscarNotas() {
+    const pedido = ++notasPedido;
+    notas = "carregando";
+    return api("GET", "/api/notas").then((j) => { if (pedido === notasPedido) notas = j.notas || []; })
+      .catch((e) => { if (pedido === notasPedido) notas = { erro: e.message }; });
+  }
+  const razoesDe = (ativo, todas) => (Array.isArray(notas) ? notas : []).filter((n) => n.ativo === ativo && n.tipo !== "venda" && (todas || n.estado !== "mudou"));
+  const citacao = (n) => elem("blockquote", { estilo: "margin:6px 0 0;padding:0 0 0 10px;border-left:2px solid var(--line)" },
+    elem("p", { texto: "“" + n.texto + "”" }),
+    elem("p", { classe: "sub small", texto: (n.data ? "Anotada em " + dataBr(n.data) : "Anotada") + (n.revista && n.estado !== "mudou" ? ", confirmada em " + dataBr(n.revista) : "") + (n.origem === "app conectado" ? ", por um app conectado" : "") }));
+  // Preço de agora contra o preço médio, só quando estão na mesma moeda.
+  const moedaCotDe = (t) => A[t]?.moedaCot || (A[t]?.m === "B3" ? "BRL" : "USD");
+  const moedaPosDeAtivo = (t) => A[t]?.moedaPos || (A[t]?.m === "B3" ? "BRL" : "USD");
+  const abaixoDoMedio = (t, preco) => {
+    const pos = POS[t];
+    if (!pos || !(pos[0] > 0) || !(pos[1] > 0) || !(preco > 0) || moedaCotDe(t) !== moedaPosDeAtivo(t)) return null;
+    return (preco / pos[1] - 1) * 100;
+  };
+  const pctBr = (v) => Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 }) + "%";
+
+  let previaPedido = 0, previaTimer = null;
+  /** Prévia da venda na folha de lançar, no modo real: freios com os dados da pessoa e o imposto do simulador. */
+  function previaVenda({ t, q, p, res }) {
+    const caixaFreio = document.getElementById("prev-freio"), caixaIr = document.getElementById("prev-ir");
+    if (!caixaFreio || !caixaIr) return;
+    if (notas === null) buscarNotas().then(() => { if (document.getElementById("prev-freio")) window.TW.prevLanc(); });
+    const freios = [];
+    const freio = (chave, titulo, ...corpo) => elem("div", { classe: "freio" },
+      elem("div", {}, elem("b", { texto: titulo }), ...corpo),
+      elem("div", { classe: "row wrap", estilo: "gap:6px;margin-top:8px" },
+        elem("button", { type: "button", classe: "btn sm q", "data-biasoff": chave, texto: "Não mostrar mais" })));
+    const queda = abaixoDoMedio(t, p);
+    if (ST.bias.pausa && queda != null && queda <= LIMITE_QUEDA) {
+      const r = razoesDe(t);
+      if (r.length) freios.push(freio("pausa", "Por que você comprou " + t,
+        ...r.slice(0, 2).map(citacao),
+        elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: "Esta venda sai " + pctBr(queda) + " abaixo do seu preço médio. A razão mudou, ou só o preço?" })));
+      else freios.push(freio("pausa", "Venda " + pctBr(queda) + " abaixo do seu preço médio",
+        elem("p", { classe: "sub small", estilo: "margin-top:2px", texto: "Você não anotou por que comprou " + t + ". Se for vender, escreva o motivo no campo “Por quê?” abaixo" + (ST.bias.tese ? ": ele volta para você em 90 dias." : ".") })));
+    }
+    if (ST.bias.disp && res > 0) {
+      const perdendo = Object.keys(POS).filter((x) => x !== t && A[x]?.real).map((x) => ({ t: x, rp: abaixoDoMedio(x, A[x].p) }))
+        .filter((x) => x.rp != null && x.rp <= LIMITE_QUEDA).sort((a, b) => a.rp - b.rp);
+      if (perdendo.length) {
+        const r = razoesDe(perdendo[0].t);
+        freios.push(freio("disp", "Para comparar: " + perdendo.slice(0, 3).map((x) => x.t + " −" + pctBr(x.rp)).join(", "),
+          elem("p", { classe: "sub small", estilo: "margin-top:2px", texto: "Você vende " + t + " no lucro e mantém " + (perdendo.length === 1 ? "esta" : "estas") + " abaixo do preço médio." + (r.length ? " O que você anotou de " + perdendo[0].t + ":" : "") }),
+          r.length ? citacao(r[0]) : null));
+      }
+    }
+    caixaFreio.replaceChildren(...freios);
+    // Imposto: a mesma conta do simulador da página do ativo, com espera curta entre teclas.
+    clearTimeout(previaTimer);
+    const pedido = ++previaPedido;
+    const dataVenda = document.getElementById("fdt")?.value;
+    if (!(q > 0) || !(p > 0)) { caixaIr.replaceChildren(); return; }
+    if (dataVenda && dataVenda !== hoje()) { caixaIr.replaceChildren(nota("Venda com data passada: o imposto daquele mês é refeito quando você lançar, no quadro do imposto da Carteira.")); return; }
+    if (!caixaIr.firstChild) caixaIr.replaceChildren(elem("p", { classe: "sub small", role: "status", estilo: "margin-top:10px", texto: "Calculando o imposto desta venda…" }));
+    const taxaTxt = document.getElementById("ftaxa")?.value || "";
+    const taxas = taxaTxt.trim() ? num(taxaTxt) : 0;
+    previaTimer = setTimeout(() => {
+      api("POST", "/api/simular-venda", { ativo: t, quantidade: q, preco: p, taxas: taxas >= 0 ? taxas : 0 }).then((r) => {
+        const atual = document.getElementById("prev-ir");
+        if (pedido !== previaPedido || !atual) return;
+        const dentro = elem("div", { estilo: "margin-top:10px" });
+        preencherSimulacao(dentro, r);
+        atual.replaceChildren(dentro);
+      }).catch((e) => {
+        const atual = document.getElementById("prev-ir");
+        if (pedido === previaPedido && atual) atual.replaceChildren(nota("Não consegui calcular o imposto desta venda: " + e.message));
+      });
+    }, 400);
+  }
+  if (window.TW) window.TW.previaVenda = previaVenda; // a vitrine carrega este trecho sem o protótipo
+
+  // Página do ativo: as razões dele, para rever, anotar ou apagar.
+  function quadroRazoes() {
+    if (!usuario || !ST.real || !String(ST.r || "").startsWith("ativo-")) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-razoes")) return;
+    const ativo = ST.r.slice(6).toUpperCase();
+    const caixa = elem("section", { id: "tw-razoes", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-razoes-t" });
+    main.append(caixa);
+    const desenhar = () => { const atual = document.getElementById("tw-razoes"); if (atual) preencherRazoes(atual, ativo); };
+    if (notas === null) buscarNotas().then(desenhar);
+    desenhar();
+  }
+  let razoesFoco = null;
+  async function mudarNota(fazer, foco) {
+    try { await fazer(); razoesFoco = foco; await buscarNotas(); render(); }
+    catch (e) { toast("O motor não aceitou: " + e.message); }
+  }
+  const botoesRevisao = (n) => [
+    botao("Continua valendo", () => mudarNota(() => api("PATCH", "/api/notas/" + n.id, { estado: "ativa" }), "h2"), "btn sm", "A razão de " + n.ativo + " continua valendo"),
+    botao("Mudou", () => mudarNota(() => api("PATCH", "/api/notas/" + n.id, { estado: "mudou" }), "h2"), "btn sm q", "A razão de " + n.ativo + " mudou"),
+  ];
+  function preencherRazoes(caixa, ativo) {
+    if (notas === "carregando" || notas === null) { carregando(caixa, "Por que você tem " + ativo); caixa.querySelector("h2").id = "tw-razoes-t"; return; }
+    const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-razoes-t", texto: "Por que você tem " + ativo, tabindex: "-1" }));
+    if (notas.erro) {
+      caixa.replaceChildren(titulo, elem("div", { classe: "banner off", role: "alert", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap" },
+        elem("span", { texto: "Não consegui ler as suas razões: " + notas.erro }), botao("Tentar de novo", () => { notas = null; render(); })));
+      return;
+    }
+    const lista = razoesDe(ativo, true), filhos = [titulo];
+    if (!lista.length) filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Você ainda não anotou por que tem " + ativo + ". Uma frase basta; ela volta para você numa venda abaixo do preço médio" + (ST.bias.tese ? " e daqui a 90 dias." : ".") }));
+    for (const n of lista.slice(0, 10)) {
+      const mudou = n.estado === "mudou";
+      filhos.push(elem("div", { estilo: "padding:10px 0;border-bottom:1px solid var(--line)" + (mudou ? ";opacity:.7" : "") },
+        citacao(n),
+        mudou ? elem("p", { classe: "sub small", texto: "Você marcou que mudou" + (n.revista ? " em " + dataBr(n.revista) : "") + "." }) : null,
+        elem("div", { classe: "row wrap", estilo: "gap:6px;margin-top:8px" },
+          ...(mudou ? [] : botoesRevisao(n)),
+          botao("Apagar", () => mudarNota(() => api("DELETE", "/api/notas/" + n.id), "#tw-razoes-i"), "btn sm q", "Apagar esta razão de " + ativo))));
+    }
+    const campoTexto = elem("input", { id: "tw-razoes-i", maxlength: "280", autocomplete: "off", placeholder: "Ex.: empresa sem dívida que cresce todo ano" });
+    const anotar = botao("Anotar", () => {
+      const texto = campoTexto.value.trim();
+      if (!texto) { toast("Escreva a razão em uma frase."); campoTexto.focus(); return; }
+      mudarNota(() => api("POST", "/api/notas", { ativo, texto }), "#tw-razoes-i");
+    }, "btn sm");
+    campoTexto.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); anotar.click(); } });
+    filhos.push(elem("div", { estilo: "display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:12px" },
+      elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: "Anotar uma razão" }), campoTexto), anotar));
+    filhos.push(nota("Só você vê o que anotar aqui. O Koiward não sugere comprar nem vender."));
+    caixa.replaceChildren(...filhos);
+    if (razoesFoco) { const f = razoesFoco; razoesFoco = null; focar(caixa, f); }
+  }
+
+  // Carteira: as razões com mais de 90 dias sem revisão, dos ativos que a pessoa ainda tem.
+  function quadroRever() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas" || !ST.bias.tese) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-rever")) return;
+    if (notas === null) { buscarNotas().then(() => { if (Array.isArray(notas) && notas.length) render(); }); return; }
+    if (!Array.isArray(notas)) return;
+    const limite = new Date(Date.parse(hoje() + "T12:00:00Z") - 90 * 86400000).toISOString().slice(0, 10);
+    const devidas = notas.filter((n) => n.estado !== "mudou" && n.tipo !== "venda" && POS[n.ativo] && POS[n.ativo][0] > 0 && (n.revista || n.data || "9999") <= limite);
+    if (!devidas.length) return;
+    const caixa = elem("section", { id: "tw-rever", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-rever-t" },
+      elem("div", { classe: "hd" }, elem("h2", { id: "tw-rever-t", texto: "Razões para rever", tabindex: "-1" }), elem("span", { classe: "lbl", texto: devidas.length + (devidas.length === 1 ? " razão" : " razões") })),
+      elem("p", { classe: "sub small", estilo: "margin-top:2px", texto: "Você anotou " + (devidas.length === 1 ? "esta razão" : "estas razões") + " há mais de 90 dias. Continuam valendo?" }));
+    for (const n of devidas.slice(0, 3)) caixa.append(elem("div", { estilo: "padding:10px 0;border-bottom:1px solid var(--line)" },
+      elem("b", { texto: n.ativo }), citacao(n),
+      elem("div", { classe: "row wrap", estilo: "gap:6px;margin-top:8px" }, ...botoesRevisao(n))));
+    if (devidas.length > 3) caixa.append(nota("As outras " + (devidas.length - 3) + " aparecem aqui conforme você revê estas."));
+    main.append(caixa);
+    if (razoesFoco) { const f = razoesFoco; razoesFoco = null; focar(caixa, f); }
+  }
+
   // ---------- calendário único ----------
   // DARF, vencimentos da renda fixa, datas-com e pagamentos de proventos e o prazo da declaração,
   // nos próximos 120 dias, num lugar só. O .ics leva as datas para o calendário do celular.
@@ -2397,7 +2553,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroDolar(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
@@ -2495,6 +2651,7 @@
       const quantidade = num(campo("fq").value), preco = num(campo("fp").value);
       const taxas = campo("ftaxa") && campo("ftaxa").value.trim() ? num(campo("ftaxa").value) : 0;
       const data = campo("fdt").value;
+      const razao = (campo("fporque") && campo("fporque").value.trim()) || undefined;
       const carteira = (campo("fconta") && campo("fconta").dataset.real && campo("fconta").value) || carteiraDeLancar();
       const F = window.KW;
       if (!tipo) { toast("Por enquanto, só compra e venda vão para a sua carteira."); return; }
@@ -2507,8 +2664,9 @@
       const texto = b.textContent;
       b.disabled = true; b.textContent = "Lançando…";
       try {
-        const r = await api("POST", "/api/lancamentos", { ativo, tipo, quantidade, preco, data, taxas, moeda: moedaDe(a), carteira });
+        const r = await api("POST", "/api/lancamentos", { ativo, tipo, quantidade, preco, data, taxas, moeda: moedaDe(a), carteira, razao });
         lancamentosDe.delete(ativo);
+        if (razao) notas = null;
         if (F) F.lancou({ ativo, tipo, quantidade, preco, data, taxas, carteira, id: r.id, moeda: moedaDe(a) });
         else { window.TW.fechar(); toast("Lançado."); }
         carregar();

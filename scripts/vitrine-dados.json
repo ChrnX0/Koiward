@@ -948,5 +948,307 @@
 }
 },
 "chamada": "(()=>{window.A={\"IVVB11\": {\"m\": \"B3\", \"real\": 1}, \"PETR4\": {\"m\": \"B3\", \"real\": 1}, \"VOO\": {\"m\": \"EUA\", \"real\": 1}};window.TW={totais:()=>({\"r\": [{\"t\": \"IVVB11\", \"v\": 32000, \"ign\": 0}, {\"t\": \"PETR4\", \"v\": 40000, \"ign\": 0}, {\"t\": \"VOO\", \"v\": 18000, \"ign\": 0}], \"byc\": {\"Caixa\": 0}})};const c=document.createElement('div');preencherTaxas(c);return c})()"
+},
+{
+"nome": "freio",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"notas": [
+{
+"id": 1,
+"ativo": "MGLU3",
+"texto": "Varejo online líder, deve voltar a dar lucro com juros menores",
+"data": "2026-03-10",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": null,
+"tipo": "compra"
+},
+{
+"id": 2,
+"ativo": "MGLU3",
+"texto": "Aproveitei a queda depois do balanço",
+"data": "2026-06-02",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": "2026-09-01",
+"tipo": "compra"
+},
+{
+"id": 3,
+"ativo": "WEGE3",
+"texto": "Empresa sem dívida que cresce todo ano",
+"data": "2026-01-15",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": null,
+"tipo": "compra"
+},
+{
+"id": 4,
+"ativo": "WEGE3",
+"texto": "Vou usar este dinheiro na reforma",
+"data": "2025-11-20",
+"origem": "app conectado",
+"criadaEm": 0,
+"estado": "mudou",
+"revista": "2026-04-02",
+"tipo": null
+},
+{
+"id": 5,
+"ativo": "ITSA4",
+"texto": "Dividendos todo trimestre",
+"data": "2026-05-01",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": null,
+"tipo": "compra"
+}
+]
+},
+"chamada": "(()=>{globalThis.POS={MGLU3:[500,8],WEGE3:[100,40],ITSA4:[300,10],PETR4:[200,30]};window.A={MGLU3:{m:'B3',real:1,p:6.3,moedaPos:'BRL'},WEGE3:{m:'B3',real:1,p:52,moedaPos:'BRL'},ITSA4:{m:'B3',real:1,p:8.6,moedaPos:'BRL'},PETR4:{m:'B3',real:1,p:38,moedaPos:'BRL'}};ST.bias={pausa:1,disp:1,tese:1};const c=document.querySelector('#main .surf');c.innerHTML='<b>Venda de R$ 3.150,00</b><div class=\"sub small\">Resultado −R$ 850,00</div><input id=\"fdt\" type=\"hidden\" value=\"2026-12-01\"><div id=\"prev-freio\"></div><div id=\"prev-ir\"></div>';previaVenda({t:'MGLU3',q:500,p:6.3,res:-850});return null})()"
+},
+{
+"nome": "freio-sem-razao",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"notas": []
+},
+"chamada": "(()=>{globalThis.POS={MGLU3:[500,8],WEGE3:[100,40],ITSA4:[300,10],PETR4:[200,30]};window.A={MGLU3:{m:'B3',real:1,p:6.3,moedaPos:'BRL'},WEGE3:{m:'B3',real:1,p:52,moedaPos:'BRL'},ITSA4:{m:'B3',real:1,p:8.6,moedaPos:'BRL'},PETR4:{m:'B3',real:1,p:38,moedaPos:'BRL'}};ST.bias={pausa:1,disp:1,tese:1};const c=document.querySelector('#main .surf');c.innerHTML='<b>Venda de R$ 2.580,00</b><div class=\"sub small\">Resultado −R$ 420,00</div><input id=\"fdt\" type=\"hidden\" value=\"2026-12-01\"><div id=\"prev-freio\"></div><div id=\"prev-ir\"></div>';previaVenda({t:'ITSA4',q:300,p:8.6,res:-420});return null})()"
+},
+{
+"nome": "freio-lucro",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"notas": [
+{
+"id": 1,
+"ativo": "MGLU3",
+"texto": "Varejo online líder, deve voltar a dar lucro com juros menores",
+"data": "2026-03-10",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": null,
+"tipo": "compra"
+},
+{
+"id": 2,
+"ativo": "MGLU3",
+"texto": "Aproveitei a queda depois do balanço",
+"data": "2026-06-02",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": "2026-09-01",
+"tipo": "compra"
+},
+{
+"id": 3,
+"ativo": "WEGE3",
+"texto": "Empresa sem dívida que cresce todo ano",
+"data": "2026-01-15",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": null,
+"tipo": "compra"
+},
+{
+"id": 4,
+"ativo": "WEGE3",
+"texto": "Vou usar este dinheiro na reforma",
+"data": "2025-11-20",
+"origem": "app conectado",
+"criadaEm": 0,
+"estado": "mudou",
+"revista": "2026-04-02",
+"tipo": null
+},
+{
+"id": 5,
+"ativo": "ITSA4",
+"texto": "Dividendos todo trimestre",
+"data": "2026-05-01",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": null,
+"tipo": "compra"
+}
+]
+},
+"chamada": "(()=>{globalThis.POS={MGLU3:[500,8],WEGE3:[100,40],ITSA4:[300,10],PETR4:[200,30]};window.A={MGLU3:{m:'B3',real:1,p:6.3,moedaPos:'BRL'},WEGE3:{m:'B3',real:1,p:52,moedaPos:'BRL'},ITSA4:{m:'B3',real:1,p:8.6,moedaPos:'BRL'},PETR4:{m:'B3',real:1,p:38,moedaPos:'BRL'}};ST.bias={pausa:1,disp:1,tese:1};const c=document.querySelector('#main .surf');c.innerHTML='<b>Venda de R$ 7.600,00</b><div class=\"sub small\">Resultado +R$ 1.600,00</div><input id=\"fdt\" type=\"hidden\" value=\"2026-12-01\"><div id=\"prev-freio\"></div><div id=\"prev-ir\"></div>';previaVenda({t:'PETR4',q:200,p:38,res:1600});return null})()"
+},
+{
+"nome": "razoes",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"notas": [
+{
+"id": 1,
+"ativo": "MGLU3",
+"texto": "Varejo online líder, deve voltar a dar lucro com juros menores",
+"data": "2026-03-10",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": null,
+"tipo": "compra"
+},
+{
+"id": 2,
+"ativo": "MGLU3",
+"texto": "Aproveitei a queda depois do balanço",
+"data": "2026-06-02",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": "2026-09-01",
+"tipo": "compra"
+},
+{
+"id": 3,
+"ativo": "WEGE3",
+"texto": "Empresa sem dívida que cresce todo ano",
+"data": "2026-01-15",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": null,
+"tipo": "compra"
+},
+{
+"id": 4,
+"ativo": "WEGE3",
+"texto": "Vou usar este dinheiro na reforma",
+"data": "2025-11-20",
+"origem": "app conectado",
+"criadaEm": 0,
+"estado": "mudou",
+"revista": "2026-04-02",
+"tipo": null
+},
+{
+"id": 5,
+"ativo": "ITSA4",
+"texto": "Dividendos todo trimestre",
+"data": "2026-05-01",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": null,
+"tipo": "compra"
+}
+]
+},
+"chamada": "(()=>{globalThis.POS={MGLU3:[500,8],WEGE3:[100,40],ITSA4:[300,10],PETR4:[200,30]};window.A={MGLU3:{m:'B3',real:1,p:6.3,moedaPos:'BRL'},WEGE3:{m:'B3',real:1,p:52,moedaPos:'BRL'},ITSA4:{m:'B3',real:1,p:8.6,moedaPos:'BRL'},PETR4:{m:'B3',real:1,p:38,moedaPos:'BRL'}};ST.bias={pausa:1,disp:1,tese:1};preencherRazoes(document.querySelector('#main .surf'),'WEGE3');return null})()"
+},
+{
+"nome": "razoes-vazio",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"notas": []
+},
+"chamada": "(()=>{globalThis.POS={MGLU3:[500,8],WEGE3:[100,40],ITSA4:[300,10],PETR4:[200,30]};window.A={MGLU3:{m:'B3',real:1,p:6.3,moedaPos:'BRL'},WEGE3:{m:'B3',real:1,p:52,moedaPos:'BRL'},ITSA4:{m:'B3',real:1,p:8.6,moedaPos:'BRL'},PETR4:{m:'B3',real:1,p:38,moedaPos:'BRL'}};ST.bias={pausa:1,disp:1,tese:1};preencherRazoes(document.querySelector('#main .surf'),'PETR4');return null})()"
+},
+{
+"nome": "rever",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"notas": [
+{
+"id": 1,
+"ativo": "MGLU3",
+"texto": "Varejo online líder, deve voltar a dar lucro com juros menores",
+"data": "2026-03-10",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": null,
+"tipo": "compra"
+},
+{
+"id": 2,
+"ativo": "MGLU3",
+"texto": "Aproveitei a queda depois do balanço",
+"data": "2026-06-02",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": "2026-09-01",
+"tipo": "compra"
+},
+{
+"id": 3,
+"ativo": "WEGE3",
+"texto": "Empresa sem dívida que cresce todo ano",
+"data": "2026-01-15",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": null,
+"tipo": "compra"
+},
+{
+"id": 4,
+"ativo": "WEGE3",
+"texto": "Vou usar este dinheiro na reforma",
+"data": "2025-11-20",
+"origem": "app conectado",
+"criadaEm": 0,
+"estado": "mudou",
+"revista": "2026-04-02",
+"tipo": null
+},
+{
+"id": 5,
+"ativo": "ITSA4",
+"texto": "Dividendos todo trimestre",
+"data": "2026-05-01",
+"origem": "app",
+"criadaEm": 0,
+"estado": "ativa",
+"revista": null,
+"tipo": "compra"
+}
+]
+},
+"chamada": "(()=>{globalThis.POS={MGLU3:[500,8],WEGE3:[100,40],ITSA4:[300,10],PETR4:[200,30]};window.A={MGLU3:{m:'B3',real:1,p:6.3,moedaPos:'BRL'},WEGE3:{m:'B3',real:1,p:52,moedaPos:'BRL'},ITSA4:{m:'B3',real:1,p:8.6,moedaPos:'BRL'},PETR4:{m:'B3',real:1,p:38,moedaPos:'BRL'}};ST.bias={pausa:1,disp:1,tese:1};document.querySelector('#main .surf').remove();quadroRever();return null})()"
 }
 ]
