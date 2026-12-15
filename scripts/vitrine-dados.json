@@ -449,8 +449,8 @@
 "nome": "fontes-nada",
 "trechos": [
 [
-"// ---------- peças comuns dos quadros",
-"// ---------- agenda de proventos"
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
 ],
 [
 "// ---------- fontes de dados (em Ajustes)",
@@ -468,8 +468,8 @@
 "nome": "fontes-ok",
 "trechos": [
 [
-"// ---------- peças comuns dos quadros",
-"// ---------- agenda de proventos"
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
 ],
 [
 "// ---------- fontes de dados (em Ajustes)",
@@ -498,8 +498,8 @@
 "nome": "fontes-erro",
 "trechos": [
 [
-"// ---------- peças comuns dos quadros",
-"// ---------- agenda de proventos"
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
 ],
 [
 "// ---------- fontes de dados (em Ajustes)",
@@ -517,8 +517,8 @@
 "nome": "fontes-recusada",
 "trechos": [
 [
-"// ---------- peças comuns dos quadros",
-"// ---------- agenda de proventos"
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
 ],
 [
 "// ---------- fontes de dados (em Ajustes)",
