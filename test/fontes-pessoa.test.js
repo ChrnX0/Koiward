@@ -74,3 +74,13 @@ test("um teste por fonte a cada 20 s, para não gastar a cota da pessoa", async 
   assert.equal(r.erro, "espere");
   assert.equal(pedidos.length, 1);
 });
+
+test("pela conexão de IA (MCP) não se troca nem se tira a chave de IA", async () => {
+  const { pedir } = coordenador();
+  await pedir("POST", "/api/ia", { provedor: "gemini", modelo: "m-1", chave: "AIza-da-ana" });
+  const { gid } = (await pedir("POST", "/interno/concessao", { cliente: "cli-1", nome: "Claude" })).json;
+  const cab = { "x-koiward-concessao": gid };
+  assert.equal((await pedir("POST", "/api/ia", { provedor: "openai", modelo: "m-2", chave: "sk-outra" }, cab)).status, 403);
+  assert.equal((await pedir("DELETE", "/api/ia", null, cab)).status, 403);
+  assert.deepEqual((await pedir("GET", "/api/ia")).json.ia, { provedor: "gemini", modelo: "m-1" });
+});
