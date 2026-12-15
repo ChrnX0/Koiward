@@ -39,7 +39,7 @@ export function csv(buf, manter) {
 }
 
 // ---------- contas que interessam (o plano de contas da CVM é fixo nos dois primeiros níveis)
-const CONTA_DRE = /^3\.\d\d(\.01)?$/;
+const CONTA_DRE = /^3\.(\d\d(\.01)?|99\.01\.0[12])$/;
 const CONTA_BPA = /^1(\.0[12](\.0[1-3])?)?$/;
 const CONTA_BPP = /^2(\.0\d(\.\d\d)?)?$/;
 const escala = (r) => (r.ESCALA_MOEDA === "MIL" ? 1000 : 1);
@@ -107,17 +107,18 @@ export function numerosDre(p) {
   const c = p.contas;
   const desc = (k) => SEM_ACENTO(c.get(k)?.DS_CONTA || "");
   const v = (k) => (c.has(k) ? valor(c.get(k)) : null);
-  // Lucro: o atribuído aos donos da controladora, quando a DRE separa; senão o do período.
+  // Lucro: o atribuído aos donos da controladora, quando a DRE separa; senão o do período;
+  // e, se a empresa não preencheu a linha do período, o das operações continuadas mais o das descontinuadas.
   let lucro = null;
   if (/controlador/.test(desc("3.11.01"))) lucro = v("3.11.01");
-  if (lucro == null) {
-    const nivel2 = [...c.keys()].filter((k) => /^3\.\d\d$/.test(k)).sort();
-    const k = nivel2.reverse().find((k) => /lucro|prejuizo|resultado liquido/.test(desc(k)) && !/por acao|operacoes continuadas|antes/.test(desc(k)));
-    lucro = k ? v(k) : null;
-  }
-  const receita = /receita|intermediacao|premios/.test(desc("3.01")) ? v("3.01") : null;
+  if (lucro == null && /lucro|prejuizo|resultado/.test(desc("3.11"))) lucro = v("3.11");
+  if (lucro == null && /resultado liquido/.test(desc("3.09"))) lucro = v("3.09") + (/descontinuad/.test(desc("3.10")) ? v("3.10") || 0 : 0);
+  // Holding que só tem equivalência patrimonial declara receita zero: sem receita, sem margem.
+  const receita = /receita|intermediacao|premios/.test(desc("3.01")) && v("3.01") ? v("3.01") : null;
+  // Lucro por ação ON básico, como a empresa declarou (em reais, sem a escala do resto da DRE).
+  const lpaOn = c.has("3.99.01.01") ? Number(c.get("3.99.01.01").VL_CONTA) : null;
   const ebit = /antes do resultado financeiro/.test(desc("3.05")) ? v("3.05") : null;
-  return { ini: p.ini, fim: p.fim, receita, lucro, ebit };
+  return { ini: p.ini, fim: p.fim, receita, lucro, ebit, lpaOn };
 }
 
 /** Balanço: ativo, patrimônio dos donos, dívida e caixa, na data mais nova do documento. */
@@ -154,3 +155,27 @@ export function dozeMeses(anual, ytd, ytdAnt) {
 
 export const pctCresc = (a, b) => (a == null || b == null || b <= 0 ? null : Math.round(((a - b) / b) * 1000) / 10);
 
+
+/**
+ * Quantidade de ações. Algumas empresas preenchem a composição do capital em milhares sem dizer;
+ * o lucro por ação que elas mesmas declaram revela a escala certa (lucro / LPA = ações).
+ */
+export function acoesCorrigidas(acoes, anual, pl) {
+  if (!(acoes > 0)) return null;
+  const implicito = anual && anual.lucro && anual.lpaOn && Math.abs(anual.lpaOn) > 1e-4 ? anual.lucro / anual.lpaOn : null;
+  if (implicito > 0) {
+    const dist = (f) => Math.abs(Math.log((acoes * f) / implicito));
+    const f = dist(1000) < dist(1) ? 1000 : 1;
+    return dist(f) < Math.log(3) ? acoes * f : acoes;
+  }
+  if (pl > 0 && pl / acoes > 5000 && pl / (acoes * 1000) >= 0.05) return acoes * 1000;
+  return acoes;
+}
+
+/** Crescimento do lucro: % só quando os dois períodos têm lucro; senão diz se virou prejuízo ou saiu dele. */
+export function crescLucro(atual, antes) {
+  if (atual == null || antes == null) return { pct: null, sinal: null };
+  if (atual < 0 && antes > 0) return { pct: null, sinal: "prejuizo" };
+  if (atual > 0 && antes <= 0) return { pct: null, sinal: "lucro" };
+  return { pct: pctCresc(atual, antes), sinal: null };
+}

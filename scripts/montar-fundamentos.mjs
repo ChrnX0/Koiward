@@ -14,7 +14,7 @@
 //   node scripts/montar-fundamentos.mjs <pasta>    usa a pasta para guardar o que baixou
 import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { doZip, csv, lerDemonstracoes, periodoDre, numerosDre, numerosBalanco, dozeMeses, pctCresc } from "./fundamentos-lib.mjs";
+import { doZip, csv, lerDemonstracoes, periodoDre, numerosDre, numerosBalanco, dozeMeses, pctCresc, acoesCorrigidas, crescLucro } from "./fundamentos-lib.mjs";
 
 const HOJE = new Date();
 const ANO = HOJE.getFullYear();
@@ -92,7 +92,9 @@ for (const [cnpj, cods] of tickers) {
   const doze = dozeMeses(anual, ytd, ytdAnt);
   if (!doze || !bal) { semNumeros++; continue; }
   const cap = doc.c.cap.get(cnpj + "|" + doc.dt) || dfp.c.cap.get(cnpj + "|" + dfp.dt);
-  const acoes = cap ? (+cap.QT_ACAO_TOTAL_CAP_INTEGR || 0) - (+cap.QT_ACAO_TOTAL_TESOURO || 0) : 0;
+  const acoes = acoesCorrigidas(cap ? (+cap.QT_ACAO_TOTAL_CAP_INTEGR || 0) - (+cap.QT_ACAO_TOTAL_TESOURO || 0) : 0, anual, bal.pl);
+  // Documento mais novo com mais de 18 meses: a empresa parou de entregar (saiu da bolsa ou está irregular).
+  if (Date.now() - new Date(doc.dt + "T12:00:00Z") > 550 * 864e5) { semNumeros++; continue; }
   const link = doc.c.links.get(cnpj + "|" + doc.dt);
   // Crescimento: o acumulado do ano contra o mesmo período do ano anterior; sem ITR novo, ano contra ano.
   const [atual, antes] = ytd && ytdAnt ? [ytd, ytdAnt] : [anual, anualAnt];
@@ -104,9 +106,9 @@ for (const [cnpj, cods] of tickers) {
     tipo: doze.tipo, // "12m" (últimos 12 meses) ou "ano" (último ano fechado)
     fimDre: doze.fim,
     rec: doze.receita, luc: doze.lucro, ebit: doze.ebit,
-    cresc: atual && antes ? { ini: atual.ini, fim: atual.fim, iniAnt: antes.ini, fimAnt: antes.fim, rec: pctCresc(atual.receita, antes.receita), luc: pctCresc(atual.lucro, antes.lucro) } : null,
+    cresc: atual && antes ? { ini: atual.ini, fim: atual.fim, iniAnt: antes.ini, fimAnt: antes.fim, rec: pctCresc(atual.receita, antes.receita), luc: crescLucro(atual.lucro, antes.lucro).pct, lucSinal: crescLucro(atual.lucro, antes.lucro).sinal } : null,
     at: bal.ativo, pl: bal.pl, div: bal.divida, cx: bal.caixa, fin: bal.financeira ? 1 : 0,
-    acoes: acoes > 0 ? acoes : null,
+    acoes,
     doc: link ? { tipo: link.CATEG_DOC, data: link.DT_RECEB, url: link.LINK_DOC.replace(/^http:\/\//, "https://") } : null,
   };
   if (!e.fin) delete e.fin;

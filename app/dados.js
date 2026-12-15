@@ -1934,7 +1934,7 @@
       partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Crescimento, " + K.periodoCresc(e.cresc) }));
       partes.push(numeros([
         ["Receita", K.pctSinal(e.cresc.rec), null, ""],
-        ["Lucro", e.cresc.luc == null ? (e.luc != null ? "sem base" : "sem dado") : K.pctSinal(e.cresc.luc), e.cresc.luc == null ? "o período anterior teve prejuízo ou não há dado" : null, ""],
+        ["Lucro", K.crescLucroTexto(e.cresc), e.cresc.luc == null && !e.cresc.lucSinal ? "sem dado de um dos períodos" : null, ""],
       ]));
     }
     const fonte = elem("p", { classe: "note", estilo: "margin-top:12px" }, "Números que a empresa declarou à CVM" + (e.doc ? " (" + (e.doc.tipo === "ITR" ? "formulário trimestral" : "demonstrações anuais") + " entregue em " + dataBr(e.doc.data) + "). " : ". "),
@@ -2005,7 +2005,7 @@
     const contagem = elem("p", { classe: "sub small", role: "status", "aria-live": "polite", estilo: "margin-top:10px", texto: res.length + (res.length === 1 ? " empresa" : " empresas") + (algum ? " atendem" : " na base") });
     const lista = elem("div", { role: "list" }, res.slice(0, filtroMostrar).map(({ e, i }) => {
       const cod = e.c[0];
-      const det = ["ROE " + K.pct(i.roe), "margem " + K.pct(i.margem), "lucro " + (i.crescLuc == null ? "sem base" : K.pctSinal(i.crescLuc)), e.fin ? null : "dív./patr. " + (i.divLiqPl == null ? "sem dado" : K.vezes(i.divLiqPl))].filter(Boolean).join(" · ");
+      const det = ["ROE " + K.pct(i.roe), "margem " + K.pct(i.margem), "lucro " + K.crescLucroTexto(e.cresc), e.fin ? null : "dív./patr. " + (i.divLiqPl == null ? "sem dado" : K.vezes(i.divLiqPl))].filter(Boolean).join(" · ");
       return elem("button", { type: "button", role: "listitem", classe: "hold", estilo: "grid-template-columns:minmax(0,1fr) auto;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;cursor:pointer;padding:10px 0",
         "aria-label": e.c.join(", ") + ", " + e.n + ". " + det,
         onclick: () => {

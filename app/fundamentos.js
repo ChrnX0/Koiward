@@ -57,6 +57,8 @@
   }
   const pct = (x, casas = 1) => (x == null ? "sem dado" : (x * 100).toLocaleString("pt-BR", { maximumFractionDigits: casas, minimumFractionDigits: casas }) + "%");
   const pctSinal = (x) => (x == null ? "sem dado" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + "%");
+  /** Texto do crescimento do lucro: %, ou se virou prejuízo / saiu dele. */
+  const crescLucroTexto = (c) => (!c ? "sem dado" : c.lucSinal === "prejuizo" ? "virou prejuízo" : c.lucSinal === "lucro" ? "saiu do prejuízo" : c.luc == null ? "sem base" : pctSinal(c.luc));
   const vezes = (x) => (x == null ? "sem dado" : x.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + "x");
 
   /**
@@ -90,7 +92,7 @@
   /** Setores que aparecem na base, em ordem alfabética. */
   const setores = (base) => [...new Set(Object.values(base.e || {}).map((e) => e.s).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
 
-  const api = { indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
+  const api = { crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
   if (typeof module === "object" && module.exports) module.exports = api;
   else raiz.KoiwardFund = api;
 })(typeof window !== "undefined" ? window : globalThis);
