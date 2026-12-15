@@ -1,0 +1,96 @@
+// Números das empresas da B3 a partir de app/fundamentos.json (dados abertos da CVM, ODbL).
+// Tudo aqui é conta sobre o que a empresa declarou; o preço vem da cotação que a pessoa já tem.
+// Nada aqui diz se é bom ou ruim: o app mostra o número e de onde ele veio.
+(function (raiz) {
+  "use strict";
+  const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  const mesAno = (iso) => (iso ? MES[+iso.slice(5, 7) - 1] + "/" + iso.slice(0, 4) : "");
+  const divide = (a, b) => (a == null || b == null || !isFinite(a) || !isFinite(b) || b <= 0 ? null : a / b);
+
+  /** Units (final 11) juntam várias ações num papel só: conta por ação não vale para elas. */
+  const ehUnit = (ticker) => /11$/.test(ticker || "");
+
+  /** Os indicadores de uma empresa. `preco` é opcional (sem ele, sem P/L e P/VP). */
+  function indicadores(e, preco, ticker) {
+    if (!e) return null;
+    const porAcao = e.acoes > 0 && !ehUnit(ticker);
+    const divLiq = e.div == null || e.cx == null ? null : e.div - e.cx;
+    const lpa = porAcao && e.luc != null ? e.luc / e.acoes : null;
+    const vpa = porAcao && e.pl != null ? e.pl / e.acoes : null;
+    return {
+      margem: divide(e.luc, e.rec),
+      margemEbit: divide(e.ebit, e.rec),
+      roe: divide(e.luc, e.pl),
+      divLiq,
+      divLiqPl: divLiq == null ? null : divide(divLiq, e.pl),
+      lpa, vpa,
+      pl: preco > 0 && lpa > 0 ? preco / lpa : null,
+      plNegativo: preco > 0 && lpa != null && lpa <= 0,
+      pvp: preco > 0 && vpa > 0 ? preco / vpa : null,
+      crescRec: e.cresc ? e.cresc.rec : null,
+      crescLuc: e.cresc ? e.cresc.luc : null,
+    };
+  }
+
+  /** "12 meses até set/2026" ou "ano até dez/2025". */
+  function periodo(e) {
+    return (e.tipo === "12m" ? "12 meses até " : "ano até ") + mesAno(e.fimDre);
+  }
+  /** "jan a set/2026 contra jan a set/2025" (ou "ano até dez/2025 contra o ano anterior"). */
+  function periodoCresc(c) {
+    if (!c || !c.ini || !c.fim) return "";
+    const mesmoAno = c.ini.slice(0, 4) === c.fim.slice(0, 4);
+    const um = (i, f) => (mesmoAno ? MES[+i.slice(5, 7) - 1] + " a " + mesAno(f) : mesAno(i) + " a " + mesAno(f));
+    return um(c.ini, c.fim) + " contra " + (c.iniAnt && c.fimAnt ? um(c.iniAnt, c.fimAnt) : "o mesmo período anterior");
+  }
+
+  /** R$ 497,5 bi / R$ 12,3 mi / R$ 950 mil. */
+  function grande(v) {
+    if (v == null || !isFinite(v)) return "sem dado";
+    const s = v < 0 ? "−" : "", a = Math.abs(v);
+    const f = (x, suf) => s + "R$ " + x.toLocaleString("pt-BR", { maximumFractionDigits: x >= 100 ? 0 : 1 }) + " " + suf;
+    if (a >= 1e12) return f(a / 1e12, "tri");
+    if (a >= 1e9) return f(a / 1e9, "bi");
+    if (a >= 1e6) return f(a / 1e6, "mi");
+    if (a >= 1e3) return f(a / 1e3, "mil");
+    return s + "R$ " + a.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+  }
+  const pct = (x, casas = 1) => (x == null ? "sem dado" : (x * 100).toLocaleString("pt-BR", { maximumFractionDigits: casas, minimumFractionDigits: casas }) + "%");
+  const pctSinal = (x) => (x == null ? "sem dado" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + "%");
+  const vezes = (x) => (x == null ? "sem dado" : x.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + "x");
+
+  /**
+   * Filtra a base. `crit`: { roe, margem, crescLuc, divLiqPl (máximo), setor, ordem }.
+   * Valores em %, como a pessoa digita (roe: 15 = 15%). Empresa sem o dado não passa num
+   * critério que a pessoa ligou: sem número, não dá para dizer que atende.
+   */
+  function filtrar(base, crit) {
+    const out = [];
+    const min = (v, lim) => lim == null || lim === "" || (v != null && v * 100 >= +lim);
+    for (const [cnpj, e] of Object.entries(base.e || {})) {
+      const i = indicadores(e);
+      if (crit.setor && e.s !== crit.setor) continue;
+      if (!min(i.roe, crit.roe) || !min(i.margem, crit.margem)) continue;
+      if (!(crit.crescLuc == null || crit.crescLuc === "" || (i.crescLuc != null && i.crescLuc >= +crit.crescLuc))) continue;
+      if (!(crit.divLiqPl == null || crit.divLiqPl === "" || (i.divLiqPl != null && i.divLiqPl <= +crit.divLiqPl))) continue;
+      if (crit.lucroPositivo && !(e.luc > 0)) continue;
+      out.push({ cnpj, e, i });
+    }
+    const chave = { roe: (x) => x.i.roe, margem: (x) => x.i.margem, crescLuc: (x) => x.i.crescLuc, divLiqPl: (x) => (x.i.divLiqPl == null ? null : -x.i.divLiqPl), receita: (x) => x.e.rec }[crit.ordem || "receita"];
+    out.sort((a, b) => {
+      const va = chave(a), vb = chave(b);
+      if (va == null && vb == null) return a.e.n.localeCompare(b.e.n, "pt-BR");
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      return vb - va;
+    });
+    return out;
+  }
+
+  /** Setores que aparecem na base, em ordem alfabética. */
+  const setores = (base) => [...new Set(Object.values(base.e || {}).map((e) => e.s).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+
+  const api = { indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else raiz.KoiwardFund = api;
+})(typeof window !== "undefined" ? window : globalThis);

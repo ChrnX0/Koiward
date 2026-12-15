@@ -37,8 +37,8 @@ async function baixar(url, nome, opcional) {
 
 // ---------- download
 const cad = csv(await baixar(`${CVM}/CIA_ABERTA/CAD/DADOS/cad_cia_aberta.csv`, "cad_cia_aberta.csv"));
-const nomeComercial = new Map();
-for (const c of cad) if (c.SIT === "ATIVO") nomeComercial.set(c.CNPJ_CIA, c.DENOM_COMERC || c.DENOM_SOCIAL);
+const nomeComercial = new Map(), setor = new Map();
+for (const c of cad) if (c.SIT === "ATIVO") { nomeComercial.set(c.CNPJ_CIA, c.DENOM_COMERC || c.DENOM_SOCIAL); if (c.SETOR_ATIV) setor.set(c.CNPJ_CIA, c.SETOR_ATIV.trim()); }
 
 const tickers = new Map(); // cnpj -> Set(código)
 for (const ano of [ANO - 1, ANO]) {
@@ -99,6 +99,7 @@ for (const [cnpj, cods] of tickers) {
   const e = {
     n: nomeComercial.get(cnpj) || link?.DENOM_CIA || cnpj,
     c: [...cods].sort(),
+    s: setor.get(cnpj) || null,
     ref: doc.dt,
     tipo: doze.tipo, // "12m" (últimos 12 meses) ou "ano" (último ano fechado)
     fimDre: doze.fim,
