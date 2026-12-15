@@ -339,3 +339,13 @@ Pedido do coordenador para a rodada da madrugada: para cada item barrado por lic
 - **Notas em PDF: senha do primeiro arquivo tentada nos outros.** Motivo: a corretora usa a mesma senha (dígitos do CPF) em todas; a senha fica só na memória durante a leitura e some no fim.
 - **Folha repetida entra uma vez.** Motivo: mandar a mesma nota duas vezes (comum ao compartilhar do e-mail) duplicaria as operações. Comparo o texto inteiro da folha, que tem número e data da nota.
 - **Multa e juros do DARF vencido: não fiz.** Motivo: a conta usa a Selic acumulada mês a mês; sem essa série no motor, um número aproximado num documento de imposto engana mais do que ajuda.
+
+## Sem esforço, rodada 13 (15/12, madrugada)
+
+- **Multa e juros do DARF vencido, pela Selic do Ipeadata.** A Receita manda somar a Selic de cada mês, do mês seguinte ao vencimento ao anterior ao pagamento, e pôr 1% no mês do pagamento; multa de 0,33% ao dia, até 20% (lido em gov.br/receitafederal, "Como calcular juros de mora" e Perguntas e Respostas PJ, cap. XVIII). A série BM12_TJOVER12 do Ipeadata republica a do Banco Central; conferi 36 meses (2019 a 2021) iguais à tabela do Sicalc. O Banco Central recusa a Cloudflare; o Ipeadata responde, como já acontece com CDI e IPCA. Motivo: o coordenador pediu fazer certo se houvesse fonte grátis e legítima.
+- **Um mês só entra nos juros depois de fechado na fonte** (série buscada dois dias ou mais depois do fim dele). Motivo: o Ipeadata mostra o mês que corre como parcial; usar esse número daria juros menores do que o certo.
+- **Sem a Selic, sem juros inventados.** O DARF mostra só a multa e diz que os juros não saíram.
+- **Link do convite de guardião não aceita sozinho.** Motivo: quem abre precisa ver o próprio nome antes, e um link aberto por engano não pode virar acesso. O código sai do endereço na hora.
+- **Aviso de aceite sem nome.** Motivo: o aviso aparece na tela travada; quem é aparece só dentro do app.
+- **Sem o atalho "usar o caixa" no aporte.** Motivo: a conta do aporte trata o valor como dinheiro novo; com o caixa, sugeriria pôr parte dele de volta no caixa.
+- **Atalhos do filtro com nome do critério** ("ROE de 15% ou mais"), nunca adjetivo ("boas empresas"). Motivo: preencher número não é recomendação; chamar de "boa" seria.

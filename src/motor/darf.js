@@ -48,3 +48,33 @@ export function lembretes(lista) {
   }
   return saida;
 }
+
+/**
+ * Multa e juros de mora de um DARF pago em atraso por conta própria (Lei 9.430/1996, art. 61;
+ * regras lidas em gov.br/receitafederal, "Como calcular juros de mora" e Perguntas e Respostas PJ,
+ * cap. XVIII, em 15/12/2026):
+ * - multa: 0,33% por dia, contado do dia seguinte ao vencimento até o dia do pagamento, no máximo 20%;
+ * - juros: soma da Selic de cada mês, do mês seguinte ao vencimento até o mês anterior ao pagamento,
+ *   mais 1% no mês do pagamento; pago no próprio mês do vencimento, sem juros. Juros sobre o valor
+ *   do imposto, sem a multa.
+ * selic: { "AAAA-MM": % do mês }. fechados: meses cuja Selic já está fechada na fonte (o mês que
+ * ainda corre aparece parcial). Faltando algum mês, juros fica null e `faltam` diz quais.
+ */
+export function acrescimos({ valor, vence, pagamento, selic = {}, fechado = () => true }) {
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const dias = Math.max(0, Math.round((Date.parse(pagamento + "T12:00:00Z") - Date.parse(vence + "T12:00:00Z")) / DIA));
+  if (!(valor > 0) || !dias) return { dias: 0, multaPct: 0, multa: 0, jurosPct: 0, juros: 0, total: r2(valor || 0), faltam: [] };
+  const multaPct = Math.min(20, r2(dias * 0.33));
+  const multa = r2(valor * multaPct / 100);
+  const mesV = vence.slice(0, 7), mesP = pagamento.slice(0, 7);
+  const proximo = (m) => { const [a, b] = m.split("-").map(Number); return b === 12 ? `${a + 1}-01` : `${a}-${String(b + 1).padStart(2, "0")}`; };
+  let soma = 0;
+  const faltam = [];
+  for (let m = proximo(mesV); m < mesP; m = proximo(m)) {
+    if (typeof selic[m] === "number" && fechado(m)) soma += selic[m]; else faltam.push(m);
+  }
+  if (faltam.length) return { dias, multaPct, multa, jurosPct: null, juros: null, total: null, faltam };
+  const jurosPct = mesP > mesV ? r2(soma + 1) : 0;
+  const juros = r2(valor * jurosPct / 100);
+  return { dias, multaPct, multa, jurosPct, juros, total: r2(valor + multa + juros), faltam };
+}

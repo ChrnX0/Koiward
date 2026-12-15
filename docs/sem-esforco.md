@@ -107,13 +107,17 @@ Inventário das 12 telas que outras frentes puseram no ar (comparador, carteira 
 - **Pelo Compartilhar do celular** (Android, app instalado): PDFs mandados ao Koiward abrem a folha de lançar já lida, com a mesma conferência antes de lançar. Até 20 notas, 15 MB cada, 60 MB juntas.
 - **Completar na linha**: linha sem quantidade ou sem preço ganha o campo ali mesmo; Enter grava e passa para o próximo que falta, ou para Lançar. Na nota, com o valor da operação, o outro número sai da conta.
 
+## Rodada 13 (15/12, madrugada): DARF vencido com multa e juros, e o resto do levantamento
+
+- **DARF vencido**: mostra quanto fica se pagar hoje: multa de 0,33% por dia (até 20%) e juros pela soma da Selic dos meses de atraso, mais 1% no mês do pagamento (regra lida na Receita). A Selic vem do Ipeadata (série BM12_TJOVER12, dados do Banco Central), conferida com a tabela do Sicalc. "Copiar dados" leva também multa, juros e total. O Sicalc continua dando o valor oficial.
+- **Frase com duas operações**: "comprei 100 PETR4 e 50 VALE3 a 61,40" vira duas linhas; a sem preço ganha o campo na linha. A parte sem verbo herda o da anterior.
+- **Guardião**: a mensagem do convite leva um link que abre o Modo guardião com o código no campo (a pessoa confere o nome e aceita; nada é aceito sozinho). Quem convidou recebe um aviso no celular quando alguém aceita, sem nome nem e-mail na tela travada.
+- **Estresse** lembra o último cenário neste aparelho, só para a mesma conta. **Filtro** ganhou atalhos que preenchem critérios com números redondos.
+
 ## Ainda falta (do inventário de 15/12)
 
-- DARF: estimar multa e juros do vencido (precisa da Selic acumulada; sem fonte aberta confiável no motor, prefiro não mostrar número aproximado).
-- Guardião: link que abre o app com o código; aviso quando alguém aceita.
-- Filtro: chips prontos, "+ Lista" e "Comparar" na linha.
-- Estresse: chips −10/−20/−30 e lembrar o cenário.
-- Comparador: chips do mesmo setor. Calendário: ações em cada item. Aporte: chip com o caixa.
+- Comparador: chips do mesmo setor. Calendário: ações em cada item. Filtro: "+ Lista" e "Comparar" na linha.
+- Aporte: atalho "usar o caixa" ficou de fora de propósito: o caixa já está na carteira, e a sugestão trataria o dinheiro como novo (diria para pôr parte dele de volta no caixa).
 
 ---
 
