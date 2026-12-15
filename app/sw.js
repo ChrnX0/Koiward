@@ -1,6 +1,6 @@
 // Service worker do Koiward: guarda a "casca" do app para abrir sem rede.
 // Só guarda arquivos do próprio app; os dados (motor na Cloudflare) nunca ficam aqui.
-const CASCA = "koiward-casca-v35";
+const CASCA = "koiward-casca-v37";
 const ARQUIVOS = ["/", "/config.js", "/aporte.js", "/dolar.js", "/aparelho.js", "/xlsx.js", "/planilha.js", "/exportar.js", "/dados.js", "/busca-ativos.js", "/facil.js", "/ativos.json", "/manifest.webmanifest", "/icone.svg", "/icone-192.png"];
 
 self.addEventListener("install", (e) => {

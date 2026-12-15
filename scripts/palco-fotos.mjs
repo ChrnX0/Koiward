@@ -165,7 +165,7 @@ const CENAS = [
     conferir(t.includes("Sobra para você"), "a prévia da venda vem do motor (" + t.slice(0, 60) + ")");
     conferir(!(await p.js("return document.getElementById('prev')?.textContent||''")).includes("14.300"), "a prévia não usa as vendas de exemplo"); }],
   ["16-alerta-honesto", async () => { await abrirFolha("newalert", "PETR4"); await espera(600);
-    conferir(await p.js("return [...document.querySelectorAll('#alk .chip')].filter(c=>c.offsetParent).length") === 2, "só os dois tipos de alerta que o motor guarda");
+    conferir(await p.js("return [...document.querySelectorAll('#alk .chip')].filter(c=>c.offsetParent).map(c=>c.dataset.alk).join(',')") === "abaixo,acima,var,pm", "só os tipos de alerta que o motor guarda, todos à vista");
     conferir(await p.js("return !document.getElementById('alu').closest('.sw').offsetParent && !document.getElementById('alm').offsetParent"), "Urgente e Motivo não aparecem");
     conferir((await p.js("return document.getElementById('alp')?.textContent||''")).includes("confere a cada 15 minutos"), "a prévia diz o que o alerta faz de verdade"); }],
   ["17-primeiro-uso", async () => { await espera(800);

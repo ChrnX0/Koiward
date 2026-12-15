@@ -17,6 +17,7 @@ import { Coordenador } from "./coordenador.js";
 import { Compartilhado } from "./compartilhado.js";
 import { Social } from "./social.js";
 import * as oauth from "./oauth.js";
+import { normalizarCodigo, hashCodigo } from "./guardiao.js";
 
 export { Coordenador, Compartilhado, Social };
 
@@ -57,6 +58,65 @@ const PUBLICOS = new Set(["/.well-known/oauth-protected-resource", "/.well-known
   "/.well-known/oauth-authorization-server", "/oauth/registrar", "/oauth/token"]);
 const SEM_GUARDAR = { "cache-control": "no-store" };
 
+/** Erro com status HTTP, para as rotas que o Worker atende sozinho. */
+function erroHttp(status, mensagem) { const e = new Error(mensagem); e.status = status; return e; }
+
+/**
+ * Rotas do guardião que o Worker atende: aceitar um convite, ler as carteiras acompanhadas e
+ * deixar de acompanhar. O uid de quem pede vem do login; o da dona, do índice de convites ou da
+ * lista guardada no cofre de quem acompanha. Nada do que o app manda escolhe de quem ler.
+ */
+async function guardiaoDeQuemAcompanha(request, env, url, uid, email) {
+  const eu = coordenadorDe(env, uid);
+  const compartilhado = async (acao, corpo) => {
+    const ns = env.COMPARTILHADO;
+    if (!ns) throw erroHttp(503, "modo guardião desligado");
+    const r = await ns.get(ns.idFromName("compartilhado")).fetch(new Request("https://compartilhado/guardiao/" + acao, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) }));
+    const j = await r.json();
+    if (j.erro) throw erroHttp(502, j.erro);
+    if (j.limite) throw erroHttp(429, "muitas tentativas; tente de novo em uma hora");
+    return j;
+  };
+  if (request.method === "POST" && url.pathname === "/api/guardiao/aceitar") {
+    const corpo = await request.json().catch(() => ({}));
+    const codigo = normalizarCodigo(corpo?.codigo);
+    // Formato errado também conta como tentativa (o hash de um texto qualquer não acha nada).
+    const hash = await hashCodigo(codigo ?? "invalido:" + String(corpo?.codigo ?? "").slice(0, 40), env.SEGREDO_COFRE);
+    const { dono } = await compartilhado("tentar", { hash, uid });
+    if (!codigo) throw erroHttp(400, "o código tem o formato KG-XXXX-XXXX-XXXX");
+    if (!dono) throw erroHttp(404, "código não encontrado ou vencido");
+    if (dono === uid) throw erroHttp(400, "você não pode ser guardião da sua própria carteira");
+    try { await eu.guardiao("vaga"); } catch (e) { throw erroHttp(400, e.message); } // antes de gastar o código
+    let aceito;
+    try { aceito = await coordenadorDe(env, dono).guardiao("aceitar", { hash, guardiaoUid: uid, nome: corpo?.nome, email }); }
+    catch (e) { throw erroHttp(400, e.message); }
+    await compartilhado("apagar", { hash }).catch(() => {}); // serve uma vez
+    try { await eu.guardiao("acompanhar", { dono, nomeDono: aceito.nomeDono }); }
+    catch (e) { await coordenadorDe(env, dono).guardiao("sair", { guardiaoUid: uid, apagou: true }).catch(() => {}); throw erroHttp(400, e.message); }
+    return { ok: true, nomeDono: aceito.nomeDono };
+  }
+  if (request.method === "GET" && url.pathname === "/api/guardiao/acompanho") {
+    const { lista } = await eu.guardiao("lista");
+    // Até 10 carteiras, lidas ao mesmo tempo; cada cofre guarda o retrato por 5 minutos.
+    const carteiras = await Promise.all(lista.map(async (a) => {
+      let r;
+      try { r = await coordenadorDe(env, a.dono).guardiao("leitura", { guardiaoUid: uid }); }
+      catch (e) { r = /não encontrado/.test(e.message) ? { estado: "encerrado" } : { estado: "erro", erro: "não consegui ler agora" }; }
+      // O uid da dona não vai para o app: a carteira é chamada pelo número da lista.
+      return { id: a.id, nomeDono: r.nomeDono ?? a.nomeDono, desde: a.desde, ...r };
+    }));
+    return { carteiras };
+  }
+  const m = url.pathname.match(/^\/api\/guardiao\/acompanho\/(\d{1,12})$/);
+  if (request.method === "DELETE" && m) {
+    const { dono } = await eu.guardiao("esquecer", { id: Number(m[1]) });
+    if (dono) await coordenadorDe(env, dono).guardiao("sair", { guardiaoUid: uid }).catch(() => {}); // cofre apagado: nada a avisar
+    return { ok: true };
+  }
+  throw erroHttp(404, "não encontrado");
+}
+
 /** Fala com o Coordenador de uma pessoa por dentro (rotas /interno do Coordenador). */
 function coordenadorDe(env, uid) {
   const obj = env.COORDENADOR.get(env.COORDENADOR.idFromName(uid));
@@ -71,6 +131,7 @@ function coordenadorDe(env, uid) {
   return {
     criarConcessao: (c) => chamar("/interno/concessao", c),
     usarCodigo: (c) => chamar("/interno/codigo", c),
+    guardiao: (acao, c = {}) => chamar("/interno/guardiao/" + acao, c),
     renovar: (c) => chamar("/interno/renovar", c),
   };
 }
@@ -132,17 +193,25 @@ export function criarWorker({ obterChaves } = {}) {
 
       const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
       const ehMcp = url.pathname === "/mcp";
-      let uid, concessao = null;
+      let uid, email = null, emailVerificado = false, concessao = null;
       try {
         if (ehMcp && token.startsWith("kwa.")) {
           // Token do login OAuth: só vale no /mcp, e só se foi emitido para este /mcp.
           ({ uid, gid: concessao } = await oauth.conferirAcesso(token, { base: url.origin, segredo: env.SEGREDO_COFRE, agora: (env.__relogio ?? Date.now)() }));
         } else {
-          uid = (await loginDoApp(request, env)).uid;
+          ({ uid, email, emailVerificado } = await loginDoApp(request, env));
         }
       } catch (e) {
         const www = ehMcp ? oauth.cabecalho401(url.origin) : "Bearer";
         return Response.json({ erro: `login: ${e.message}` }, { status: 401, headers: { "www-authenticate": www } });
+      }
+
+      // Modo guardião, do lado de quem acompanha: fala com o cofre de outra pessoa, por isso fica
+      // aqui no Worker, que é quem sabe o uid de verdade de quem pede (guardiao.js).
+      if (!ehMcp && (url.pathname === "/api/guardiao/aceitar" || url.pathname === "/api/guardiao/acompanho" || url.pathname.startsWith("/api/guardiao/acompanho/"))) {
+        // O e-mail só vale como identidade se o Google disse que ele é da pessoa.
+        try { return Response.json(await guardiaoDeQuemAcompanha(request, env, url, uid, emailVerificado ? email : null), { headers: SEM_GUARDAR }); }
+        catch (e) { return Response.json({ erro: e.message }, { status: e.status ?? 400, headers: SEM_GUARDAR }); }
       }
 
       // Parte social (perfis, amigos, círculos): um objeto só para todo mundo (social.js).
