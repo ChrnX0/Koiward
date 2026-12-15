@@ -1972,7 +1972,7 @@
     const i = K.indicadores(e, preco, t);
     const partes = [];
     partes.push(elem("p", { classe: "sub small", texto: e.n + (e.s ? " · " + e.s : "") }));
-    partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:12px", texto: "Resultado em " + K.periodo(e) }));
+    partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:12px", texto: "Resultado, " + K.periodo(e) }));
     partes.push(numeros([
       ["Receita", G(e.rec), null, ""],
       ["Lucro", G(e.luc), e.luc != null && e.luc < 0 ? "prejuízo" : null, ""],

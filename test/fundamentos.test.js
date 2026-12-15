@@ -184,3 +184,20 @@ test("a base publicada no app tem atribuição ODbL e o formato que o app lê", 
     assert.match(u, /^https:\/\/www\.rad\.cvm\.gov\.br\//);
   }
 });
+
+test("EUA: linha compacta da SEC vira o mesmo formato da B3, em dólar, com link só para o arquivo da SEC", () => {
+  const base = { campos: ["n", "c", "ini", "fim", "rec", "luc", "ebit", "pl", "at", "acoes", "crescRec", "crescLuc", "lucSinal", "iniAnt", "fimAnt", "cik", "accn", "ref"],
+    l: [["Apple Inc.", ["AAPL"], "2024-09-29", "2025-09-27", 416161e6, 112010e6, 133050e6, 88190e6, 359e9, 15004697000, 6.4, 19.5, null, "2023-10-01", "2024-09-28", 320193, "0000320193-26-000026", "2025-12-27"]] };
+  const e = K.daEua(base, "AAPL");
+  assert.equal(e.moeda, "USD");
+  assert.equal(e.div, null);
+  assert.equal(e.doc.url, "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/");
+  assert.equal(K.periodo(e), "ano fiscal até set/2025");
+  assert.equal(K.grande(e.rec, "USD"), "US$ 416 bi");
+  const i = K.indicadores(e, 250, "AAPL");
+  assert.ok(Math.abs(i.lpa - 7.465) < 0.01);
+  assert.ok(Math.abs(i.pl - 250 / 7.465) < 0.1);
+  assert.equal(K.daEua(base, "MSFT"), null);
+  base.l[0][16] = "../../x"; delete base._idx;
+  assert.equal(K.daEua(base, "AAPL").doc, null);
+});
