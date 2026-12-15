@@ -321,8 +321,8 @@
       elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "O imposto e quanto sobra se vender hoje. Nada é vendido nem lançado." }),
       elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px" },
         campo("Quantidade", est.q, "q", tem),
-        campo("Preço por unidade, em " + nomeMoeda, est.p, "p", cotacaoNaMoeda ? "" : null),
-        campo("Taxas da corretora, em " + nomeMoeda, est.t, "t")),
+        campo("Preço, em " + nomeMoeda, est.p, "p", cotacaoNaMoeda ? "" : null),
+        campo("Taxas, em " + nomeMoeda, est.t, "t")),
       resultado);
     atualizarDicas();
     let espera = null, pedido = 0;
