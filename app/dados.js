@@ -37,7 +37,7 @@
       body: corpo ? JSON.stringify(corpo) : undefined,
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.erro || "o motor respondeu " + r.status);
+    if (!r.ok) { const e = new Error(j.erro || "o motor respondeu " + r.status); e.status = r.status; throw e; }
     return j;
   }
 
@@ -162,6 +162,7 @@
       agendaProv = null;
       disciplina = null;
       if (avisosCarteira && avisosCarteira.length) toast(avisosCarteira.join(" "));
+      await lerListas();
       render();
       fotografar();
       cotarFaltantes();
@@ -1516,6 +1517,87 @@
     p("Não é recomendação: mostra o efeito de escolher ativos e datas contra seguir os próprios alvos.", "sub small");
   }
 
+  // ---------- listas de acompanhamento guardadas na conta ----------
+  // A tela guarda as listas no aparelho (salvaListas) e avisa aqui; o motor guarda a cópia da conta,
+  // com uma versão: se outro aparelho mudou antes, o motor recusa (409) e este aparelho relê.
+  // Uma marca no aparelho lembra mudança que ainda não subiu (aba fechada, sem rede): ela sobe na próxima carga.
+  const LS_LISTAS = "koiward-listas", LS_DONO = "koiward-listas-dono", LS_PENDENTE = "koiward-listas-pendente";
+  const ls = { ler: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+    pôr: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem guardar */ } },
+    tirar: (k) => { try { localStorage.removeItem(k); } catch { /* sem guardar */ } } };
+  let listasLidas = false, versaoListas = null, listasNaConta = null, listasPedidas = null, enviandoListas = false, enviarListasEm = null, avisouListas = false;
+  const listasJson = (v) => JSON.stringify((v || []).map((l) => ({ id: l.id, nome: l.nome, cor: l.cor, itens: l.itens || [] })));
+  const temConteudo = (v) => (v || []).some((l) => (l.itens || []).length || /^l-/.test(l.id));
+  ST.aoSalvarListas = (v) => {
+    if (!usuario || !ST.real || !listasLidas) return; // antes de ler a conta, não sobrescreve nada
+    listasPedidas = listasJson(v);
+    clearTimeout(enviarListasEm);
+    if (listasPedidas === listasNaConta) { if (!enviandoListas) ls.tirar(LS_PENDENTE); return; }
+    ls.pôr(LS_PENDENTE, usuario.uid);
+    enviarListasEm = setTimeout(enviarListas, 800);
+  };
+  async function enviarListas() {
+    if (enviandoListas || !usuario) return; // quem está no ar manda de novo ao terminar, se mudou
+    const j = listasPedidas;
+    if (j === null || j === listasNaConta) return;
+    enviandoListas = true;
+    let conflito = false;
+    try {
+      const r = await api("PUT", "/api/listas", { listas: JSON.parse(j), base: versaoListas });
+      versaoListas = r.versao; listasNaConta = listasJson(r.listas); avisouListas = false;
+    } catch (e) {
+      if (e.status === 409) conflito = true;
+      else if (!avisouListas) { avisouListas = true; toast("Não consegui guardar as listas na sua conta agora. Elas ficam neste aparelho e sobem na próxima vez que o Koiward abrir."); }
+    } finally { enviandoListas = false; }
+    if (conflito) { await relerListas(true); return; }
+    if (listasPedidas === listasNaConta) ls.tirar(LS_PENDENTE);
+    else if (!avisouListas) enviarListasEm = setTimeout(enviarListas, 800);
+  }
+  /** Lê a conta e mostra o que está lá (a conta vale). */
+  async function relerListas(conflito) {
+    let r;
+    try { r = await api("GET", "/api/listas"); } catch { return; }
+    versaoListas = r.versao;
+    listasNaConta = listasPedidas = listasJson(r.listas);
+    if (typeof ST.aplicarListas === "function") ST.aplicarListas(r.listas);
+    ls.tirar(LS_PENDENTE);
+    render();
+    if (conflito) toast("As listas mudaram em outro aparelho. Mostrei as mais novas; a última mudança feita aqui não foi guardada.");
+  }
+  async function lerListas() {
+    if (listasLidas) return;
+    // Listas de outra pessoa que entrou antes neste aparelho: saem da tela e nunca sobem.
+    const dono = ls.ler(LS_DONO);
+    if (dono && dono !== usuario.uid) {
+      ls.tirar(LS_LISTAS); ls.tirar(LS_PENDENTE);
+      if (typeof ST.aplicarListas === "function") ST.aplicarListas([]);
+      render();
+    }
+    let r;
+    try { r = await api("GET", "/api/listas"); } catch { return; } // sem a conta, nada sobe; tenta de novo na próxima carga
+    ls.pôr(LS_DONO, usuario.uid);
+    versaoListas = r.versao;
+    listasNaConta = listasJson(r.listas);
+    listasLidas = true;
+    let local = [];
+    try { local = JSON.parse(ls.ler(LS_LISTAS) || "[]"); } catch { /* fica vazio */ }
+    const pendente = ls.ler(LS_PENDENTE) === usuario.uid;
+    if ((pendente || !temConteudo(r.listas)) && temConteudo(local)) {
+      // Mudança daqui que não subiu, ou conta ainda sem listas: sobem as do aparelho.
+      listasPedidas = listasJson(local);
+      enviarListas();
+      return;
+    }
+    listasPedidas = listasNaConta;
+    if (typeof ST.aplicarListas === "function") ST.aplicarListas(r.listas);
+    ls.tirar(LS_PENDENTE);
+    render();
+  }
+  // Voltar ao Koiward (outro aparelho pode ter mudado as listas): relê, se nada daqui está para subir.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && listasLidas && !enviandoListas && listasPedidas === listasNaConta) relerListas(false);
+  });
+
   // ---------- fontes de dados (em Ajustes) ----------
   // As chaves grátis da própria pessoa: brapi (B3) e CoinGecko (cripto com o app fechado).
   // A chave vai cifrada para o motor e nunca volta para a tela; o teste gasta 1 consulta.
@@ -1848,6 +1930,8 @@
     const instancia = mod.getAuth(app.initializeApp(fb));
     auth = { mod, instancia };
     mod.onAuthStateChanged(instancia, (u) => {
+      // Outra pessoa entrou (em outra aba, sem recarregar): começa do zero, nada da anterior segue na memória.
+      if (usuario && u && u.uid !== usuario.uid) { location.reload(); return; }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
       else { ST.state = "login"; render(); mostrarFaixa(""); }
@@ -1871,7 +1955,12 @@
       catch (e) { if (e.code !== "auth/popup-closed-by-user") toast("O login não deu certo: " + (e.code || e.message)); }
       return;
     }
-    if ("logout" in d && usuario) { ev.stopImmediatePropagation(); await auth.mod.signOut(auth.instancia); location.reload(); return; }
+    if ("logout" in d && usuario) {
+      ev.stopImmediatePropagation();
+      // As listas ficam guardadas na conta; o aparelho não guarda as de quem saiu.
+      if (listasPedidas === listasNaConta) { ls.tirar(LS_LISTAS); ls.tirar(LS_DONO); ls.tirar(LS_PENDENTE); }
+      await auth.mod.signOut(auth.instancia); location.reload(); return;
+    }
     if (!usuario) return; // sem login, o protótipo segue sozinho, só neste aparelho
 
     if (d.saved === "Operação lançada") {

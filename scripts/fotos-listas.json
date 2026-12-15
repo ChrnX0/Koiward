@@ -1,0 +1,5 @@
+[
+ {"nome": "listas-minha", "js": "const ST=TW.ST; ST.ativarReal(); ST.state='normal'; ST.aplicarListas([{id:'fav',nome:'Favoritas',itens:['PETR4']},{id:'l-divid1',nome:'Dividendos',cor:'var(--c4)',itens:['TAEE11','BBSE3']}]); ST.lst='l-divid1'; location.hash='listas'; TW.render();"},
+ {"nome": "listas-nova", "js": "const ST=TW.ST; ST.ativarReal(); ST.state='normal'; location.hash='listas'; TW.render(); setTimeout(()=>document.querySelector('[data-open=newlist]').click(),200);"},
+ {"nome": "listas-editar", "js": "const ST=TW.ST; ST.ativarReal(); ST.state='normal'; ST.aplicarListas([{id:'l-divid1',nome:'Dividendos',cor:'var(--c4)',itens:['TAEE11']}]); ST.lst='l-divid1'; location.hash='listas'; TW.render(); setTimeout(()=>{document.querySelector('[data-t=l-divid1]').click(); setTimeout(()=>document.querySelector('[data-lstdel]').click(),300)},200);"}
+]
