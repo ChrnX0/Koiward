@@ -1998,9 +1998,11 @@
         ["Lucro", K.crescLucroTexto(e.cresc), e.cresc.luc == null && !e.cresc.lucSinal ? "sem dado de um dos períodos" : null, ""],
       ]));
     }
-    const fonte = elem("p", { classe: "note", estilo: "margin-top:12px" }, "Números que a empresa declarou à CVM" + (e.doc ? " (" + (e.doc.tipo === "ITR" ? "formulário trimestral" : "demonstrações anuais") + " entregue em " + dataBr(e.doc.data) + "). " : ". "),
-      e.doc && ehLinkCvm(e.doc.url) ? linkCvm(e.doc.url, "Ver o documento na CVM", "Ver o documento de " + e.n + " no site da CVM") : null,
-      ". Base de dados aberta da CVM, licença ODbL. Não é recomendação de compra ou venda.");
+    const comLink = e.doc && ehLinkCvm(e.doc.url);
+    const fonte = elem("p", { classe: "note", estilo: "margin-top:12px" },
+      "Números que a empresa declarou à CVM" + (e.doc ? " (" + (e.doc.tipo === "ITR" ? "formulário trimestral" : "demonstrações anuais") + " entregue em " + dataBr(e.doc.data) + ")" : "") + ". ",
+      comLink ? linkCvm(e.doc.url, "Ver o documento na CVM", "Ver o documento de " + e.n + " no site da CVM") : null, comLink ? ". " : null,
+      "Base de dados aberta da CVM, licença ODbL. Não é recomendação de compra ou venda.");
     partes.push(fonte);
     // Fatos relevantes
     const fs = fatosBase && fatosBase.f ? fatosBase.f[cnpj] || [] : null;
