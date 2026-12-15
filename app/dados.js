@@ -66,6 +66,9 @@
   // motor, "nd" diz ao desenho para não mostrar variação nem minigráfico.
   function garantirAtivo(ativo, moeda) {
     if (!A[ativo]) A[ativo] = { n: ativo, m: mercado(ativo, moeda), k: "Ação", p: 0, d: 0, w: 0, s: 2 };
+    // Ativo criado antes por uma lista (pelo código só) pode ter o mercado errado: corrige enquanto não tem cotação.
+    else if (!A[ativo].real && moeda) A[ativo].m = mercado(ativo, moeda);
+    if (moeda) A[ativo].moedaPos = moeda;
     A[ativo].nd = 1;
     return A[ativo];
   }
@@ -153,7 +156,8 @@
         const a = garantirAtivo(p.ativo, p.moeda);
         // Até chegar a cotação, a posição vale o que custou (o desenho traz preços de
         // exemplo, como BTC a 96.400, que não podem entrar no patrimônio de ninguém).
-        if (!a.real) { a.p = APARELHO ? APARELHO.precoProvisorio(p) : p.precoMedio; a.d = 0; a.w = 0; a.porCusto = 1; }
+        // O preço provisório é o preço médio, na moeda dos lançamentos.
+        if (!a.real) { a.p = APARELHO ? APARELHO.precoProvisorio(p) : p.precoMedio; a.d = 0; a.w = 0; a.porCusto = 1; a.moedaCot = p.moeda; }
       }
       // O motor guarda alerta de cripto em dólar (BTC-USD); a tela mostra BTC.
       ST.rAl = (alertas || []).map((a) => ({ ...a, motor: a.ativo, ativo: a.ativo.replace(/-USD$/, "") }));
@@ -167,7 +171,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
-      rendaFixa = null; formRF = false; editarRF = false; window.KoiwardRF = null;
+      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; window.KoiwardRF = null;
       declaracao = null;
       agendaProv = null;
       disciplina = null;
@@ -817,7 +821,7 @@
       for (const d of darfs) {
         const pago = botao("Já paguei", async (ev) => {
           ev.target.disabled = true;
-          try { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; render(); toast("Marcado como pago."); }
+          try { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render(); toast("Marcado como pago."); }
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Marcar como pago o DARF " + d.codigo + " de " + mesNome(d.mes));
         const quando = d.vencido ? "venceu em " + dataBr(d.vence) : d.diasAte === 0 ? "vence hoje" : "vence em " + dataBr(d.vence) + (d.diasAte <= 7 ? " (" + d.diasAte + (d.diasAte > 1 ? " dias)" : " dia)") : "");
@@ -832,7 +836,7 @@
         vencidos.length > 1 ? elem("div", {}, botao("Já paguei os " + vencidos.length + " vencidos", async (ev) => {
           if (!(await window.KW.confirmar({ titulo: "Marcar " + vencidos.length + " DARFs vencidos como pagos?", texto: "Só marque se você já pagou. O Koiward não paga nem emite DARF.", botao: "Já paguei os " + vencidos.length }))) return;
           ev.target.disabled = true;
-          try { for (const d of vencidos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; render(); toast("Marcados como pagos."); }
+          try { for (const d of vencidos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render(); toast("Marcados como pagos."); }
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
         }, "btn sm")) : null));
       if (darfs.some((d) => !d.vencido)) caixa.append(nota("Os que ainda vão vencer ganham aviso no celular 3 dias antes e no dia, às 10h, se os avisos estiverem ligados. O Koiward não emite nem paga DARF."));
@@ -856,7 +860,7 @@
     // 3. Classe que falta
     for (const ativo of ir.semClasse) {
       const escolher = (classe) => async () => {
-        try { await api("POST", "/api/ir/classe", { ativo, classe }); ir = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+        try { await api("POST", "/api/ir/classe", { ativo, classe }); ir = null; calendario = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
       };
       caixa.append(elem("div", { classe: "banner sig", estilo: "flex-direction:column;align-items:stretch;margin-top:14px" },
         elem("span", { texto: ativo + " termina em 11 e pode ser FII, ETF ou unit. Sem saber, ele fica fora da conta. O que é?" }),
@@ -1050,6 +1054,195 @@
     main.append(caixa);
   }
 
+  // ---------- importar planilha de outro app (CSV ou .xlsx) ----------
+  // Lida neste aparelho (app/planilha.js). Prévia com as colunas que o Koiward achou, que a pessoa pode trocar,
+  // e as primeiras operações já convertidas; nada vai para o motor antes do toque em Importar.
+  let previa = null; // { nome, abas?, aba, linhas, det, mapa, formato, decimal, sepCampo, brasileiro, moedaFixa, entendiSemTipo }
+  let lendoPlanilha = false;
+  const NOME_CAMPO = { data: "Data", ativo: "Ativo", tipo: "Compra ou venda", quantidade: "Quantidade", preco: "Preço unitário", total: "Valor total", taxas: "Taxas", moeda: "Moeda", instituicao: "Corretora" };
+  // Moeda quando a planilha não diz: num arquivo brasileiro, cripto e códigos que terminam em número são em reais.
+  const moedaDaPrevia = (cod) => {
+    if (previa.moedaFixa) return previa.moedaFixa;
+    if (previa.brasileiro && (mercado(cod) === "Cripto" || /\d{1,2}$/.test(cod))) return "BRL";
+    return mercado(cod) === "B3" ? "BRL" : "USD";
+  };
+  function quadroPlanilha() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || !window.KoiwardPlanilha) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-planilha")) return;
+    const caixa = elem("section", { id: "tw-planilha", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-planilha-t" });
+    main.append(caixa);
+    preencherPlanilha(caixa);
+  }
+  /** Recalcula o que depende das colunas escolhidas: formato das datas e separador decimal. */
+  function reavaliar() {
+    const P = window.KoiwardPlanilha;
+    const corpo = previa.linhas.slice(previa.det.linhaCabecalho + 1);
+    previa.formatoAchado = previa.mapa.data == null ? "iso" : P.formatoDasDatas(corpo.map((l) => l[previa.mapa.data]));
+    // A resposta da pessoa fica guardada à parte: trocar uma coluna e voltar não a substitui pelo que outra coluna sugeriu.
+    previa.formato = previa.formatoAchado ? (previa.formatoAchado === "mdy" ? "mdy" : "dmy") : previa.formatoEscolhido ?? null;
+    previa.decimalAchado = P.separadorDecimal(previa.linhas, { linhaCabecalho: previa.det.linhaCabecalho, mapa: previa.mapa }, previa.sepCampo);
+    previa.decimal = previa.decimalAchado || previa.decimalEscolhido || null;
+  }
+  /** "linhas 2, 3 e 4: motivo; linha 7: outro motivo." Linhas com o mesmo motivo andam juntas. */
+  function motivosAgrupados(fora) {
+    const grupos = new Map();
+    for (const x of fora) grupos.set(x.motivo, [...(grupos.get(x.motivo) || []), x.linha]);
+    const nums = (ls) => ls.length === 1 ? "linha " + ls[0] : "linhas " + (ls.length > 6 ? ls.slice(0, 5).join(", ") + " e mais " + (ls.length - 5) : ls.slice(0, -1).join(", ") + " e " + ls.at(-1));
+    const g = [...grupos].map(([motivo, ls]) => nums(ls) + ": " + motivo);
+    return g.slice(0, 4).join("; ") + (g.length > 4 ? "; e outros " + (g.length - 4) + " motivos" : "") + ".";
+  }
+  function preencherPlanilha(caixa, focoDepois) {
+    const P = window.KoiwardPlanilha;
+    const entrada = elem("input", { type: "file", accept: ".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", hidden: true, "aria-hidden": "true" });
+    entrada.addEventListener("change", async () => {
+      const arq = entrada.files && entrada.files[0];
+      entrada.value = "";
+      if (!arq) return;
+      lendoPlanilha = true; preencherPlanilha(caixa, "#tw-planilha-estado");
+      try { previa = await lerArquivo(arq); }
+      catch (e) { previa = null; toast("Não consegui ler o arquivo: " + e.message); }
+      lendoPlanilha = false;
+      preencherPlanilha(caixa, previa ? "#tw-planilha-resumo" : "#tw-planilha-t");
+    });
+    const escolher = botao(lendoPlanilha ? "Lendo o arquivo…" : previa ? "Escolher outro arquivo" : "Escolher arquivo", () => entrada.click(), previa ? "btn sm q" : "btn sm");
+    escolher.disabled = lendoPlanilha;
+    const titulo = elem("h2", { id: "tw-planilha-t", tabindex: "-1", texto: "Importar de outro app" });
+    if (!previa) {
+      caixa.replaceChildren(titulo,
+        elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: "Exporte as suas operações do app que você usa hoje (Kinvo, Investidor10, Status Invest, Yahoo Finance e outros) ou use a sua própria planilha, em CSV ou Excel. O Koiward acha as colunas, mostra o que entendeu e só importa quando você confirmar. O arquivo é lido neste aparelho." }),
+        elem("div", { estilo: "margin-top:10px" }, escolher),
+        elem("p", { id: "tw-planilha-estado", tabindex: "-1", classe: "sub small", role: "status", estilo: "margin-top:6px", texto: lendoPlanilha ? "Lendo o arquivo neste aparelho…" : "" }), entrada);
+      if (focoDepois) focar(caixa, focoDepois);
+      return;
+    }
+    const conv = P.converter(previa.linhas, { linhaCabecalho: previa.det.linhaCabecalho, mapa: previa.mapa, formatoData: previa.formato, decimal: previa.decimal, moedaPadrao: moedaDaPrevia, hoje: hoje() });
+    const ls = conv.lancamentos;
+    const datas = ls.map((l) => l.data).sort();
+    const compras = ls.filter((l) => l.tipo === "compra").length;
+    const resumo = ls.length
+      ? ls.length + (ls.length > 1 ? " operações" : " operação") + " de " + dataBr(datas[0]) + " a " + dataBr(datas.at(-1)) + ": " + [[compras, " compra", " compras"], [ls.length - compras, " venda", " vendas"]].filter(([n]) => n).map(([n, um, varias]) => n + (n === 1 ? um : varias)).join(" e ") + "."
+      : (!previa.decimalAchado && previa.decimal == null) || (!previa.formatoAchado && previa.formato == null) ? "Responda às perguntas abaixo para ver as operações." : "Nenhuma operação reconhecida com estas escolhas.";
+    const partes = [titulo, elem("p", { classe: "sub small", estilo: "margin-top:2px", texto: previa.nome + (previa.abas ? ", aba " + previa.aba : "") }),
+      elem("p", { id: "tw-planilha-resumo", tabindex: "-1", role: "status", estilo: "margin-top:10px;font-weight:600", texto: resumo })];
+    const seletor = (id, rotulo, opcoes, valor, aoMudar) => {
+      const sel = elem("select", { id, classe: "inp" }, opcoes.map(([v, t]) => elem("option", { value: v, texto: t })));
+      sel.value = valor;
+      sel.addEventListener("change", () => aoMudar(sel.value));
+      return elem("label", { classe: "field", for: id, estilo: "margin-bottom:0" }, elem("span", { texto: rotulo }), sel);
+    };
+    // Perguntas que só a pessoa responde: aba, separador decimal, formato das datas, moeda.
+    const perguntas = elem("div", { estilo: "display:grid;gap:10px;margin-top:12px" });
+    if (previa.abas && previa.abas.length > 1) perguntas.append(seletor("tw-pl-aba", "Aba", previa.abas.map((a) => [a, a]), previa.aba, (v) => { try { previa = montarPrevia(previa.nome, previa.todas, v, previa.sepCampo); } catch (e) { toast("Não consegui ler a aba " + v + ": " + e.message); } preencherPlanilha(caixa, "#tw-pl-aba"); }));
+    if (!previa.decimalAchado) perguntas.append(seletor("tw-pl-decimal", "Números como 1.000 são", [["", "Escolha"], [",", "Mil (vírgula é decimal: 38,50)"], [".", "Um (ponto é decimal: 38.50)"]], previa.decimal ?? "", (v) => { previa.decimal = previa.decimalEscolhido = v || null; preencherPlanilha(caixa, "#tw-pl-decimal"); }));
+    if (!previa.formatoAchado) perguntas.append(seletor("tw-pl-formato", "As datas estão como", [["", "Escolha"], ["dmy", "Dia/mês/ano (31/01/2026)"], ["mdy", "Mês/dia/ano (01/31/2026)"]], previa.formato ?? "", (v) => { previa.formato = previa.formatoEscolhido = v || null; preencherPlanilha(caixa, "#tw-pl-formato"); }));
+    if (previa.mapa.moeda == null) perguntas.append(seletor("tw-pl-moeda", "Moeda (a planilha não diz)", [["", previa.brasileiro ? "Automática (B3 e cripto em reais)" : "Automática (B3 em R$, resto em US$)"], ["BRL", "Tudo em reais"], ["USD", "Tudo em dólar"]], previa.moedaFixa ?? "", (v) => { previa.moedaFixa = v || null; preencherPlanilha(caixa, "#tw-pl-moeda"); }));
+    if (perguntas.childElementCount) partes.push(perguntas);
+    // Colunas: cada campo com a coluna que o Koiward achou; a pessoa troca se errou.
+    const opcoes = [["", "Não tem"], ...previa.det.cabecalho.map((c, i) => [String(i), String(c ?? "").trim() || "Coluna " + (i + 1)])];
+    const grade = elem("div", { classe: "two", estilo: "margin-top:10px" });
+    for (const campo of ["data", "ativo", "tipo", "quantidade", "preco", "total", "taxas", "moeda"]) {
+      const extras = campo === "taxas" && previa.mapa.taxasExtras ? " (+" + previa.mapa.taxasExtras.length + " somadas)" : "";
+      grade.append(seletor("tw-pl-" + campo, NOME_CAMPO[campo] + extras, opcoes, previa.mapa[campo] == null ? "" : String(previa.mapa[campo]), (v) => {
+        if (v === "") delete previa.mapa[campo]; else previa.mapa[campo] = Number(v);
+        if (campo === "taxas") delete previa.mapa.taxasExtras;
+        reavaliar();
+        preencherPlanilha(caixa, "#tw-pl-" + campo);
+      }));
+    }
+    const det = elem("details", { estilo: "margin-top:12px" }, elem("summary", { texto: "Colunas que o Koiward usou" }), grade);
+    if (!ls.length) det.open = true;
+    partes.push(det);
+    if (ls.length) {
+      // Resumo por ativo: o número que a pessoa confere com o app de onde veio.
+      const res = P.resumoPorAtivo(ls);
+      partes.push(elem("h3", { estilo: "margin-top:14px", texto: "Confira com o app de onde veio" }));
+      const lista = elem("div", { classe: "list" });
+      const dinheiro = (v, m) => (m === "BRL" ? brl(v) : m + " " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+      for (const r of res.slice(0, 8)) lista.append(linha(r.ativo, r.operacoes + (r.operacoes > 1 ? " operações" : " operação") + " · em " + r.moeda,
+        fmtQtd(r.quantidade) + (Math.abs(r.quantidade) === 1 ? " unidade" : " unidades") + " no fim", r.comprado ? "comprou " + dinheiro(r.comprado, r.moeda) : null));
+      partes.push(lista);
+      if (res.length > 8) partes.push(elem("p", { classe: "note", estilo: "margin-top:6px", texto: "E mais " + (res.length - 8) + " ativos." }));
+    }
+    const fora = [...conv.problemas, ...conv.ignoradas];
+    if (fora.length) {
+      partes.push(elem("div", { classe: "banner", estilo: "flex-direction:column;align-items:stretch;margin-top:14px" },
+        elem("b", { texto: fora.length + (fora.length > 1 ? " linhas ficam de fora" : " linha fica de fora") }),
+        elem("span", { classe: "sub small", texto: motivosAgrupados(fora) })));
+    }
+    const avisos = [];
+    const doTotal = ls.filter((l) => l.precoDoTotal).length;
+    if (doTotal) avisos.push("O preço de " + doTotal + (doTotal > 1 ? " operações veio" : " operação veio") + " do valor total dividido pela quantidade.");
+    avisos.push("Operações iguais às que já estão no Koiward não entram de novo. Vão para a carteira " + nomeDaCarteira(carteiraDeLancar()) + ".");
+    partes.push(nota(avisos.join(" ")));
+    let pode = ls.length > 0 && ls.length <= 5000;
+    // Pergunta sem resposta trava o botão: importar só a parte que não depende dela deixaria a carteira pela metade.
+    const semResposta = (!previa.decimalAchado && previa.decimal == null) || (!previa.formatoAchado && previa.formato == null);
+    if (semResposta) { pode = false; partes.push(elem("p", { classe: "small", estilo: "margin-top:8px", texto: "Responda às perguntas do começo para importar." })); }
+    if (ls.length > 5000) partes.push(elem("p", { classe: "small", role: "alert", estilo: "color:var(--dn);margin-top:8px", texto: "Cabem até 5.000 operações por vez. Divida a planilha por ano e importe uma parte de cada vez." }));
+    // Sem coluna de compra ou venda, tudo com quantidade positiva vira compra: a pessoa precisa saber.
+    if (previa.mapa.tipo == null && ls.length) {
+      const id = "tw-pl-semtipo";
+      const caixinha = elem("input", { type: "checkbox", id, checked: previa.entendiSemTipo || null, estilo: "flex:none;width:20px;height:20px;min-height:0;padding:0;margin:1px 0 0;accent-color:var(--c2)" });
+      caixinha.addEventListener("change", () => { previa.entendiSemTipo = caixinha.checked; preencherPlanilha(caixa, "#" + id); });
+      partes.push(elem("label", { for: id, classe: "banner sig", estilo: "margin-top:12px;cursor:pointer" }, caixinha,
+        elem("span", { texto: "Entendi: a planilha não tem coluna de compra ou venda, então quantidade positiva vira compra e negativa vira venda. Dividendos, bonificações e transferências que estiverem nela entram como compra." })));
+      pode = pode && !!previa.entendiSemTipo;
+    }
+    const rotulo = ls.length ? "Importar " + ls.length + (ls.length > 1 ? " operações" : " operação") : "Importar";
+    const importar = botao(rotulo, async (ev) => {
+      const b = ev.currentTarget;
+      b.disabled = true; b.textContent = "Importando…";
+      try {
+        const r = await api("POST", "/api/lancamentos/lote", { lancamentos: ls.map(({ instituicao, precoDoTotal, ...l }) => l), origem: "planilha", carteira: carteiraDeLancar() });
+        previa = null;
+        preencherPlanilha(caixa, "#tw-planilha-t");
+        toast(r.importados + (r.importados === 1 ? " operação importada" : " operações importadas") + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
+        lancamentosDe.clear();
+        carregar();
+      } catch (e) { b.disabled = false; b.textContent = rotulo; toast("Nada foi importado: " + e.message); }
+    }, "btn sm pri");
+    importar.disabled = !pode;
+    partes.push(elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" }, importar,
+      botao("Cancelar", () => { previa = null; preencherPlanilha(caixa, "#tw-planilha-t"); }, "btn sm q"), escolher), entrada);
+    caixa.replaceChildren(...partes);
+    if (focoDepois) focar(caixa, focoDepois);
+  }
+  /** Monta a prévia de um conjunto de abas (ou de um CSV, como aba única). */
+  function montarPrevia(nome, todas, aba, sepCampo) {
+    const P = window.KoiwardPlanilha;
+    const nomes = Object.keys(todas);
+    // Sem aba escolhida: a que tem mais colunas reconhecidas.
+    const escolhida = aba ?? nomes.map((n) => [n, Object.keys(P.detectar(todas[n]).mapa).length]).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const linhas = (todas[escolhida] ?? []).map((l) => Array.from(l, (c) => (c == null ? "" : c)));
+    if (linhas.length < 2) throw new Error("não achei linhas com dados");
+    const det = P.detectar(linhas);
+    if (Object.keys(det.mapa).length < 2) throw new Error("não reconheci as colunas; a primeira linha precisa ter os títulos (Data, Ativo, Quantidade, Preço…)");
+    const cab = det.cabecalho.map((c) => String(c ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()).join(" ");
+    const brasileiro = sepCampo === ";" || /data|ativo|quantidade|preco|corretora|operacao/.test(cab);
+    previa = { nome, todas, abas: nomes.length > 1 || sepCampo === null ? nomes : null, aba: escolhida, linhas, det, mapa: { ...det.mapa }, sepCampo, brasileiro, formato: null, decimal: null, moedaFixa: null, entendiSemTipo: false };
+    reavaliar();
+    return previa;
+  }
+  async function lerArquivo(arq) {
+    const P = window.KoiwardPlanilha;
+    if (arq.size > 5 * 1024 * 1024) throw new Error("o arquivo passa de 5 MB");
+    if (/\.xlsx$/i.test(arq.name)) {
+      if (!window.KoiwardXlsx) throw new Error("leitor de Excel indisponível");
+      const abas = await window.KoiwardXlsx.lerXlsx(await arq.arrayBuffer());
+      return montarPrevia(arq.name, abas, null, null);
+    }
+    const bytes = new Uint8Array(await arq.arrayBuffer());
+    let texto;
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) texto = new TextDecoder("utf-16le").decode(bytes); // "Texto Unicode" do Excel
+    else if (bytes[0] === 0xfe && bytes[1] === 0xff) texto = new TextDecoder("utf-16be").decode(bytes);
+    else {
+      texto = new TextDecoder("utf-8").decode(bytes);
+      if (texto.includes("�")) texto = new TextDecoder("windows-1252").decode(bytes); // Excel brasileiro salva em ANSI
+    }
+    return montarPrevia(arq.name, { [arq.name]: P.lerCsv(texto) }, arq.name, P.separadorDeCampo(texto));
+  }
+
   // ---------- metas com simulação de aportes no CDI ----------
   let metas = null;
   const mesAno = (aaaamm) => NOME_MES[+aaaamm.slice(5, 7) - 1] + "/" + aaaamm.slice(0, 4);
@@ -1196,6 +1389,130 @@
   /** Depois de redesenhar o quadro, devolve o foco ao controle equivalente (ou ao título). */
   const focar = (caixa, seletor) => (caixa.querySelector(seletor) || caixa.querySelector("h2"))?.focus({ preventScroll: true });
   const diaMes = (iso) => iso ? +iso.slice(8, 10) + " " + NOME_MES[+iso.slice(5, 7) - 1] + (iso.slice(0, 4) !== String(new Date().getFullYear()) ? " " + iso.slice(0, 4) : "") : "sem data";
+
+  // ---------- exposição real ao dólar ----------
+  // Quanto do patrimônio sobe e desce com o dólar: ações nos EUA, BDRs, cripto (cotada em dólar)
+  // e stablecoins. Conta no aparelho, com os valores da Carteira (conta em /dolar.js).
+  function quadroDolar() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || !window.KoiwardDolar) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-dolar")) return;
+    const caixa = elem("section", { id: "tw-dolar", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-dolar-t", hidden: true });
+    main.append(caixa);
+    preencherDolar(caixa);
+  }
+
+  function preencherDolar(caixa) {
+    const T = window.TW.totais();
+    const linhas = T.r.filter((x) => !x.ign).map((x) => ({ t: x.t, v: x.v, m: A[x.t]?.m, moeda: A[x.t]?.moedaCot }));
+    const rf = window.KoiwardRF?.valor || 0;
+    const e = window.KoiwardDolar.exposicao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: rf });
+    if (!(e.total > 0)) { caixa.hidden = true; return; }
+    caixa.hidden = false;
+    const pct = (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: v < 10 ? 1 : 0 }) + "%";
+    const filhos = [
+      elem("div", { classe: "hd" }, elem("h2", { id: "tw-dolar-t", texto: "Quanto anda com o dólar" })),
+    ];
+    if (!(e.dolar > 0)) {
+      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada do que o Koiward reconhece como dólar está na sua carteira." }));
+    } else {
+      filhos.push(
+        elem("p", { classe: "mid", estilo: "margin:6px 0 2px", texto: pct(e.pct) }),
+        elem("p", { classe: "sub small money", texto: "do patrimônio: " + brl(e.dolar) + " de " + brl(e.total) + (rf > 0 ? ", somando a renda fixa (" + brl(rf) + "), que o total do topo não inclui" : "") + "." }),
+        elem("div", { classe: "bar", "aria-hidden": "true", estilo: "margin:12px 0 4px;background:var(--s3);overflow:hidden" },
+          elem("i", { estilo: "width:" + Math.min(100, e.pct).toFixed(1) + "%;background:var(--c2, var(--sig))" })));
+      for (const p of e.partes) {
+        const nomes = p.ativos.slice(0, 4).join(", ") + (p.ativos.length > 4 ? " e mais " + (p.ativos.length - 4) : "");
+        filhos.push(elem("div", { classe: "lg", estilo: "grid-template-columns:minmax(0,1fr) auto" },
+          elem("span", {}, p.nome, elem("span", { classe: "sub small", estilo: "display:block", texto: nomes })),
+          elem("span", { estilo: "text-align:right" }, elem("b", { classe: "money", estilo: "font-variant-numeric:tabular-nums", texto: brl(p.valor) }),
+            elem("span", { classe: "sub small", estilo: "display:block", texto: pct((p.valor / e.total) * 100) }))));
+      }
+      filhos.push(elem("p", { classe: "money", estilo: "margin-top:12px", texto: "Se o dólar subir 10% e o resto ficar igual, o patrimônio sobe cerca de " + brl(e.dezPorCento) + ". Se cair 10%, cai o mesmo." }));
+    }
+    filhos.push(nota("ETFs da B3 que seguem índices de fora (como os de S&P 500) e fundos cambiais também andam com o dólar e não entram nesta conta, porque o Koiward ainda não sabe quais são. Mostra quanto da carteira depende do câmbio; não é recomendação."));
+    caixa.replaceChildren(...filhos);
+  }
+
+  // ---------- calendário único ----------
+  // DARF, vencimentos da renda fixa, datas-com e pagamentos de proventos e o prazo da declaração,
+  // nos próximos 120 dias, num lugar só. O .ics leva as datas para o calendário do celular.
+  let calendario = null, calendarioTodos = false;
+  const ROTULO_CAL = { darf: "Imposto", "renda-fixa": "Renda fixa", "data-com": "Data-com", provento: "Provento", declaracao: "Declaração" };
+  const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  const NOME_MES_LONGO = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  function quadroCalendario() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-cal")) return;
+    const caixa = elem("section", { id: "tw-cal", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-cal-t" });
+    main.append(caixa);
+    // A página pode ter sido redesenhada durante a busca: desenha na caixa que está na tela agora.
+    const desenhar = () => { const atual = document.getElementById("tw-cal"); if (atual) preencherCalendario(atual); };
+    if (calendario === null) {
+      calendario = "carregando";
+      api("GET", "/api/calendario").then((j) => { calendario = j; desenhar(); }).catch((e) => { calendario = { erro: e.message }; desenhar(); });
+    }
+    desenhar();
+  }
+
+  function preencherCalendario(caixa) {
+    const c = calendario;
+    const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-cal-t", texto: "Calendário", tabindex: "-1" }), elem("span", { classe: "lbl", texto: "próximos 120 dias" }));
+    if (c === "carregando" || c === null) { carregando(caixa, "Calendário"); caixa.querySelector("h2").id = "tw-cal-t"; return; }
+    if (c.erro) {
+      caixa.replaceChildren(titulo, elem("div", { classe: "banner off", role: "alert", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap" },
+        elem("span", { texto: "Não consegui montar o calendário: " + c.erro }), botao("Tentar de novo", () => { calendario = null; render(); })));
+      return;
+    }
+    const filhos = [titulo];
+    const ev = c.eventos || [];
+    if (!ev.length) {
+      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada marcado até " + dataBr(c.ate) + ". Aqui aparecem DARFs, vencimentos da renda fixa, datas-com, pagamentos de proventos e o prazo da declaração." }));
+    } else {
+      const limite = 8, mostrar = calendarioTodos ? ev : ev.slice(0, limite);
+      // Uma lista por mês, com o mês como título (os atrasados vêm antes, numa lista própria).
+      const grupos = [];
+      for (const e of mostrar) {
+        const mes = e.atrasado ? "atrasado" : e.data.slice(0, 7);
+        if (!grupos.length || grupos.at(-1).mes !== mes) grupos.push({ mes, itens: [] });
+        grupos.at(-1).itens.push(e);
+      }
+      for (const g of grupos) {
+        filhos.push(elem("h3", { classe: "lbl", estilo: "margin:14px 0 2px", texto: g.mes === "atrasado" ? "Atrasado" : NOME_MES_LONGO[+g.mes.slice(5) - 1] + (g.mes.slice(0, 4) !== String(new Date().getFullYear()) ? " de " + g.mes.slice(0, 4) : "") }));
+        filhos.push(elem("ul", { estilo: "list-style:none;margin:0;padding:0" }, g.itens.map((e) => {
+          const d = new Date(e.data + "T12:00:00Z");
+          return elem("li", { classe: "hold", estilo: "grid-template-columns:44px minmax(0,1fr) auto;padding:10px 0" },
+            elem("div", { estilo: "text-align:center;line-height:1.1", "aria-hidden": "true" },
+              elem("div", { estilo: "font-size:19px;font-weight:600;font-variant-numeric:tabular-nums" + (e.atrasado ? ";color:var(--dn)" : ""), texto: String(d.getUTCDate()) }),
+              elem("div", { classe: "sub small", texto: e.atrasado ? NOME_MES[d.getUTCMonth()] : SEMANA[d.getUTCDay()] })),
+            elem("div", {},
+              elem("div", { classe: "tk" }, elem("span", { estilo: "position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)", texto: dataBr(e.data) + ": " }), e.titulo),
+              elem("div", { classe: "sub small" + temDinheiro(e.detalhe), texto: (e.atrasado ? "Venceu em " + dataBr(e.data) + ". " : "") + e.detalhe })),
+            elem("div", { estilo: "text-align:right" },
+              e.valor != null ? elem("div", { classe: "money" + (e.atrasado ? " dn" : ""), estilo: "font-weight:600;font-variant-numeric:tabular-nums", texto: brl(e.valor) }) : null,
+              elem("div", { classe: "sub small", texto: ROTULO_CAL[e.tipo] || "" })));
+        })));
+      }
+      if (ev.length > limite) filhos.push(botao(calendarioTodos ? "Mostrar menos" : "Ver todos (" + ev.length + ")", () => { calendarioTodos = !calendarioTodos; preencherCalendario(caixa); focar(caixa, "button.q"); }, "btn sm q"));
+      filhos.push(elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" },
+        botao("Levar para o meu calendário", async () => {
+          // No celular, a folha de compartilhar entrega o arquivo ao app de calendário; no computador, baixa.
+          const arquivo = new File([c.ics], "koiward.ics", { type: "text/calendar" });
+          if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+            try { await navigator.share({ files: [arquivo], title: "Datas do Koiward" }); return; }
+            catch (e) { if (e && e.name === "AbortError") return; }
+          }
+          const url = URL.createObjectURL(arquivo);
+          const a = elem("a", { href: url, download: "koiward.ics" });
+          document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }, "btn sm")));
+      filhos.push(nota("O arquivo .ics leva estas datas para o calendário do celular ou do computador, com aviso às 9h de cada dia. Se algo mudar, leve de novo: as datas que mudaram são atualizadas, mas as que saíram daqui (um DARF pago, por exemplo) você apaga no seu calendário. No Google Agenda, o arquivo é importado pelo computador."));
+    }
+    for (const n of c.notas || []) filhos.push(nota(n));
+    caixa.replaceChildren(...filhos);
+  }
 
   // ---------- agenda de proventos ----------
   // Com a chave da brapi da pessoa: o que vem por aí, o que já caiu e falta lançar, e os últimos 12 meses.
@@ -1367,9 +1684,12 @@
     const ativos = visiveis.filter((t) => !t.venceu);
     const s = (k) => ativos.reduce((x, t) => x + t[k], 0);
     // O aporte por classe avisa que a renda fixa fica fora dos pesos.
-    const antes = window.KoiwardRF?.titulos || 0;
-    window.KoiwardRF = { titulos: ativos.length };
-    if (antes !== ativos.length) window.TW.redesenharAporte?.();
+    const antes = window.KoiwardRF?.valor;
+    window.KoiwardRF = { titulos: ativos.length, valor: s("bruto") }; // o "Hoje" do quadro da renda fixa
+    if (antes !== window.KoiwardRF.valor) {
+      window.TW.redesenharAporte?.();
+      const d = document.getElementById("tw-dolar"); if (d) preencherDolar(d);
+    }
     caixa.replaceChildren(cabecalho("Renda fixa", ativos.length ? ativos.length + (ativos.length > 1 ? " títulos" : " título") : null));
     caixa.querySelector("h2").tabIndex = -1; // recebe o foco depois de redesenhar, se o botão sumir
     if (rendaFixa.erro) {
@@ -1392,7 +1712,7 @@
         const dir2 = t.venceu ? "valor no vencimento" : t.ir || t.iof ? "líquido " + brl(t.liquido) : t.isento ? "isento de IR" : null;
         const apagar = botao("Apagar", async () => {
           if (!(await window.KW.confirmar({ titulo: "Apagar " + quem + "?", texto: "Some da carteira e do histórico. Para voltar, é preciso lançar de novo.", botao: "Apagar", perigo: true }))) return;
-          try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; render(); toast(quem + " apagado."); } catch (e) { toast("O motor não aceitou: " + e.message); }
+          try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; calendario = null; render(); toast(quem + " apagado."); } catch (e) { toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Apagar " + quem);
         lista.append(linha(t.nome, sub, brl(t.bruto), dir2, editarRF ? apagar : null));
       }
@@ -1485,7 +1805,7 @@
       enviar.disabled = true; enviar.textContent = "Adicionando…";
       try {
         await api("POST", "/api/renda-fixa", { tipo: t, nome, emissor: tesouro ? "Tesouro Nacional" : poup ? emissor.value.trim() || null : emissor.value.trim(), indexador: idx, taxa: tx, aplicado: valor, data: data.value, vencimento: vencimento || null, carteira: carteiraDeLancar() });
-        formRF = false; rendaFixa = null; render(); toast("Título adicionado.");
+        formRF = false; rendaFixa = null; calendario = null; render(); toast("Título adicionado.");
       } catch (e) { enviar.disabled = false; enviar.textContent = "Adicionar"; falha("O motor não aceitou: " + e.message); }
     });
     ajustar();
@@ -1960,7 +2280,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroDolar(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a

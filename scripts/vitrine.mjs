@@ -14,7 +14,7 @@ mkdirSync(saida, { recursive: true });
 const html = readFileSync(new URL("../app/index.html", import.meta.url), "utf8");
 const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
 const dadosJs = readFileSync(new URL("../app/dados.js", import.meta.url), "utf8"), dados = dadosJs;
-const aporteJs = readFileSync(new URL("../app/aporte.js", import.meta.url), "utf8");
+const aporteJs = readFileSync(new URL("../app/aporte.js", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../app/dolar.js", import.meta.url), "utf8");
 
 /** Copia uma função de dados.js (ou de index.html, com "index:" na frente) pelo nome, contando chaves. */
 function funcao(nomeCompleto) {
@@ -56,6 +56,9 @@ const NOME_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set",
 const hoje = () => "2026-12-15";
 function num(s){s=String(s).trim().replace(/\\s/g,'');if(s.includes(','))return parseFloat(s.replace(/\\./g,'').replace(',','.'));if(/^[1-9]\\d{0,2}(\\.\\d{3})+$/.test(s))return parseFloat(s.replace(/\\./g,''));return parseFloat(s)} // igual ao de app/index.html
 const carteiraDeLancar = () => "principal";
+const nomeDaCarteira = () => "Principal"; const mercado = (a) => (/^(BTC|ETH|SOL)$/.test(a) ? "Cripto" : /^[A-Z]{4}\\d{1,2}$/.test(a) ? "B3" : "EUA");
+const fmtQtd = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 8 }); const lancamentosDe = new Map(); const carregar = () => {};
+${readFileSync(new URL("../app/planilha.js", import.meta.url), "utf8")}
 const nf=(v,d=2)=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); // igual ao de app/index.html
 const brlIndex=v=>(v<0?'−':'')+'R$ '+nf(Math.abs(v),Math.abs(v)>=10000?0:2);
 const CLS={'Ações BR':{alvo:40,c:'var(--c1)'},'EUA':{alvo:40,c:'var(--c2)'},'Cripto':{alvo:10,c:'var(--c3)'},'Caixa':{alvo:10,c:'var(--c4)'}};
