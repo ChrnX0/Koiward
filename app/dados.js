@@ -1481,7 +1481,8 @@
     if (medio) {
       const y = Y(medio);
       svg.append(no("line", { x1: 0, x2: W - D, y1: y, y2: y, stroke: "var(--mute)", "stroke-dasharray": "4 4", "vector-effect": "non-scaling-stroke" }));
-      const t = no("text", { x: 6, y: y - 5, class: "money", style: "fill:var(--mute);stroke:var(--s1);stroke-width:4px;stroke-linejoin:round;paint-order:stroke" }); // contorno da cor do cartão: a curva passa por trás sem apagar o texto t.textContent = "seu preço médio " + din(medio); rotuloMedio = t;
+      const t = no("text", { x: 6, y: y - 5, class: "money", style: "fill:var(--mute);stroke:var(--s1);stroke-width:4px;stroke-linejoin:round;paint-order:stroke" }); // contorno da cor do cartão: a curva passa por trás sem apagar o texto
+      t.textContent = "seu preço médio " + din(medio); rotuloMedio = t;
     }
     svg.append(no("polyline", { points: caminho, fill: "none", stroke: "var(--ink)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
     if (rotuloMedio) svg.append(rotuloMedio);
