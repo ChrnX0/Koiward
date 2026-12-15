@@ -1931,7 +1931,7 @@
     preencherFund(caixa);
   }
   // Só links do sistema da CVM e do arquivo de relatórios da SEC viram link; qualquer outro endereço fica como texto.
-  const ehLinkCvm = (url) => /^https:\/\/(www\.rad\.cvm\.gov\.br|www\.sec\.gov\/Archives\/edgar\/data)\//.test(String(url || ""));
+  const ehLinkCvm = (url) => /^https:\/\/www\.rad\.cvm\.gov\.br\//.test(String(url || "")) || /^https:\/\/www\.sec\.gov\/cgi-bin\/browse-edgar\?action=getcompany&CIK=\d{1,10}&type=10-K$/.test(String(url || ""));
   const linkCvm = (url, texto, rotulo) => (ehLinkCvm(url) ? elem("a", { href: url, target: "_blank", rel: "noopener noreferrer", texto, "aria-label": rotulo }) : elem("span", { texto }));
   function preencherFund(caixa) {
     // Redesenhar troca os nós: guarda o que tinha foco para devolver ao equivalente (ou à caixa).
@@ -1980,7 +1980,7 @@
       e.fin ? null : ["Margem operacional", K.pct(i.margemEbit), "antes de juros e impostos", ""],
       ["ROE", K.pct(i.roe), "lucro sobre o patrimônio", ""],
     ]));
-    partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Balanço em " + dataBr(e.ref) }));
+    partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: e.ref ? "Balanço em " + dataBr(e.ref) : "Balanço" }));
     partes.push(numeros([
       ["Patrimônio", G(e.pl), "dos donos da empresa", ""],
       e.fin || e.div == null ? null : ["Dívida líquida", G(i.divLiq), "empréstimos menos caixa", ""],
@@ -1996,7 +1996,7 @@
         ["P/L", i.pl != null ? K.vezes(i.pl) : i.plNegativo ? "lucro negativo" : "sem cotação", preco ? "preço " + preco.toLocaleString("pt-BR", { style: "currency", currency: moeda }) : null, ""],
         ["P/VP", i.pvp != null ? K.vezes(i.pvp) : preco ? "sem dado" : "sem cotação", null, ""],
       ]));
-      partes.push(nota(eua ? "Por ação divide o total pela média de " + e.acoes.toLocaleString("pt-BR") + " ações do ano (diluída, todas as classes juntas)." : "Por ação divide o total pelas " + e.acoes.toLocaleString("pt-BR") + " ações da empresa (sem as da tesouraria), todas as classes juntas."));
+      partes.push(nota(eua ? "Por ação divide o total pela média de " + e.acoes.toLocaleString("pt-BR") + " ações do ano (" + (e.acoesDiluidas ? "diluída, " : "") + "todas as classes juntas)." : "Por ação divide o total pelas " + e.acoes.toLocaleString("pt-BR") + " ações da empresa (sem as da tesouraria), todas as classes juntas."));
     }
     if (e.cresc && (e.cresc.rec != null || e.cresc.luc != null)) {
       partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Crescimento, " + K.periodoCresc(e.cresc) }));
@@ -2007,8 +2007,8 @@
     }
     const comLink = e.doc && ehLinkCvm(e.doc.url);
     const fonte = elem("p", { classe: "note", estilo: "margin-top:12px" },
-      "Números que a empresa declarou à " + orgao + (eua ? " no relatório anual" : e.doc ? " (" + (e.doc.tipo === "ITR" ? "formulário trimestral" : "demonstrações anuais") + " entregue em " + dataBr(e.doc.data) + ")" : "") + ". ",
-      comLink ? linkCvm(e.doc.url, "Ver o documento na " + orgao, "Ver o documento de " + e.n + " no site da " + orgao) : null, comLink ? ". " : null,
+      "Números que a empresa declarou à " + orgao + (eua ? "" : e.doc ? " (" + (e.doc.tipo === "ITR" ? "formulário trimestral" : "demonstrações anuais") + " entregue em " + dataBr(e.doc.data) + ")" : "") + ". ",
+      comLink ? linkCvm(e.doc.url, eua ? "Ver os relatórios anuais na SEC" : "Ver o documento na CVM", (eua ? "Ver os relatórios anuais de " : "Ver o documento de ") + e.n + " no site da " + orgao) : null, comLink ? ". " : null,
       (eua ? "Dados da SEC, domínio público." : "Base de dados aberta da CVM, licença ODbL.") + " Não é recomendação de compra ou venda.");
     partes.push(fonte);
     if (eua) { caixa.replaceChildren(...partes); return; }

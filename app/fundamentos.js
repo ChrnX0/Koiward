@@ -48,15 +48,17 @@
       base._idx = new Map();
       for (const l of base.l) for (const c of l[1]) base._idx.set(c, l);
     }
-    const l = base._idx.get(ticker);
+    const l = base._idx.get(String(ticker || "").toUpperCase().replace(/\./g, "-"));
     if (!l) return null;
     const o = Object.fromEntries(base.campos.map((k, i) => [k, l[i]]));
-    const cik = String(o.cik), accn = String(o.accn || "").replace(/-/g, "");
+    const cik = String(o.cik);
     return {
-      n: o.n, c: o.c, s: null, moeda: "USD", tipo: "ano", fimDre: o.fim, ref: o.ref || o.fim,
-      rec: o.rec, luc: o.luc, ebit: o.ebit, pl: o.pl, at: o.at, div: null, cx: null, acoes: o.acoes,
+      n: o.n, c: o.c, s: null, moeda: "USD", tipo: "ano", fimDre: o.fim, ref: o.ref || null,
+      rec: o.rec, luc: o.luc, ebit: o.ebit, pl: o.pl, at: o.at, div: null, cx: null, acoes: o.acoes, acoesDiluidas: o.diluida === 1,
       cresc: o.crescRec == null && o.crescLuc == null && !o.lucSinal ? null : { ini: o.ini, fim: o.fim, iniAnt: o.iniAnt, fimAnt: o.fimAnt, rec: o.crescRec, luc: o.crescLuc, lucSinal: o.lucSinal },
-      doc: /^\d+$/.test(cik) && /^\d{18}$/.test(accn) ? { tipo: "10-K", url: "https://www.sec.gov/Archives/edgar/data/" + cik + "/" + accn + "/" } : null,
+      // A lista de relatórios anuais (10-K) da empresa na SEC: o documento exato de cada número
+      // não vem nos dados que o script usa, então o link não finge apontar para ele.
+      doc: /^\d{1,10}$/.test(cik) ? { tipo: "10-K", url: "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=" + cik + "&type=10-K" } : null,
     };
   }
   /** "jan a set/2026 contra jan a set/2025" (ou "ano até dez/2025 contra o ano anterior"). */

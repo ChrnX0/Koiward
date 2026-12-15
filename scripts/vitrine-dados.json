@@ -2000,7 +2000,7 @@
     "  // ---------- conversa e IA da pessoa"
    ]
   ],
-  "chamada": "(()=>{window.A={AAPL:{m:'EUA',real:true,p:262.5,moedaCot:'USD'}};euaBase={\"campos\": [\"n\", \"c\", \"ini\", \"fim\", \"rec\", \"luc\", \"ebit\", \"pl\", \"at\", \"acoes\", \"crescRec\", \"crescLuc\", \"lucSinal\", \"iniAnt\", \"fimAnt\", \"cik\", \"accn\", \"ref\"], \"l\": [[\"Apple Inc.\", [\"AAPL\"], \"2024-09-29\", \"2025-09-27\", 416161000000.0, 112010000000.0, 133050000000.0, 88190000000.0, 359000000000.0, 15004697000, 6.4, 19.5, null, \"2023-10-01\", \"2024-09-28\", 320193, \"0000320193-26-000026\", \"2025-12-27\"]]};const w=document.createElement('div');w.setAttribute('data-fund','');const c=document.createElement('div');c.id='tw-fund';c.dataset.t='AAPL';w.append(c);document.querySelector('.surf').append(w);preencherFund(c)})()"
+  "chamada": "(()=>{window.A={AAPL:{m:'EUA',real:true,p:262.5,moedaCot:'USD'}};euaBase={\"campos\": [\"n\", \"c\", \"ini\", \"fim\", \"rec\", \"luc\", \"ebit\", \"pl\", \"at\", \"acoes\", \"crescRec\", \"crescLuc\", \"lucSinal\", \"iniAnt\", \"fimAnt\", \"cik\", \"ref\", \"diluida\"], \"l\": [[\"Apple Inc.\", [\"AAPL\"], \"2024-09-29\", \"2025-09-27\", 416161000000.0, 112010000000.0, 133050000000.0, 73733000000.0, 359000000000.0, 15004697000, 6.4, 19.5, null, \"2023-10-01\", \"2024-09-28\", 320193, \"2025-09-27\", 1]]};const w=document.createElement('div');w.setAttribute('data-fund','');const c=document.createElement('div');c.id='tw-fund';c.dataset.t='AAPL';w.append(c);document.querySelector('.surf').append(w);preencherFund(c)})()"
  },
  {
   "nome": "fund-eua-sem",
@@ -2014,6 +2014,6 @@
     "  // ---------- conversa e IA da pessoa"
    ]
   ],
-  "chamada": "(()=>{window.A={SPY:{m:'EUA',real:true,p:600,moedaCot:'USD'}};euaBase={\"campos\": [\"n\", \"c\", \"ini\", \"fim\", \"rec\", \"luc\", \"ebit\", \"pl\", \"at\", \"acoes\", \"crescRec\", \"crescLuc\", \"lucSinal\", \"iniAnt\", \"fimAnt\", \"cik\", \"accn\", \"ref\"], \"l\": [[\"Apple Inc.\", [\"AAPL\"], \"2024-09-29\", \"2025-09-27\", 416161000000.0, 112010000000.0, 133050000000.0, 88190000000.0, 359000000000.0, 15004697000, 6.4, 19.5, null, \"2023-10-01\", \"2024-09-28\", 320193, \"0000320193-26-000026\", \"2025-12-27\"]]};const w=document.createElement('div');w.setAttribute('data-fund','');const c=document.createElement('div');c.id='tw-fund';c.dataset.t='SPY';w.append(c);document.querySelector('.surf').append(w);preencherFund(c)})()"
+  "chamada": "(()=>{window.A={SPY:{m:'EUA',real:true,p:600,moedaCot:'USD'}};euaBase={\"campos\": [\"n\", \"c\", \"ini\", \"fim\", \"rec\", \"luc\", \"ebit\", \"pl\", \"at\", \"acoes\", \"crescRec\", \"crescLuc\", \"lucSinal\", \"iniAnt\", \"fimAnt\", \"cik\", \"ref\", \"diluida\"], \"l\": [[\"Apple Inc.\", [\"AAPL\"], \"2024-09-29\", \"2025-09-27\", 416161000000.0, 112010000000.0, 133050000000.0, 73733000000.0, 359000000000.0, 15004697000, 6.4, 19.5, null, \"2023-10-01\", \"2024-09-28\", 320193, \"2025-09-27\", 1]]};const w=document.createElement('div');w.setAttribute('data-fund','');const c=document.createElement('div');c.id='tw-fund';c.dataset.t='SPY';w.append(c);document.querySelector('.surf').append(w);preencherFund(c)})()"
  }
 ]
