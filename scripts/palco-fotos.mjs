@@ -34,8 +34,18 @@ const ws = new WebSocket(alvo.webSocketDebuggerUrl);
 await new Promise((ok, falha) => { ws.onopen = ok; ws.onerror = falha; });
 let nId = 0;
 const pendentes = new Map();
-ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pendentes.has(d.id)) { const p = pendentes.get(d.id); pendentes.delete(d.id); d.error ? p.falha(new Error(d.error.message)) : p.ok(d.result); } };
-const cdp = (method, params = {}) => new Promise((ok, falha) => { const id = ++nId; pendentes.set(id, { ok, falha }); ws.send(JSON.stringify({ id, method, params })); });
+const dialogos = [];
+ws.onmessage = (m) => {
+  const d = JSON.parse(m.data);
+  // Uma janela do navegador (alert/confirm) trava a página: registra e fecha, para a cena falhar em vez de travar.
+  if (d.method === "Page.javascriptDialogOpening") { dialogos.push(d.params.message); ws.send(JSON.stringify({ id: ++nId, method: "Page.handleJavaScriptDialog", params: { accept: false } })); return; }
+  if (d.id && pendentes.has(d.id)) { const p = pendentes.get(d.id); pendentes.delete(d.id); clearTimeout(p.relogio); d.error ? p.falha(new Error(d.error.message)) : p.ok(d.result); }
+};
+const cdp = (method, params = {}) => new Promise((ok, falha) => {
+  const id = ++nId;
+  const relogio = setTimeout(() => { pendentes.delete(id); falha(new Error(method + " sem resposta em 20 s")); }, 20000);
+  pendentes.set(id, { ok, falha, relogio }); ws.send(JSON.stringify({ id, method, params }));
+});
 await cdp("Page.enable"); await cdp("Runtime.enable");
 
 const p = {
@@ -120,6 +130,20 @@ const CENAS = [
     conferir((await texto(".kw-ac:not([hidden]) .kw-op .tk")).startsWith("MGLU3"), "busca da Carteira: 'magalu' sugere MGLU3"); }],
   ["11-busca-vazia-carteira-primeiro", async () => { await abrirFolha("lanc"); await focar("#ftk"); await espera(400);
     conferir((await texto(".kw-ac:not([hidden]) .kw-sec")).includes("Na sua carteira"), "campo vazio mostra a carteira primeiro"); }],
+  ["13-provento-folha", async () => { await p.js("location.hash='carteira'"); await espera(1500);
+    const achou = await p.js("const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Lançar provento');if(b){b.scrollIntoView();b.click();}return !!b");
+    conferir(achou, "a Carteira tem o botão Lançar provento"); await espera(500);
+    conferir(await p.js("return document.getElementById('sht')?.textContent||''") === "Lançar provento", "o botão abre uma folha do app, sem janela do navegador");
+    await p.escrever("hglg"); await espera(300); await p.tecla("Enter"); await espera(300);
+    conferir(await p.js("return document.querySelector('[data-kwf-escolha=tipo] [aria-pressed=true]')?.dataset.v") === "rendimento", "escolher um FII marca Rendimento sozinho");
+    conferir(/^\d{4}-\d{2}-\d{2}$/.test(await p.js("return document.querySelector('#shp input[type=date]')?.value||''")), "a data já vem com hoje"); }],
+  ["14-meta-folha", async () => { await p.js("location.hash='carteira'"); await espera(1500);
+    const achou = await p.js("const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Nova meta');if(b){b.scrollIntoView();b.click();}return !!b");
+    conferir(achou, "a Carteira tem o botão Nova meta"); await espera(500);
+    conferir(await p.js("return document.getElementById('sht')?.textContent||''") === "Nova meta", "Nova meta abre uma folha do app");
+    await p.escrever("Viagem"); await p.tecla("Enter"); await p.escrever("20.000"); await p.tecla("Enter"); await p.tecla("Enter"); await p.escrever("500"); await p.tecla("Enter"); await p.tecla("Enter"); await espera(1200);
+    const t = await p.js("return document.getElementById('toast')?.textContent||''");
+    conferir(t.includes("Meta criada"), "Enter vai de campo em campo e cria a meta (" + t + ")"); }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];
@@ -137,7 +161,9 @@ for (const [nome, passos, op = {}] of CENAS) {
     try {
       await p.ir(`http://127.0.0.1:${porta}/#inicio`, medida);
       if (testar) console.log(`# ${nome} (${tam})`);
+      dialogos.length = 0;
       await passos();
+      conferir(!dialogos.length, "nenhuma janela do navegador apareceu" + (dialogos.length ? ": " + dialogos.join(" | ") : ""));
       await p.foto(`${nome}-${tam}`);
     } catch (e) { console.log(`FALHOU: ${nome} (${tam}) quebrou: ${e.message}`); falhas++; }
     srv.close();

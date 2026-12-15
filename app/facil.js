@@ -768,6 +768,16 @@
       }
       return v;
     }
+    // Enter passa para o próximo campo; no último, salva.
+    caixa.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.isComposing || e.defaultPrevented || !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) return;
+      if (e.target.getAttribute("aria-expanded") === "true") return; // a lista de ativos aberta usa o Enter
+      e.preventDefault();
+      const campos = [...caixa.querySelectorAll("input,select")];
+      const i = campos.indexOf(e.target);
+      if (i >= 0 && i < campos.length - 1) campos[i + 1].focus(); else P.querySelector(`[data-kwf-ok="${f}"]`).click();
+    });
+    focarDepois(caixa.querySelector("input,select") || P.querySelector(`[data-kwf-ok="${f}"]`));
     KW.formularioAberto = { ler, definir: (id, valor) => { const el = document.getElementById(`${f}-${id}`); if (el) { el.value = valor; } } };
     const ok = P.querySelector(`[data-kwf-ok="${f}"]`);
     ok.addEventListener("click", async () => {
@@ -791,7 +801,7 @@
   /** Pergunta de sim ou não numa folha do app. Devolve "ok", "outro" (segundo botão) ou null. */
   KW.confirmar = (op) => new Promise((resolver) => {
     const perigo = op.perigo ? ' style="background:var(--dn);color:var(--bg);border-color:var(--dn)"' : "";
-    TW.abrir(`<div class="hd"><h2 id="sht">${esc(op.titulo)}</h2><button class="ib" data-close aria-label="Fechar">✕</button></div>${op.texto ? `<p class="sub" style="margin:-2px 0 14px;white-space:pre-line">${esc(op.texto)}</p>` : ""}<div class="${op.outro ? "" : "two"}" style="display:grid;gap:8px;${op.outro ? "" : "grid-template-columns:1fr 1fr"}"><button class="btn pri" type="button" data-kwc="ok"${perigo}>${esc(op.botao || "Confirmar")}</button>${op.outro ? `<button class="btn" type="button" data-kwc="outro">${esc(op.outro)}</button>` : ""}<button class="btn${op.outro ? " q" : ""}" type="button" data-kwc="nao">${esc(op.cancelar || "Cancelar")}</button></div>`);
+    TW.abrir(`<div class="hd"><h2 id="sht">${esc(op.titulo)}</h2><button class="ib" data-close aria-label="Fechar">✕</button></div>${op.texto ? `<p class="sub" style="margin:-2px 0 14px;white-space:pre-line">${esc(op.texto)}</p>` : ""}<div class="${op.outro || op.sozinho ? "" : "two"}" style="display:grid;gap:8px;${op.outro || op.sozinho ? "" : "grid-template-columns:1fr 1fr"}"><button class="btn pri" type="button" data-kwc="ok"${perigo}>${esc(op.botao || "Confirmar")}</button>${op.outro ? `<button class="btn" type="button" data-kwc="outro">${esc(op.outro)}</button>` : ""}${op.sozinho ? "" : `<button class="btn${op.outro ? " q" : ""}" type="button" data-kwc="nao">${esc(op.cancelar || "Cancelar")}</button>`}</div>`);
     const P = document.getElementById("shp");
     let feito = false;
     const fim = (v) => { if (feito) return; feito = true; vigia.disconnect(); resolver(v); };

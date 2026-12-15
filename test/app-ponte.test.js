@@ -96,10 +96,11 @@ test("dólar: Banco Central com 304 sem corpo no endereço de 3 dias, tenta o de
   assert.deepEqual(pedidos.map((u) => u.match(/ultimos\/(\d)/)[1]), ["3", "1"]);
 });
 
-test("a ponte corrige e apaga lançamentos pelas rotas do motor, com confirmação antes de apagar", () => {
+test("a ponte corrige e apaga lançamentos pelas rotas do motor, com desfazer depois de apagar", () => {
   const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
-  assert.match(ponte, /api\("PATCH", "\/api\/lancamentos\/" \+ l\.id, \{ quantidade, preco \}\)/);
-  assert.match(ponte, /if \(!window\.confirm\([^)]*Não dá para desfazer\."\)\) return;\s*try \{ await api\("DELETE", "\/api\/lancamentos\/" \+ l\.id\)/);
+  assert.match(ponte, /api\("PATCH", "\/api\/lancamentos\/" \+ l\.id, \{ tipo: v\.tipo, data: v\.data, quantidade: v\.quantidade, preco: v\.preco/);
+  // apagar não pergunta antes: apaga e oferece desfazer, refazendo o mesmo lançamento
+  assert.match(ponte, /api\("DELETE", "\/api\/lancamentos\/" \+ l\.id\)[\s\S]{0,200}toast\("Apagado: "[\s\S]{0,120}api\("POST", "\/api\/lancamentos"/);
 });
 
 test("a Carteira mostra a estimativa de IR do motor e deixa a pessoa dizer a classe de ativo final 11", () => {
@@ -115,7 +116,7 @@ test("o app carrega xlsx.js antes da ponte e importa o extrato da B3 em lote", (
   assert.ok(a > 0 && d > a);
   const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
   assert.match(ponte, /api\("POST", "\/api\/lancamentos\/lote", \{ lancamentos, origem: "b3", carteira: carteiraDeLancar\(\), porInstituicao \}\)/);
-  assert.match(ponte, /if \(!window\.confirm\(resumo\)\) return;/);
+  assert.match(ponte, /await window\.KW\.confirmar\(insts\.length > 1/);
 });
 
 test("a ponte guarda a foto do dia só com tudo cotado e mostra a carteira contra CDI, IPCA e dólar", () => {
@@ -139,7 +140,7 @@ test("a Carteira mostra proventos, deixa lançar e apagar, e importa a Movimenta
   assert.match(ponte, /api\("GET", "\/api\/proventos"\)/);
   assert.match(ponte, /api\("POST", "\/api\/proventos\/lote", \{ proventos: lista, origem: "b3", carteira: carteiraDeLancar\(\) \}\)/);
   assert.match(ponte, /if \(window\.KoiwardXlsx\.tipoDeExtrato\(abas\) === "movimentacao"\) \{ await importarProventos\(abas\); return; \}/);
-  assert.match(ponte, /if \(!window\.confirm\("Apagar o provento de "/);
+  assert.match(ponte, /api\("DELETE", "\/api\/proventos\/" \+ x\.id\)[\s\S]{0,200}Desfazer|api\("DELETE", "\/api\/proventos\/" \+ x\.id\)[\s\S]{0,300}api\("POST", "\/api\/proventos"/);
 });
 
 test("a Carteira deixa escolher e criar carteiras; lançar vai para a escolhida; a foto do dia é só de todas juntas", () => {
@@ -147,7 +148,7 @@ test("a Carteira deixa escolher e criar carteiras; lançar vai para a escolhida;
   assert.match(ponte, /api\("GET", "\/api\/posicoes\?carteira=" \+ encodeURIComponent\(carteiraAtual\)\)/);
   assert.match(ponte, /carteira: carteiraDeLancar\(\) \}\);/);
   assert.match(ponte, /if \(carteiraAtual !== "todas"\) return; \/\/ a foto do dia é da carteira inteira/);
-  assert.match(ponte, /api\("POST", "\/api\/carteiras", \{ nome, instituicao: instituicao \|\| undefined \}\)/);
+  assert.match(ponte, /api\("POST", "\/api\/carteiras", \{ nome: v\.nome, instituicao: v\.instituicao \|\| undefined \}\)/);
   assert.match(ponte, /porInstituicao \}\);/);
 });
 
@@ -162,7 +163,7 @@ test("a Carteira deixa levar os dados em planilha e CSV, montados no aparelho", 
 test("a Carteira mostra metas com a simulação do motor e deixa criar e apagar", () => {
   const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
   assert.match(ponte, /api\("GET", "\/api\/metas"\)/);
-  assert.match(ponte, /api\("POST", "\/api\/metas", corpo\)/);
+  assert.match(ponte, /api\("POST", "\/api\/metas", \{ nome: v\.nome, alvo: v\.alvo, prazo: v\.prazo/);
   assert.match(ponte, /É conta, não promessa\./);
 });
 
@@ -184,4 +185,11 @@ test("a Carteira compara com a pessoa seguindo os próprios alvos, com os alvos 
   const ponte = readFileSync(new URL("app/dados.js", raiz), "utf8");
   assert.match(ponte, /api\("GET", "\/api\/disciplina\?alvos=" \+ encodeURIComponent\(alvos\.join\(","\)\)\)/);
   assert.match(ponte, /Não é recomendação/);
+});
+
+test("nenhuma janela do navegador (prompt, confirm, alert): tudo em folhas do app", () => {
+  for (const arq of ["app/dados.js", "app/social.js", "app/facil.js"]) {
+    const src = readFileSync(new URL("../" + arq, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /window\.(prompt|confirm|alert)\(/, arq);
+  }
 });
