@@ -17,11 +17,14 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method === "POST" && url.origin === location.origin && url.pathname === "/compartilhar") {
     e.respondWith((async () => {
       try {
+        const c = await caches.open(GUARDA);
+        await c.delete("/compartilhado"); // nunca sobra um arquivo de antes
         const f = (await e.request.formData()).get("extrato");
         // Só um arquivo, até 10 MB; o app confere o tipo e mostra a prévia antes de importar.
         if (f && typeof f !== "string" && f.size > 0 && f.size <= 10 * 1024 * 1024) {
-          const c = await caches.open(GUARDA);
-          await c.put("/compartilhado", new Response(f, { headers: { "x-nome": encodeURIComponent(f.name || "extrato.xlsx") } }));
+          await c.put("/compartilhado", new Response(f, { headers: { "x-nome": encodeURIComponent(f.name || "extrato.xlsx"), "x-tipo": f.type || "", "x-quando": String(Date.now()) } }));
+        } else if (f && typeof f !== "string" && f.size > 10 * 1024 * 1024) {
+          await c.put("/compartilhado", new Response("", { headers: { "x-grande": "1", "x-quando": String(Date.now()) } }));
         }
       } catch { /* sem arquivo: o app avisa */ }
       return Response.redirect("/?compartilhado=1#carteira", 303);

@@ -218,7 +218,7 @@ const CENAS = [
   ["21-extrato-compartilhado", async () => {
     // O "Compartilhar" do celular manda o .xlsx por POST para /compartilhar; o sw.js guarda e abre a prévia.
     const b64 = readFileSync(new URL("./fixtures/extrato-b3.xlsx", import.meta.url)).toString("base64");
-    const via = await p.js(`await navigator.serviceWorker.ready;for(let i=0;i<30&&!navigator.serviceWorker.controller;i++)await new Promise(r=>setTimeout(r,200));
+    const via = await p.js(`const pronto=await Promise.race([navigator.serviceWorker.ready.then(()=>1),new Promise(r=>setTimeout(()=>r(0),8000))]);if(!pronto)return 'sw não instalou';for(let i=0;i<30&&!navigator.serviceWorker.controller;i++)await new Promise(r=>setTimeout(r,200));
       if(!navigator.serviceWorker.controller)return 'sem sw';const b=Uint8Array.from(atob('${b64}'),c=>c.charCodeAt(0));const fd=new FormData();
       fd.append('extrato',new File([b],'Negociacao-2026.xlsx'));const r=await fetch('/compartilhar',{method:'POST',body:fd});return r.url`);
     conferir(String(via).includes("compartilhado=1"), "o service worker recebe o arquivo e manda para a prévia (" + via + ")");
@@ -233,7 +233,7 @@ const CENAS = [
     await p.js("document.getElementById('undo').click()"); await espera(2500);
     conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("Importação desfeita: 3 operações saíram"), "Desfazer tira a importação inteira");
     const n = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos');return r.lancamentos.filter(x=>x.origem==='b3').length");
-    conferir(n === 0, "nenhum lançamento da importação ficou (" + n + ")"); }],
+    conferir(n === 0, "nenhum lançamento da importação ficou (" + n + ")"); }, { comSW: true }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];
@@ -248,7 +248,7 @@ for (const [nome, passos, op = {}] of CENAS) {
     for (let tentativa = 1; tentativa <= 2; tentativa++) {
       const palco = criarPalco();
       if (!op.vazio) await semear(palco);
-      const srv = await servir(palco, ++porta);
+      const srv = await servir(palco, ++porta, { comSW: !!op.comSW });
       const antes = falhas;
       let travou = false;
       try {

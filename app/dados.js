@@ -1133,10 +1133,15 @@
       const r = await c.match("/compartilhado");
       await c.delete("/compartilhado");
       history.replaceState(null, "", location.pathname + (location.hash || "#carteira"));
-      if (!r) { toast("O arquivo compartilhado não chegou. Tente de novo ou escolha o extrato na Carteira."); return; }
+      // Só um arquivo que acabou de chegar (até 30 min): um antigo nunca aparece como se fosse novo.
+      if (!r || !(Date.now() - Number(r.headers.get("x-quando") || 0) < 30 * 60 * 1000)) { toast("O arquivo compartilhado não chegou. Tente de novo ou escolha o extrato na Carteira."); return; }
+      if (r.headers.get("x-grande")) { toast("O arquivo compartilhado passa de 10 MB. O extrato da B3 costuma ter bem menos: confira se é o arquivo certo."); return; }
       const nome = decodeURIComponent(r.headers.get("x-nome") || "extrato.xlsx");
-      if (!/\.xlsx$/i.test(nome)) { toast("Recebi " + nome + ", mas só leio o extrato da B3 em Excel (.xlsx)."); return; }
-      await importarArquivoB3(new File([await r.blob()], nome));
+      const corpo = await r.blob();
+      const cabeca = new Uint8Array(await corpo.slice(0, 4).arrayBuffer());
+      const ehXlsx = /\.xlsx$/i.test(nome) || /spreadsheetml/.test(r.headers.get("x-tipo") || "") || (cabeca[0] === 0x50 && cabeca[1] === 0x4b && cabeca[2] === 3 && cabeca[3] === 4);
+      if (!ehXlsx) { toast("Recebi " + nome + ", mas só leio o extrato da B3 em Excel (.xlsx)."); return; }
+      await importarArquivoB3(new File([corpo], /\.xlsx$/i.test(nome) ? nome : nome + ".xlsx"));
     } catch (e) { toast("Não consegui abrir o arquivo compartilhado: " + e.message); }
     finally { lendoCompartilhado = false; }
   }
@@ -1173,12 +1178,13 @@
         const porInstituicao = insts.length > 1 && resp === "ok";
         const r = await api("POST", "/api/lancamentos/lote", { lancamentos, origem: "b3", carteira: carteiraDeLancar(), porInstituicao });
         const ids = r.ids || [];
+        lancamentosDe.clear();
+        // Carrega antes do aviso: um aviso do carregar (ex.: venda maior que as compras) não cobre o Desfazer.
+        try { await carregar(); } catch { /* o aviso sai mesmo assim */ }
         toast(r.importados + (r.importados === 1 ? " operação importada" : " operações importadas") + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".", ids.length ? async () => {
           try { const d = await api("POST", "/api/lancamentos/desfazer-lote", { ids }); toast("Importação desfeita: " + d.apagados + (d.apagados === 1 ? " operação saiu." : " operações saíram.")); lancamentosDe.clear(); carregar(); }
           catch (e) { toast("Não consegui desfazer: " + e.message); }
         } : null);
-        lancamentosDe.clear();
-        carregar();
       } catch (e) { toast("Não consegui importar: " + e.message); }
     }
   }
@@ -3858,6 +3864,7 @@
         }
       }
       try { localStorage.clear(); } catch { /* segue */ }
+      try { if ("caches" in window) await caches.delete("koiward-compartilhado"); } catch { /* segue */ }
       if (!semLogin) { try { await auth.mod.signOut(auth.instancia); } catch { /* segue */ } }
       // Folha do app no lugar do alerta do navegador; qualquer saída leva ao início.
       if (window.KW) await window.KW.confirmar(semLogin
@@ -3973,6 +3980,8 @@
     mod.onAuthStateChanged(instancia, (u) => {
       // Outra pessoa entrou (em outra aba, sem recarregar): começa do zero, nada da anterior segue na memória.
       if (usuario && u && u.uid !== usuario.uid) { location.reload(); return; }
+      // Quem estava dentro saiu (por aqui ou por fora): um arquivo compartilhado à espera não fica para o próximo.
+      if (usuario && !u) { try { if ("caches" in window) caches.delete("koiward-compartilhado"); } catch { /* segue */ } }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
       else { for (const k of Object.keys(resumoCache)) delete resumoCache[k]; simuladas = null; geracaoSim++; cotandoSim.clear(); conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
