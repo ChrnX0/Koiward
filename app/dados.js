@@ -237,7 +237,7 @@
     if (lista === undefined) {
       lancamentosDe.set(ativo, "carregando");
       api("GET", "/api/lancamentos?ativo=" + encodeURIComponent(ativo))
-        .then((j) => { lancamentosDe.set(ativo, j.lancamentos || []); quadroLancamentos(); })
+        .then((j) => { lancamentosDe.set(ativo, j.lancamentos || []); quadroLancamentos(); quadroSimular(); })
         .catch(() => lancamentosDe.delete(ativo));
       return;
     }
@@ -285,6 +285,98 @@
     }
     main.append(caixa);
   }
+  // ---------- antes de vender: o imposto e o que sobra se vender hoje ----------
+  // Simulação no motor, com a mesma conta do quadro do imposto. Nada é vendido nem lançado.
+  const simulacoes = new Map(); // ativo -> { q, p, t, r | erro | "carregando" }
+  function quadroSimular() {
+    if (!usuario || !ST.real || !String(ST.r || "").startsWith("ativo-")) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-sim")) return;
+    const ativo = ST.r.slice(6).toUpperCase();
+    const lista = lancamentosDe.get(ativo);
+    if (!Array.isArray(lista) || !lista.length) return; // quadroLancamentos busca a lista
+    const posicao = lista.reduce((s, l) => s + (l.tipo === "compra" ? l.quantidade : -l.quantidade), 0);
+    if (!(posicao > 1e-9)) return;
+    const moeda = lista[0].moeda, a = A[ativo];
+    // Preço de agora, se a cotação está na mesma moeda dos lançamentos.
+    const cotacaoNaMoeda = a && a.real && a.p > 0 && ((moeda === "BRL") === (a.m === "B3")) ? a.p : null;
+    const est = simulacoes.get(ativo) || { q: posicao, p: cotacaoNaMoeda, t: 0 };
+    simulacoes.set(ativo, est);
+    const caixa = elem("section", { id: "tw-sim", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-sim-t" });
+    const titulo = elem("h2", { id: "tw-sim-t", texto: "Antes de vender" });
+    const nomeMoeda = moeda === "BRL" ? "reais" : "dólares";
+    const campo = (rotulo, valor, chave, dica) => {
+      const input = elem("input", { inputmode: "decimal", autocomplete: "off", value: valor == null ? "" : String(valor).replace(".", ","), "aria-describedby": dica ? "tw-sim-" + chave : null });
+      input.addEventListener("input", () => { est[chave] = num(input.value); agendar(); });
+      return elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: rotulo }), input, dica ? elem("span", { id: "tw-sim-" + chave, classe: "sub small", texto: dica }) : null);
+    };
+    const resultado = elem("div", { "aria-live": "polite", estilo: "margin-top:14px" });
+    caixa.append(
+      elem("div", { classe: "hd" }, titulo, elem("span", { classe: "lbl", texto: "simulação" })),
+      elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "O imposto e quanto sobra se vender hoje. Nada é vendido nem lançado." }),
+      elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px" },
+        campo("Quantidade", est.q, "q", "Você tem " + fmtQtd(posicao)),
+        campo("Preço por unidade, em " + nomeMoeda, est.p, "p", cotacaoNaMoeda ? "Cotação de agora" : null),
+        campo("Taxas da corretora, em " + nomeMoeda, est.t, "t")),
+      resultado);
+    let espera = null, pedido = 0;
+    const agendar = () => { clearTimeout(espera); espera = setTimeout(simular, 450); };
+    async function simular() {
+      const meu = ++pedido;
+      if (!(est.q > 0) || !(est.p > 0)) { resultado.replaceChildren(elem("p", { classe: "sub small", texto: "Escreva a quantidade e o preço para simular." })); return; }
+      if (est.q > posicao + 1e-9) { resultado.replaceChildren(elem("p", { classe: "small dn", texto: "Você tem " + fmtQtd(posicao) + " " + ativo + "." })); return; }
+      resultado.replaceChildren(elem("p", { classe: "sub small", texto: "Calculando…" }));
+      try {
+        const r = await api("POST", "/api/simular-venda", { ativo, quantidade: est.q, preco: est.p, taxas: est.t || 0 });
+        if (meu === pedido) preencherSimulacao(resultado, r);
+      } catch (e) { if (meu === pedido) resultado.replaceChildren(elem("p", { classe: "small dn", texto: "Não consegui simular: " + e.message })); }
+    }
+    const lanc = main.querySelector("#tw-lanc");
+    if (lanc) main.insertBefore(caixa, lanc); else main.append(caixa);
+    simular();
+  }
+
+  function preencherSimulacao(caixa, r) {
+    const imposto = r.impostoMensal + r.impostoAnual;
+    const ganhoTxt = (r.ganho >= 0 ? "+" : "−") + brl(Math.abs(r.ganho));
+    const pctGanho = r.custo > 0 ? " (" + (r.ganho >= 0 ? "+" : "−") + Math.abs((r.ganho / r.custo) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%)" : "";
+    const filhos = [
+      elem("p", { classe: "sub small", texto: "Sobra para você" }),
+      elem("p", { classe: "mid money", estilo: "margin:2px 0 10px", texto: brl(r.liquido) }),
+      numeros([
+        ["Você vende", brl(r.bruto), r.taxas > 0 ? "menos " + brl(r.taxas) + " de taxas" : null],
+        ["Ganho sobre o preço médio", ganhoTxt, "custo " + brl(r.custo) + pctGanho, r.ganho > 0 ? "money up" : r.ganho < 0 ? "money dn" : "money"],
+        ["Imposto", imposto > 0 ? brl(imposto) : "Nada", r.darfAMais > 0 && r.vence ? "DARF de " + brl(r.darfAMais) + " até " + dataBr(r.vence) : r.impostoAnual > 0 ? "na declaração anual" : r.isencao?.dentro ? "isento neste mês" : null, imposto > 0 ? "money" : ""],
+      ]),
+    ];
+    const i = r.isencao;
+    if (i) {
+      const nomeMes = mesNome(r.data.slice(0, 7)), oque = r.classe === "cripto" ? "cripto" : "ações";
+      const cheioAntes = Math.min(1, i.antes / i.limite), cheioDepois = Math.min(1, i.depois / i.limite), passou = i.depois > i.limite;
+      filhos.push(elem("div", { classe: "lg", estilo: "grid-template-columns:minmax(0,1fr) auto;margin-top:12px" },
+        elem("span", { texto: "Vendas de " + oque + " em " + nomeMes }),
+        elem("span", { classe: "money" + (passou ? " dn" : ""), estilo: "font-weight:600", texto: brl(i.depois) + " de " + brl(i.limite) }),
+        elem("div", { classe: "bar", "aria-hidden": "true", estilo: "grid-column:1/-1;background:var(--s3);border-radius:2px;overflow:hidden" },
+          elem("i", { estilo: "width:" + (cheioDepois * 100).toFixed(1) + "%;background:" + (passou ? "var(--dn)" : "var(--c2, var(--sig))") + ";opacity:.45" }),
+          elem("i", { estilo: "width:" + (cheioAntes * 100).toFixed(1) + "%;background:" + (passou ? "var(--dn)" : "var(--c2, var(--sig))") }))));
+      if (i.estoura) {
+        filhos.push(elem("div", { classe: "banner sig", estilo: "margin-top:10px;display:block" },
+          elem("p", { texto: "Com esta venda, as vendas de " + oque + " de " + nomeMes + " passam de " + brl(i.limite) + (i.antes > 0 ? ": o ganho das outras vendas de " + oque + " do mês também passa a pagar." : ": o ganho dela paga imposto.") }),
+          i.cabe > 0 ? elem("p", { classe: "small money", estilo: "margin-top:6px", texto: "Cabem " + brl(i.cabe) + " em vendas de " + oque + " neste mês sem perder a isenção" + (i.quantidadeQueCabe >= 1 || r.classe === "cripto" ? ", cerca de " + fmtQtd(r.classe === "cripto" ? Math.floor(i.quantidadeQueCabe * 1e6) / 1e6 : Math.floor(i.quantidadeQueCabe)) + " " + r.ativo + " a este preço." : ".") }) : null));
+      }
+    }
+    if (r.proximoMes) filhos.push(nota("Vendendo a partir de " + dataBr(r.proximoMes.data) + ", pelo mesmo preço, o imposto seria " + (r.proximoMes.imposto > 0 ? brl(r.proximoMes.imposto) : "zero") + ", " + brl(r.proximoMes.economia) + " a menos, se você não vender outras " + (r.classe === "cripto" ? "cripto" : "ações") + " naquele mês. O preço até lá pode mudar para cima ou para baixo."));
+    if (r.daytrade) filhos.push(nota("Você comprou " + r.ativo + " hoje: vender hoje é day trade, que paga 20% sobre o ganho e não tem isenção."));
+    if (r.prejuizoUsado > 0) filhos.push(nota("O ganho abate " + brl(r.prejuizoUsado) + " de prejuízo que você tinha de vendas anteriores."));
+    if (r.prejuizoGerado > 0) filhos.push(nota("A venda dá " + brl(r.prejuizoGerado) + " de prejuízo, que fica guardado para abater de ganhos futuros do mesmo tipo."));
+    if (r.irrfRetido > 0) filhos.push(nota("A corretora retém " + brl(r.irrfRetido) + " de imposto na fonte na venda; ele já está no imposto acima e é descontado do DARF."));
+    if (r.impostoAnual > 0) filhos.push(nota("Ativo no exterior: o ganho entra no imposto anual de 15% sobre o lucro do ano, pago na declaração, não por DARF no mês."));
+    for (const a of r.avisos || []) filhos.push(nota(a));
+    filhos.push(nota("Estimativa com os seus lançamentos e a mesma conta do quadro do imposto. O preço de verdade é o da hora da venda. Não é recomendação para vender nem para manter."));
+    for (const n of filhos) if (n && n.classList?.contains("note") && /R\$/.test(n.textContent)) n.classList.add("money");
+    caixa.replaceChildren(...filhos);
+  }
+
   function depoisDeMudar(ativo) {
     lancamentosDe.delete(ativo);
     const a = A[ativo];
@@ -1501,7 +1593,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a

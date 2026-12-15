@@ -444,5 +444,77 @@
 "index:sugAporte"
 ],
 "chamada": "(()=>{for(const k in CLS)CLS[k].alvo={\"A\\u00e7\\u00f5es BR\": 40, \"EUA\": 40, \"Cripto\": 10, \"Caixa\": 10}[k];ST.real=true;ST.cfg={alvos:1};ST.aporte=1000;window.KoiwardRF={\"titulos\": 0};const T={byc:{\"A\\u00e7\\u00f5es BR\": 0, \"EUA\": 0, \"Cripto\": 0, \"Caixa\": 0}};return '<h2>Aportar sem vender</h2><label class=\"field\" style=\"margin-top:12px\"><span>Quanto vai aportar, em reais</span><input inputmode=\"numeric\" value=\"1000\"></label><div id=\"sug\">'+sugAporte(T)+'</div><p class=\"note\" style=\"margin-top:10px\">Só compras, então não gera imposto de venda. Diz quanto pôr em cada classe; quais ativos comprar é escolha sua.</p>'})()"
+},
+{
+"nome": "sim-estoura",
+"trechos": [
+[
+"  // ---------- antes de vender",
+"  function depoisDeMudar(ativo) {"
+],
+[
+"  function quadroIR() {",
+"  // ---------- proventos: dividendos"
+],
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"chamada": "(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"500\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 500</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"38,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas da corretora, em reais</span><input value=\\\"4,90\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"PETR4\", \"classe\": \"acao\", \"moeda\": \"BRL\", \"data\": \"2026-12-15\", \"cambio\": null, \"posicao\": 500, \"daytrade\": false, \"prejuizoUsado\": 0, \"prejuizoGerado\": 0, \"avisos\": [], \"impostoAnual\": 0, \"quantidade\": 500, \"preco\": 38, \"bruto\": 19000, \"taxas\": 4.9, \"irrfRetido\": 0.95, \"recebe\": 18994.15, \"custo\": 15000, \"ganho\": 3995.1, \"impostoMensal\": 749.27, \"darfAMais\": 748.32, \"vence\": \"2027-01-29\", \"liquido\": 18245.83, \"isencao\": {\"limite\": 20000, \"antes\": 6000, \"depois\": 25000, \"dentro\": false, \"estoura\": true, \"cabe\": 14000, \"quantidadeQueCabe\": 368.42}, \"proximoMes\": {\"data\": \"2027-01-01\", \"imposto\": 0, \"economia\": 749.27}});return d})()"
+},
+{
+"nome": "sim-isento",
+"trechos": [
+[
+"  // ---------- antes de vender",
+"  function depoisDeMudar(ativo) {"
+],
+[
+"  function quadroIR() {",
+"  // ---------- proventos: dividendos"
+],
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"chamada": "(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"200\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 200</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"38,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas da corretora, em reais</span><input value=\\\"0\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"PETR4\", \"classe\": \"acao\", \"moeda\": \"BRL\", \"data\": \"2026-12-15\", \"cambio\": null, \"posicao\": 500, \"daytrade\": false, \"prejuizoUsado\": 0, \"prejuizoGerado\": 0, \"avisos\": [], \"impostoAnual\": 0, \"quantidade\": 200, \"preco\": 38, \"bruto\": 7600, \"taxas\": 0, \"irrfRetido\": 0, \"recebe\": 7600, \"custo\": 6000, \"ganho\": 1600, \"impostoMensal\": 0, \"darfAMais\": 0, \"vence\": \"2027-01-29\", \"liquido\": 7600, \"isencao\": {\"limite\": 20000, \"antes\": 0, \"depois\": 7600, \"dentro\": true, \"estoura\": false, \"cabe\": 20000, \"quantidadeQueCabe\": 526.31}, \"proximoMes\": null});return d})()"
+},
+{
+"nome": "sim-prejuizo",
+"trechos": [
+[
+"  // ---------- antes de vender",
+"  function depoisDeMudar(ativo) {"
+],
+[
+"  function quadroIR() {",
+"  // ---------- proventos: dividendos"
+],
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"chamada": "(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"10.000\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 10.000</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"6,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas da corretora, em reais</span><input value=\\\"0\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"MGLU3\", \"classe\": \"acao\", \"moeda\": \"BRL\", \"data\": \"2026-12-15\", \"cambio\": null, \"posicao\": 500, \"daytrade\": false, \"prejuizoUsado\": 0, \"prejuizoGerado\": 40000, \"avisos\": [], \"impostoAnual\": 0, \"quantidade\": 10000, \"preco\": 6, \"bruto\": 60000, \"taxas\": 0, \"irrfRetido\": 3, \"recebe\": 59997, \"custo\": 100000, \"ganho\": -40000, \"impostoMensal\": 3, \"darfAMais\": 0, \"vence\": \"2027-01-29\", \"liquido\": 59997, \"isencao\": {\"limite\": 20000, \"antes\": 0, \"depois\": 60000, \"dentro\": false, \"estoura\": true, \"cabe\": 20000, \"quantidadeQueCabe\": 3333}, \"proximoMes\": null});return d})()"
+},
+{
+"nome": "sim-exterior",
+"trechos": [
+[
+"  // ---------- antes de vender",
+"  function depoisDeMudar(ativo) {"
+],
+[
+"  function quadroIR() {",
+"  // ---------- proventos: dividendos"
+],
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"chamada": "(()=>{globalThis.fmtQtd=(q)=>Number(q).toLocaleString('pt-BR',{maximumFractionDigits:8});const d=document.createElement('div');d.innerHTML=\"<div class=\\\"hd\\\"><h2>Antes de vender</h2><span class=\\\"lbl\\\">simula\\u00e7\\u00e3o</span></div><p class=\\\"sub\\\" style=\\\"margin-top:2px\\\">O imposto e quanto sobra se vender hoje. Nada \\u00e9 vendido nem lan\\u00e7ado.</p><div style=\\\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px\\\"><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Quantidade</span><input value=\\\"10\\\"><span class=\\\"sub small\\\">Voc\\u00ea tem 10</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Pre\\u00e7o por unidade, em reais</span><input value=\\\"150,00\\\"><span class=\\\"sub small\\\">Cota\\u00e7\\u00e3o de agora</span></label><label class=\\\"field\\\" style=\\\"margin:0\\\"><span>Taxas da corretora, em reais</span><input value=\\\"0\\\"></label></div>\";const r=document.createElement('div');r.style.marginTop='14px';d.append(r);preencherSimulacao(r,{\"ativo\": \"AAPL\", \"classe\": \"exterior\", \"moeda\": \"USD\", \"data\": \"2026-12-15\", \"cambio\": 5, \"posicao\": 500, \"daytrade\": false, \"prejuizoUsado\": 0, \"prejuizoGerado\": 0, \"avisos\": [\"Opera\\u00e7\\u00f5es em d\\u00f3lar convertidas pela PTAX de venda do dia (Banco Central, via Ipeadata). Confira a convers\\u00e3o que a Receita pede para o seu caso.\"], \"impostoAnual\": 375, \"quantidade\": 10, \"preco\": 150, \"bruto\": 7500, \"taxas\": 0, \"irrfRetido\": 0, \"recebe\": 7500, \"custo\": 5000, \"ganho\": 2500, \"impostoMensal\": 0, \"darfAMais\": 0, \"vence\": null, \"liquido\": 7125, \"isencao\": null, \"proximoMes\": null});return d})()"
 }
 ]
