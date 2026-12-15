@@ -1,0 +1,2 @@
+pdf.js 6.5.438 (pdfjs-dist, Mozilla), Apache-2.0: https://github.com/mozilla/pdf.js
+Arquivos copiados sem mudança de pdfjs-dist/build. Lê a nota de corretagem em PDF neste aparelho.

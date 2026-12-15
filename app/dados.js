@@ -1102,7 +1102,13 @@
       entrada.value = "";
       if (arq) await importarArquivoB3(arq);
     });
+    // Nota de corretagem em PDF: lida neste aparelho, na folha de lançar (dá para conferir antes de lançar).
+    const notaPdf = window.KoiwardNotaPdf ? elem("div", { estilo: "margin-top:14px;padding-top:12px;border-top:1px solid var(--line)" },
+      elem("h3", { estilo: "margin:0 0 4px", texto: "Nota de corretagem em PDF" }),
+      elem("p", { classe: "sub small", texto: "A nota que a corretora manda (padrão Sinacor). O PDF e a senha dele ficam neste aparelho; você confere as operações e as taxas antes de lançar." }),
+      botao("Ler nota em PDF", () => { if (window.KW?.abrirLancamento) window.KW.abrirLancamento(); else window.TW.sheet("lanc"); setTimeout(() => { if (!window.KW?.lerNotaPdf?.()) toast("Abra Lançar operação e toque em Ler nota em PDF."); }, 0); }, "btn sm")) : null;
     caixa.append(h, p, entrada);
+    if (notaPdf) caixa.append(notaPdf);
     main.append(caixa);
   }
   // O primeiro uso também importa o extrato, sem precisar ir à Carteira.
