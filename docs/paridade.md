@@ -67,36 +67,36 @@ Legenda da coluna "Lacuna":
 | 2 | Mais de uma carteira | Gorila (3), CoinStats (10), CoinGecko (ilimitadas), CoinMarketCap, Finanzfluss (ilimitadas) | Tem (até 51) | — | — |
 | 3 | Ativos sem limite baixo | Parqet (ilimitados), Ghostfolio; a maioria limita a 10 ou 15 | Tem (sem limite) | — | — |
 | 4 | Preço médio / custo | Investidor10, Status, Gorila, Yahoo (FIFO), Investing, Google, Snowball | Tem | — | — |
-| 5 | Cotação de ações do próprio país | Status (15 min), Gorila (diária), Google (B3 15 min), Sharesight (B3 fechamento), Yahoo, INDmoney, Moneycontrol, moomoo, Tiger, Xueqiu, Empower, Seeking Alpha | **Parcial:** o motor cota a B3 com a chave grátis da brapi da pessoa, mas o app não tinha onde colar a chave | Construível | Tela de fontes com a chave (item A abaixo) |
-| 6 | Cotação de ações dos EUA | Yahoo, Google, Sharesight (15 min), getquin, moomoo, Tiger, Empower, Seeking Alpha | **Não:** nenhuma fonte no motor | Construível com a chave da pessoa, se os termos da fonte deixarem; repassar com chave nossa é Licença | Item E |
+| 5 | Cotação de ações do próprio país | Status (15 min), Gorila (diária), Google (B3 15 min), Sharesight (B3 fechamento), Yahoo, INDmoney, Moneycontrol, moomoo, Tiger, Xueqiu, Empower, Seeking Alpha | **Tem:** com a chave grátis da brapi da pessoa, colada em Ajustes (B3 com até 30 min de atraso) | Construível | Feito (item A, PR #44) |
+| 6 | Cotação de ações dos EUA | Yahoo, Google, Sharesight (15 min), getquin, moomoo, Tiger, Empower, Seeking Alpha | **Parcial:** com a chave grátis do Massive (ex-Polygon) da pessoa, pelo fechamento do dia útil anterior; os concorrentes dão 15 min de atraso | Licença (atraso menor que um dia, no grátis, só Finnhub, que proíbe compartilhar o acesso) | Feito (item E, PR #53) |
 | 7 | Cotação de cripto | Yahoo, Investing, Google, Delta, CoinStats, CoinGecko, CoinMarketCap | **Parcial:** 8 moedas, no aparelho | Construível (ampliar com a chave CoinGecko da pessoa) | Item A |
 | 8 | Dólar e câmbio | Investing (moeda por ativo), Snowball (30+ moedas), Parqet (40+), moomoo | Parcial: real e dólar | Construível (outras moedas) | Depois |
-| 9 | Importar planilha/CSV | Yahoo, Investing, Google, Snowball, getquin, Stock Events, Ghostfolio, Parqet | **Parcial:** só o extrato da B3 | Construível | Item C |
+| 9 | Importar planilha/CSV | Yahoo, Investing, Google, Snowball, getquin, Stock Events, Ghostfolio, Parqet | **Tem:** CSV ou Excel de outro app, com prévia e perguntas quando o arquivo não decide | Construível | Feito (item C, PR #49) |
 | 10 | Importar nota de corretagem em PDF | myProfit | Não | Construível | Depois |
 | 11 | Lançar por foto ou frase | Google (texto, foto, PDF), Gorila (IA), Stock Events (print) | Parcial: frase simples, sem foto | Construível com a IA da própria pessoa | Depois |
 | 12 | Sincronizar com corretora, banco ou B3 | Gorila (B3), Yahoo (100+), getquin, CoinStats, Simply Wall St, INDmoney, Money Forward (4), Parqet (2), Finanzfluss (350+), Empower, CoinGecko (2 carteiras), CoinMarketCap | Não | Licença: Open Finance exige ser instituição autorizada pelo BCB; a API da B3 para a Área do Investidor exige contrato (não confirmei o custo). Cripto por endereço público ou chave de leitura da corretora é Construível | Cripto: depois. B3 e bancos: pergunta à B3 já rascunhada |
-| 13 | Rentabilidade no tempo (TWR, TIR) | Status, Gorila, Kinvo, myProfit, Sharesight, Snowball (TIR), INDmoney (XIRR), Parqet, Ghostfolio | **Parcial:** a foto diária só sai com tudo cotado, e sem cotação da B3 ela não saía | Construível | Destravado pelo item A |
+| 13 | Rentabilidade no tempo (TWR, TIR) | Status, Gorila, Kinvo, myProfit, Sharesight, Snowball (TIR), INDmoney (XIRR), Parqet, Ghostfolio | **Tem:** com as chaves, a foto diária sai com tudo cotado | Construível | Destravado pelos itens A e E |
 | 14 | Comparar com índices | Gorila (5 séries), Snowball, INDmoney (Nifty), Tickertape, Empower | Parcial: CDI, IPCA e dólar; Ibovespa só com a chave | Fila da arquitetura (Ibovespa no gráfico) | Item A liga a chave |
-| 15 | Gráfico do patrimônio | Meus Dividendos, Simply Wall St (12 meses), Money Forward (6 meses), Empower | Parcial: mesma causa do item 13 | Construível | Destravado pelo item A |
+| 15 | Gráfico do patrimônio | Meus Dividendos, Simply Wall St (12 meses), Money Forward (6 meses), Empower | **Tem:** mesma causa do item 13 | Construível | Destravado pelos itens A e E |
 | 16 | Proventos recebidos | Investidor10, Status, Gorila, myProfit, Meus Dividendos, Yahoo, Sharesight, Snowball, getquin, Stock Events, Ghostfolio, INDmoney, Moneycontrol, Parqet | Tem | — | — |
-| 17 | Agenda de proventos futuros | Gorila, Meus Dividendos, Snowball, getquin, Stock Events, Parqet | Parcial: só com a chave da brapi, que não dava para salvar | Construível | Destravado pelo item A |
+| 17 | Agenda de proventos futuros | Gorila, Meus Dividendos, Snowball, getquin, Stock Events, Parqet | **Tem:** com a chave da brapi | Construível | Destravado pelo item A |
 | 18 | Alocação por classe | Quase todos | Tem | — | — |
 | 19 | Alocação por setor e por país | Google, Snowball, CoinStats, INDmoney, Parqet, Finanzfluss, Empower | Parcial: só "em dólar" | País e moeda: Construível. Setor: depende de dado de setor (a confirmar no plano grátis da brapi) | Depois |
-| 20 | Lista de acompanhamento (watchlist) | Status, Yahoo (ilimitadas), Investing, Google, Sharesight, Snowball (1), getquin, Stock Events, Simply Wall St (5 × 50), Moneycontrol, moomoo, Xueqiu, CoinGecko, CoinMarketCap, Parqet (1), Finanzfluss (1), Seeking Alpha | **Parcial:** 3 listas fixas, só no aparelho, sem criar lista | Construível | Item B |
-| 21 | Alerta de preço | Yahoo (até 100), Investing, Sharesight (e-mail), Stock Events (ilimitados, push e e-mail), Tickertape, moomoo, Tiger, Xueqiu, CoinGecko, Seeking Alpha | **Parcial:** ilimitados com push, mas os de ações nunca disparavam (sem fonte) | Construível | Destravado pelos itens A e E |
+| 20 | Lista de acompanhamento (watchlist) | Status, Yahoo (ilimitadas), Investing, Google, Sharesight, Snowball (1), getquin, Stock Events, Simply Wall St (5 × 50), Moneycontrol, moomoo, Xueqiu, CoinGecko, CoinMarketCap, Parqet (1), Finanzfluss (1), Seeking Alpha | **Tem:** listas guardadas na conta, em todo aparelho, criar, renomear, apagar | Construível | Feito (item B, PR #46) |
+| 21 | Alerta de preço | Yahoo (até 100), Investing, Sharesight (e-mail), Stock Events (ilimitados, push e e-mail), Tickertape, moomoo, Tiger, Xueqiu, CoinGecko, Seeking Alpha | **Parcial:** com as chaves, os de ações disparam; os dos EUA pelo fechamento do dia anterior | Licença (atraso menor) | Destravado pelos itens A e E |
 | 22 | Alerta de variação %, volume ou evento | Investing (preço, %, resultado, volume), Yahoo (resultado, notícia, carteira) | Não | Construível (variação %) | Item B |
 | 23 | Alerta por e-mail | Investing, Sharesight, Stock Events, Yahoo | Não (só push) | Construível | Depois |
-| 24 | Ficha do ativo com gráfico histórico | Yahoo (40+ anos), Investing, Google, Snowball, getquin, Delta, Simply Wall St | **Não:** a ficha não tem gráfico | Construível com a chave da pessoa (brapi grátis: 3 meses diários) | Item D |
+| 24 | Ficha do ativo com gráfico histórico | Yahoo (40+ anos), Investing, Google, Snowball, getquin, Delta, Simply Wall St | **Tem:** fechamentos de 1 mês a 2 anos (o plano grátis de cada fonte decide), com a linha do preço médio | Construível | Feito (item D, PR #52) |
 | 25 | Indicadores fundamentalistas | Investidor10, Status, Yahoo, Google, Snowball, Simply Wall St, INDmoney, Tickertape (8), moomoo, Tiger | Não | Licença: não confirmei se o plano grátis da brapi entrega indicadores; sem fonte grátis que deixe repassar | Conferir com uma chave real |
 | 26 | Notícias | Kinvo, Investidor10, Meus Dividendos, Yahoo, Investing, Google, Moneycontrol, Seeking Alpha, TradeMap (portal) | Não | Licença (texto de terceiros). Um link para a busca de notícias do ativo é Construível | Depois (link) |
-| 27 | Calendário de resultados e eventos | Status, Gorila, Meus Dividendos (fatos relevantes), Yahoo, Investing, Google, Snowball, Stock Events | Não | Fila da arquitetura (calendário único) | — |
+| 27 | Calendário de resultados e eventos | Status, Gorila, Meus Dividendos (fatos relevantes), Yahoo, Investing, Google, Snowball, Stock Events | **Parcial:** calendário com DARF, renda fixa e proventos (thread de arquitetura); sem resultados de empresas | Licença (datas de resultado vêm de fonte de mercado) | — |
 | 28 | Comparador de ativos | Investidor10, Status, Google (2) | Não | Construível sobre o item D (comparar a cotação de 2 ativos) | Depois |
 | 29 | Filtro e ranking de ações | Investidor10, Status, Yahoo, Tickertape, Simply Wall St | Não | Licença (precisa dos dados de todo o mercado). Ranking de quem lucra mais é CVM | Não faço |
 | 30 | Renda fixa e Tesouro | Investidor10, Status, myProfit, Moneycontrol (depósitos) | Tem (com FGC) | — | — |
 | 31 | Metas | nenhum confirmado no grátis | Tem | — | — |
-| 32 | Rebalancear pelos alvos | Snowball (só compras) | Parcial | Fila da arquitetura (aporte que rebalanceia) | — |
+| 32 | Rebalancear pelos alvos | Snowball (só compras) | **Tem:** aporte que aproxima dos alvos só com compras (thread de arquitetura) | — | — |
 | 33 | Exportar | Gorila (PDF e Excel), Meus Dividendos, Yahoo, Snowball (CSV), Stock Events, Delta (CSV), Ghostfolio, Tickertape, Finanzfluss | Tem (planilha e CSV); PDF não | Construível (PDF) | Depois |
-| 34 | Conversa com IA sobre a carteira | Gorila, Google, Stock Events (5 por dia), Simply Wall St (2 por dia), CoinGecko (7) | **Parcial:** o motor tem a conversa com a chave da pessoa, mas o app não tem tela | Construível | Item F |
+| 34 | Conversa com IA sobre a carteira | Gorila, Google, Stock Events (5 por dia), Simply Wall St (2 por dia), CoinGecko (7) | **Tem:** pergunta no Início; sem IA entende perguntas simples; IA da própria pessoa em Ajustes | Construível | Feito (item F, PR #56) |
 | 35 | Patrimônio fora da bolsa (conta, imóvel, outros bens) | getquin, Empower, Parqet (5 outros ativos), Moneycontrol (ouro, imóvel), Money Forward, Finanzfluss | Parcial: só renda fixa | Construível | Depois |
 | 36 | Carteira simulada | moomoo, Tiger, Xueqiu | Não | Construível (carteira marcada como simulada, fora dos totais) | Depois |
 | 37 | Resumo periódico | Simply Wall St (semanal por e-mail), Google (resumos agendados) | Não | Construível | Depois |
@@ -109,10 +109,16 @@ Referência, fora da contagem (só faz sentido no mercado de origem): imposto da
 
 ## Contagem
 
-Atualizada no fim do trabalho, na seção "Depois desta rodada".
 
 - **Recursos na lista:** 41.
 - **Antes desta rodada (main 5d4f4a2):** Tem 11 (itens 1, 2, 3, 4, 16, 18, 30, 31, 33, 39, 40); Parcial 16; Não 14.
+- **Depois desta rodada (15/12/2026):** Tem 20 (itens 1, 2, 3, 4, 5, 9, 13, 15, 16, 17, 18, 20, 24, 30, 31, 32, 33, 34, 39, 40); Parcial 10 (6, 7, 8, 11, 14, 19, 21, 27, 35, 38); Não 11 (10, 12, 22, 23, 25, 26, 28, 29, 36, 37, 41). Itens 27 e 32 vieram da thread de arquitetura.
+- **O que ficou de fora e por quê:**
+  - **Licença:** sincronizar com corretora, banco ou B3 (12), indicadores fundamentalistas (25), texto de notícias (26), filtro e ranking de ações (29, que também esbarra na CVM), tempo real (41), e atraso menor que um dia nos EUA (6, 21).
+  - **CVM:** ranking público de quem lucra mais e copiar carteira (parte do 29 e do 40).
+  - **Conta/dinheiro:** app na loja da Apple (38, US$ 99 por ano).
+  - **Construível, para a próxima rodada:** alerta de variação % (22), nota de corretagem em PDF (10), alerta por e-mail (23, precisa de um serviço de envio), comparador de ativos (28), carteira simulada (36) e resumo periódico (37).
+- **Fora da contagem**, como diz a regra no topo: o que só faz sentido no mercado de origem (imposto da Índia e do Japão, contas da família do INDmoney, relatórios fiscais australianos do Sharesight).
 
 ## Por que esta ordem
 
