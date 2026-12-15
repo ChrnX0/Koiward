@@ -131,14 +131,14 @@ const CENAS = [
   ["11-busca-vazia-carteira-primeiro", async () => { await abrirFolha("lanc"); await focar("#ftk"); await espera(400);
     conferir((await texto(".kw-ac:not([hidden]) .kw-sec")).includes("Na sua carteira"), "campo vazio mostra a carteira primeiro"); }],
   ["13-provento-folha", async () => { await p.js("location.hash='carteira'"); await espera(1500);
-    const achou = await p.js("const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Lançar provento');if(b){b.scrollIntoView();b.click();}return !!b");
+    const achou = await p.js("for(let i=0;i<40;i++){const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Lançar provento');if(b){b.scrollIntoView();b.click();return true}await new Promise(r=>setTimeout(r,200))}return false");
     conferir(achou, "a Carteira tem o botão Lançar provento"); await espera(500);
     conferir(await p.js("return document.getElementById('sht')?.textContent||''") === "Lançar provento", "o botão abre uma folha do app, sem janela do navegador");
     await p.escrever("hglg"); await espera(300); await p.tecla("Enter"); await espera(300);
     conferir(await p.js("return document.querySelector('[data-kwf-escolha=tipo] [aria-checked=true]')?.dataset.v") === "rendimento", "escolher um FII marca Rendimento sozinho");
     conferir(/^\d{4}-\d{2}-\d{2}$/.test(await p.js("return document.querySelector('#shp input[type=date]')?.value||''")), "a data já vem com hoje"); }],
   ["14-meta-folha", async () => { await p.js("location.hash='carteira'"); await espera(1500);
-    const achou = await p.js("const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Nova meta');if(b){b.scrollIntoView();b.click();}return !!b");
+    const achou = await p.js("for(let i=0;i<40;i++){const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Nova meta');if(b){b.scrollIntoView();b.click();return true}await new Promise(r=>setTimeout(r,200))}return false");
     conferir(achou, "a Carteira tem o botão Nova meta"); await espera(500);
     conferir(await p.js("return document.getElementById('sht')?.textContent||''") === "Nova meta", "Nova meta abre uma folha do app");
     await p.escrever("Viagem"); await p.tecla("Enter"); await p.escrever("20.000"); await p.tecla("Enter"); await p.tecla("Enter"); await p.escrever("500"); await p.tecla("Enter"); await p.tecla("Enter"); await espera(1200);
