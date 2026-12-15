@@ -20,6 +20,7 @@ import { criarServidorMcp, PedidosPendentes, ESCRITA } from "../mcp/servidor.js"
 import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 import { apurarIR, CLASSES } from "../motor/ir.js";
 import { simular, acumulada, mesesAte } from "../motor/metas.js";
+import { eventosDaBrapi, agenda as agendaDoAtivo } from "../motor/agenda-proventos.js";
 import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao } from "../motor/declaracao.js";
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
@@ -200,6 +201,7 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/ir") return this.imposto();
     if (metodo === "GET" && p === "/api/declaracao") return this.declaracao(url.searchParams.get("ano"));
     if (metodo === "GET" && p === "/api/proventos") return this.listarProventos();
+    if (metodo === "GET" && p === "/api/proventos/agenda") return this.agendaProventos();
     if (metodo === "POST" && p === "/api/proventos") return this.lancarProventos([corpo], "app", corpo?.carteira);
     if (metodo === "POST" && p === "/api/proventos/lote") return this.lancarProventos(corpo?.proventos, corpo?.origem ?? "importacao", corpo?.carteira);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/proventos\/(\d{1,12})$/))) return this.apagarProvento(Number(m[1]));
@@ -528,6 +530,74 @@ export class Coordenador {
       return g;
     }
     throw new Error(ultimoErro ?? "sem histórico");
+  }
+
+  // ---------- agenda de proventos ----------
+  /**
+   * Próximos proventos, os já pagos que faltam lançar e o que os últimos 12 meses pagariam,
+   * para os ativos da B3 em reais. Só com a chave da brapi da pessoa (os dados ficam com ela);
+   * cada ativo é buscado no máximo uma vez por dia.
+   */
+  async agendaProventos() {
+    const lancamentos = this.listarLancamentos().filter((l) => l.moeda === "BRL");
+    const posicoes = Object.fromEntries(this.listarPosicoes().map((p) => [p.ativo, p]));
+    // Posições de hoje primeiro; depois as vendidas, mais recentes primeiro (o corte de 40 pega as que importam).
+    const ultimaData = {};
+    for (const l of lancamentos) ultimaData[l.ativo] = l.data;
+    const ativos = Object.keys(ultimaData).filter((a) => /^[A-Z]{4}\d{1,2}F?$/.test(a))
+      .sort((a, b) => (posicoes[b] ? 1 : 0) - (posicoes[a] ? 1 : 0) || ultimaData[b].localeCompare(ultimaData[a]));
+    if (!ativos.length) return { proximos: [], faltando: [], doze: [], avisos: [] };
+    const chave = await this.chave("brapi-cotacao").catch(() => undefined);
+    if (!chave) return { proximos: [], faltando: [], doze: [], avisos: [], semChave: true };
+    const proventos = this.sql.exec("SELECT ativo, tipo, data FROM proventos").toArray();
+    const hoje = this.hojeBr(), avisos = [];
+    const proximos = [], faltando = [], doze = [];
+    let buscados = 0;
+    // Chave recusada ou limite do plano: não insiste por 6 horas (cada tentativa gasta a cota da pessoa).
+    const bloqueio = this.sql.exec("SELECT valor, buscado FROM cache_externo WHERE chave = 'div:bloqueio'").toArray()[0];
+    let parar = bloqueio && this.agora() - bloqueio.buscado < 6 * 60 * 60 * SEG ? bloqueio.valor : null;
+    if (parar) avisos.push(parar);
+    for (const ativo of ativos.slice(0, 40)) {
+      const guardado = this.sql.exec("SELECT valor, buscado FROM cache_externo WHERE chave = ?", "div:" + ativo).toArray()[0];
+      let eventos;
+      if (guardado && (this.agora() - guardado.buscado < DIA || parar)) eventos = JSON.parse(guardado.valor);
+      else if (parar) continue;
+      else {
+        try {
+          const r = await this.fetchExterno(`https://brapi.dev/api/quote/${ativo}?dividends=true&token=${encodeURIComponent(chave)}`,
+            { headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(8000) });
+          buscados++;
+          const res = r.ok ? (await r.json())?.results?.[0] : null;
+          if ([401, 402, 403, 429].includes(r.status) || (r.ok && !res?.dividendsData)) {
+            parar = r.status === 429 ? "A brapi pediu para esperar (limite do plano). A agenda volta a buscar daqui a algumas horas."
+              : r.ok ? "A brapi respondeu sem os proventos (o plano da sua chave pode não incluir). A agenda tenta de novo daqui a 6 horas."
+              : `A brapi recusou a chave ou o plano não inclui proventos (HTTP ${r.status}). A agenda tenta de novo daqui a 6 horas.`;
+            this.sql.exec("INSERT INTO cache_externo (chave, valor, buscado) VALUES ('div:bloqueio', ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, buscado = excluded.buscado", parar, this.agora());
+            avisos.push(parar);
+            if (!guardado) continue;
+            eventos = JSON.parse(guardado.valor);
+          } else {
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            eventos = eventosDaBrapi(res);
+            this.sql.exec("INSERT INTO cache_externo (chave, valor, buscado) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, buscado = excluded.buscado",
+              "div:" + ativo, JSON.stringify(eventos), this.agora());
+          }
+        } catch (e) {
+          avisos.push(`${ativo}: a brapi não respondeu (${mascarar(e.message, [chave])}).`);
+          if (!guardado) continue;
+          eventos = JSON.parse(guardado.valor); // o de ontem serve
+        }
+      }
+      const pos = posicoes[ativo];
+      const a = agendaDoAtivo({ ativo, eventos, lancamentos: lancamentos.filter((l) => l.ativo === ativo),
+        lancados: proventos.filter((p) => p.ativo === ativo), custo: pos ? pos.quantidade * pos.precoMedio : 0, hoje });
+      proximos.push(...a.proximos); faltando.push(...a.faltando);
+      if (a.doze) doze.push({ ativo, ...a.doze });
+    }
+    if (ativos.length > 40) avisos.push("Só os 40 primeiros ativos entram na agenda.");
+    proximos.sort((x, y) => (x.pagamento ?? "9999").localeCompare(y.pagamento ?? "9999"));
+    faltando.sort((x, y) => x.pagamento.localeCompare(y.pagamento));
+    return { proximos, faltando, doze, avisos, buscados, fonte: "brapi (com a sua chave)" };
   }
 
   // ---------- busca de ativos ----------
