@@ -437,6 +437,7 @@
     box.querySelectorAll("[data-kw-q],[data-kw-p]").forEach((inp) => {
       const campo = "kwQ" in inp.dataset ? "quantidade" : "preco", i = +(inp.dataset.kwQ ?? inp.dataset.kwP);
       const gravar = () => {
+        if (!inp.isConnected) return false; // o redesenho já levou este campo
         const v = KB.lerNumero(inp.value);
         if (!inp.value.trim()) return false;
         if (!(v > 0)) { inp.setAttribute("aria-invalid", "true"); return false; }
@@ -444,7 +445,7 @@
         o[campo] = v;
         const outro = campo === "quantidade" ? "preco" : "quantidade";
         if (!(o[outro] > 0) && o.valor > 0) o[outro] = campo === "quantidade" ? Math.round(o.valor / v * 10000) / 10000 : Math.round(o.valor / v);
-        const ia = [...box.querySelectorAll("[data-kw-q],[data-kw-p]")].indexOf(inp);
+        const ia = [...box.querySelectorAll("[data-kw-q],[data-kw-p],[data-kw-lote]")].indexOf(inp);
         mostrarLote(loteAtual, origem);
         // O foco segue para o próximo campo que falta, ou para Lançar quando nada mais falta.
         const resto = [...box.querySelectorAll("[data-kw-q],[data-kw-p],[data-kw-lote]")];
@@ -461,6 +462,8 @@
   // Uma ou várias notas de uma vez (escolhidas ou compartilhadas do celular). As folhas de todos os
   // arquivos são lidas juntas; uma folha repetida (a mesma nota em dois arquivos) entra uma vez só.
   const MAX_PDFS = 20, MAX_PDF = 15 * 1024 * 1024;
+  // Fechar a folha só esconde (o DOM fica): "aberta" é estar no DOM e a folha com a classe open.
+  const folhaAberta = (caixa) => caixa.isConnected && !!document.getElementById("sh")?.classList.contains("open");
   async function lerArquivosPdf(caixa, arquivos) {
     const b = caixa.querySelector("button"), msg = caixa.querySelector("[role=status]");
     if (caixa.dataset.lendo) return;
@@ -476,24 +479,27 @@
       const paginas = [], vistas = new Set();
       let repetidas = 0, cortou = 0, lidos = 0;
       for (let i = 0; i < usar.length; i++) {
+        if (!folhaAberta(caixa)) return; // fechou a folha (Esc ou ✕): para o lote
         const arq = usar[i];
         msg.textContent = "Lendo " + (usar.length > 1 ? (i + 1) + " de " + usar.length + ": " : "") + arq.name + " neste aparelho…";
         if (arq.size > MAX_PDF) { avisos.push(arq.name + ": grande demais (até 15 MB)."); continue; }
-        let tentouLembrada = false;
+        let tentouLembrada = false, perguntou = false;
         const pedir = async (errou) => {
           if (senhaDoLote && !tentouLembrada) { tentouLembrada = true; return senhaDoLote; }
-          const s = await pedirSenhaPdf(caixa, errou || tentouLembrada, usar.length > 1 ? arq.name : "");
+          const motivo = !perguntou && tentouLembrada ? "outra" : errou; // a 1ª pergunta depois da senha lembrada diz que foi ela que não serviu
+          perguntou = true; tentouLembrada = true; // o que a pessoa digitar não é reenviado em silêncio
+          const s = await pedirSenhaPdf(caixa, motivo, usar.length > 1 ? arq.name : "");
           if (s) senhaDoLote = s;
           return s;
         };
         try {
           const r = await window.KoiwardNotaPdf.textoDoPdf(await arq.arrayBuffer(), pedir);
-          if (!caixa.isConnected) return;
+          if (!folhaAberta(caixa)) return;
           lidos++;
           if (r.total > r.paginas.length) cortou++;
           for (const pg of r.paginas) { const k = pg.trim(); if (!k) continue; if (vistas.has(k)) { repetidas++; continue; } vistas.add(k); paginas.push(pg); }
         } catch (e) {
-          if (!caixa.isConnected) return;
+          if (!folhaAberta(caixa)) return;
           avisos.push((usar.length > 1 ? arq.name + ": " : "") + (e.codigo === "senha" ? "sem a senha, não abre. A senha costuma ser os 3 primeiros dígitos do CPF; confira no site da corretora."
             : e.codigo === "sem-texto" ? "é uma imagem (escaneado), sem texto para ler. Baixe a nota de novo no site da corretora, ou copie o texto e cole acima."
             : e.codigo === "sem-rede" ? "o leitor de PDF não carregou. Confira a internet e tente de novo."
@@ -503,6 +509,7 @@
       }
       if (repetidas) avisos.push(repetidas + (repetidas > 1 ? " folhas repetidas (a mesma nota em mais de um arquivo) entraram" : " folha repetida entrou") + " uma vez só.");
       if (cortou) avisos.push("Li só as primeiras 200 folhas de " + (cortou > 1 ? cortou + " arquivos" : "um arquivo") + "; divida o PDF para ler o resto.");
+      if (!folhaAberta(caixa)) return;
       const lote = paginas.length ? window.KoiwardNotaPdf.lerNotasDoPdf(paginas, KB.lerNota, ajudaFrase()) : null;
       if (!lote) {
         if (lidos) avisos.unshift("Não achei compras ou vendas à vista " + (lidos > 1 ? "nestes PDFs" : "neste PDF") + ". É nota de corretagem (padrão Sinacor)? Opções, termo e futuros ficam de fora.");
@@ -541,11 +548,11 @@
   function pedirSenhaPdf(caixa, errou, nome) {
     return new Promise((resolver) => {
       caixa.fecharSenha?.(); // pedido anterior, se houver, termina como "desistiu"
-      if (!caixa.isConnected) { resolver(null); return; }
+      if (!folhaAberta(caixa)) { resolver(null); return; }
       const f = document.createElement("div");
       f.className = "kw-senha"; f.style.marginTop = "8px";
       const id = "kw-senha-pdf";
-      f.innerHTML = `<label class="field" style="margin-bottom:6px"><span>${errou ? "Senha errada. Tente de novo" : "Este PDF tem senha"}${nome ? " (" + esc(nome) + ")" : ""}</span><input id="${id}" type="password" autocomplete="one-time-code" enterkeyhint="go" aria-describedby="${id}-d"></label><small class="kw-dica" id="${id}-d">Costuma ser os 3 primeiros dígitos do CPF. Fica só neste aparelho, para abrir o arquivo.</small><div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn sm pri" data-ok>Abrir</button><button type="button" class="btn sm q" data-nao>Cancelar</button></div>`;
+      f.innerHTML = `<label class="field" style="margin-bottom:6px"><span>${errou === "outra" ? "A senha da nota anterior não abriu esta" : errou ? "Senha errada. Tente de novo" : "Este PDF tem senha"}${nome ? " (" + esc(nome) + ")" : ""}</span><input id="${id}" type="password" autocomplete="one-time-code" enterkeyhint="go" aria-describedby="${id}-d"></label><small class="kw-dica" id="${id}-d">Costuma ser os 3 primeiros dígitos do CPF. Fica só neste aparelho, para abrir o arquivo.</small><div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn sm pri" data-ok>Abrir</button><button type="button" class="btn sm q" data-nao>Cancelar</button></div>`;
       caixa.append(f);
       const campo = f.querySelector("input");
       let vigia = null;
