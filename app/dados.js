@@ -2251,7 +2251,7 @@
         respostas.some((r) => r && r.erro) ? botao("Tentar de novo", () => { for (const t of todos) { const k = chavePrecos(t, periodoComp).k; const r = precosCache.get(k); if (r && r.erro) precosCache.delete(k); } preencherComparar(caixa, '[data-cper="' + periodoComp + '"]'); }, "btn sm") : null);
     }
     // Números das empresas lado a lado (CVM e SEC), independentes do gráfico e das chaves.
-    const ind = elem("div", { id: "tw-comp-ind", "data-todos": todos.join(","), estilo: "margin-top:18px" });
+    const ind = elem("div", { id: "tw-comp-ind", "data-todos": todos.join(","), tabindex: "-1", estilo: "margin-top:18px;outline:none" });
     partes.push(ind);
     caixa.replaceChildren(...partes.filter(Boolean));
     preencherIndComp(ind);
@@ -2272,7 +2272,7 @@
     if (bases.some((b) => b === "carregando" || !b)) { caixa.replaceChildren(titulo, elem("p", { classe: "sub small", role: "status", texto: "Carregando os números das empresas…" })); return; }
     if (bases.some((b) => b.erro)) {
       caixa.replaceChildren(titulo, elem("p", { classe: "sub small", texto: "Não consegui abrir os números das empresas agora. " }),
-        botao("Tentar de novo", () => { if (fundBase && fundBase.erro) fundBase = null; if (euaBase && euaBase.erro) euaBase = null; preencherIndComp(caixa); caixa.querySelector("button,p")?.focus(); }, "btn sm q"));
+        botao("Tentar de novo", () => { if (fundBase && fundBase.erro) fundBase = null; if (euaBase && euaBase.erro) euaBase = null; preencherIndComp(caixa); caixa.focus(); }, "btn sm q"));
       return;
     }
     const entradas = todos.map((t) => {
