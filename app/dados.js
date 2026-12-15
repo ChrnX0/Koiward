@@ -1966,6 +1966,8 @@
         if (se && qual === "fund") preencherSetor(se);
         const ci = document.getElementById("tw-comp-ind");
         if (ci && qual !== "fatos") preencherIndComp(ci);
+        const cal = document.getElementById("tw-cal");
+        if (cal && qual === "fund" && calendario && calendario !== "carregando") preencherCalendario(cal);
       });
   }
   function quadroFund() {
@@ -2055,6 +2057,24 @@
       "Números que a empresa declarou à " + orgao + (eua ? "" : e.doc ? " (" + (e.doc.tipo === "ITR" ? "formulário trimestral" : "demonstrações anuais") + " entregue em " + dataBr(e.doc.data) + ")" : "") + ". ",
       comLink ? linkCvm(e.doc.url, eua ? "Ver os relatórios anuais na SEC" : "Ver o documento na CVM", (eua ? "Ver os relatórios anuais de " : "Ver o documento de ") + e.n + " no site da " + orgao) : null, comLink ? ". " : null,
       (eua ? "Dados da SEC, domínio público." : "Base de dados aberta da CVM, licença ODbL.") + " Não é recomendação de compra ou venda.");
+    if (!eua && K.proximoResultado) {
+      const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10); // dia de Brasília
+      const r = K.proximoResultado(e, hoje, fundBase.gerado);
+      if (r) {
+        const qual = K.nomeResultado(r);
+        partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Próximo resultado" }));
+        partes.push(elem("p", { classe: "sub small", estilo: "margin-top:2px", texto:
+          r.estado === "previsto" ? "O " + qual + " tem prazo da CVM até " + dataBr(r.prazo) + ". A empresa pode entregar antes."
+          : r.estado === "talvez" ? "O prazo da CVM para o " + qual + " foi " + dataBr(r.prazo) + ". Esta base é de " + dataBr(fundBase.gerado) + ", então ele pode já ter saído."
+          : "O prazo da CVM para o " + qual + " foi " + dataBr(r.prazo) + ", e ele não estava na base de " + dataBr(fundBase.gerado) + "." }));
+        // As datas que a própria empresa marcou para o ano do prazo (Calendário de Eventos Corporativos).
+        const anoCal = r.prazo.slice(0, 4);
+        const cal = fatosBase && fatosBase.cal && fatosBase.cal[cnpj] && fatosBase.cal[cnpj][anoCal];
+        if (cal && ehLinkCvm(cal[1])) partes.push(elem("p", { classe: "sub small", estilo: "margin-top:4px" },
+          linkCvm(cal[1], "Ver as datas que a empresa marcou para " + anoCal, "Ver o calendário de eventos de " + e.n + " para " + anoCal + " no site da CVM"),
+          " (calendário entregue à CVM em " + dataBr(cal[0]) + ")."));
+      }
+    }
     partes.push(fonte);
     if (eua) { caixa.replaceChildren(...partes); return; }
     // Fatos relevantes
@@ -3249,7 +3269,9 @@
   // DARF, vencimentos da renda fixa, datas-com e pagamentos de proventos e o prazo da declaração,
   // nos próximos 120 dias, num lugar só. O .ics leva as datas para o calendário do celular.
   let calendario = null, calendarioTodos = false;
-  const ROTULO_CAL = { darf: "Imposto", "renda-fixa": "Renda fixa", "data-com": "Data-com", provento: "Provento", declaracao: "Declaração" };
+  const ROTULO_CAL = { darf: "Imposto", "renda-fixa": "Renda fixa", "data-com": "Data-com", provento: "Provento", declaracao: "Declaração", resultado: "Resultado" };
+  /** Códigos da B3 que a pessoa tem agora (para os prazos de resultado das empresas). */
+  const codigosB3 = () => { try { return window.TW.totais().r.filter((x) => !x.ign && A[x.t]?.m === "B3").map((x) => x.t); } catch { return []; } };
   const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
   const NOME_MES_LONGO = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   function quadroCalendario() {
@@ -3260,6 +3282,7 @@
     main.append(caixa);
     // A página pode ter sido redesenhada durante a busca: desenha na caixa que está na tela agora.
     const desenhar = () => { const atual = document.getElementById("tw-cal"); if (atual) preencherCalendario(atual); };
+    if (codigosB3().length) lerBaseFund("fund");
     if (calendario === null) {
       calendario = "carregando";
       api("GET", "/api/calendario").then((j) => { calendario = j; desenhar(); }).catch((e) => { calendario = { erro: e.message }; desenhar(); });
@@ -3277,9 +3300,14 @@
       return;
     }
     const filhos = [titulo];
-    const ev = c.eventos || [];
+    // Prazos de resultado das empresas da B3 que a pessoa tem: contas no aparelho, sobre a base da CVM.
+    const K = window.KoiwardFund;
+    const codigos = codigosB3();
+    const hoje = new Date(Date.parse(c.ate) - 119 * 86400000).toISOString().slice(0, 10);
+    const extra = K && K.eventosResultado && fundBase && fundBase.e ? K.eventosResultado(fundBase, codigos, hoje, c.ate) : [];
+    const ev = K && K.juntarEventos ? K.juntarEventos(c.eventos, extra) : c.eventos || [];
     if (!ev.length) {
-      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada marcado até " + dataBr(c.ate) + ". Aqui aparecem DARFs, vencimentos da renda fixa, datas-com, pagamentos de proventos e o prazo da declaração." }));
+      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada marcado até " + dataBr(c.ate) + ". Aqui aparecem DARFs, vencimentos da renda fixa, datas-com, pagamentos de proventos, o prazo da declaração e o prazo do resultado das empresas da B3 que você tem." }));
     } else {
       const limite = 8, mostrar = calendarioTodos ? ev : ev.slice(0, limite);
       // Uma lista por mês, com o mês como título (os atrasados vêm antes, numa lista própria).
@@ -3309,7 +3337,8 @@
       filhos.push(elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" },
         botao("Levar para o meu calendário", async () => {
           // No celular, a folha de compartilhar entrega o arquivo ao app de calendário; no computador, baixa.
-          const arquivo = new File([c.ics], "koiward.ics", { type: "text/calendar" });
+          const ics = K && K.icsComResultados ? K.icsComResultados(c.ics, extra) : c.ics;
+          const arquivo = new File([ics], "koiward.ics", { type: "text/calendar" });
           if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
             try { await navigator.share({ files: [arquivo], title: "Datas do Koiward" }); return; }
             catch (e) { if (e && e.name === "AbortError") return; }
@@ -3322,6 +3351,8 @@
       filhos.push(nota("O arquivo .ics leva estas datas para o calendário do celular ou do computador, com aviso às 9h de cada dia. Se algo mudar, leve de novo: as datas que mudaram são atualizadas, mas as que saíram daqui (um DARF pago, por exemplo) você apaga no seu calendário. No Google Agenda, o arquivo é importado pelo computador."));
     }
     for (const n of c.notas || []) filhos.push(nota(n));
+    if (extra.length) filhos.push(nota("O prazo do resultado é o limite da Resolução CVM 80: 45 dias depois do fim do trimestre e 3 meses depois do fim do ano. A data que a empresa marcou sai no calendário de eventos corporativos dela, com link na página de cada ação."));
+    else if (codigos.length && fundBase && fundBase.erro) filhos.push(nota("Não consegui abrir a base da CVM agora, então os prazos de resultado das suas empresas ficaram de fora."));
     caixa.replaceChildren(...filhos);
   }
 
