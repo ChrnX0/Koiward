@@ -58,8 +58,19 @@ test("tirar a fonte apaga a chave e some da lista; a cotação deixa de usar a f
 test("pela conexão de IA (MCP) não se testa nem se tira fonte", async () => {
   const { pedir } = coordenador();
   await pedir("POST", "/api/fontes", { catalogo: "brapi-cotacao", chave: "brapi-da-ana" });
-  // Sem concessão válida o pedido já é recusado; o importante é não chegar a mexer na fonte.
-  const t = await pedir("DELETE", "/api/fontes/brapi-cotacao", null, { "x-koiward-concessao": "qualquer" });
-  assert.ok(t.status >= 400);
+  const { gid } = (await pedir("POST", "/interno/concessao", { cliente: "cli-1", nome: "Claude" })).json;
+  const cab = { "x-koiward-concessao": gid };
+  assert.equal((await pedir("POST", "/api/fontes/testar", { id: "brapi-cotacao" }, cab)).status, 403);
+  assert.equal((await pedir("DELETE", "/api/fontes/brapi-cotacao", null, cab)).status, 403);
   assert.deepEqual((await pedir("GET", "/api/fontes")).json.fontes.map((f) => f.id), ["brapi-cotacao"]);
+});
+
+test("um teste por fonte a cada 20 s, para não gastar a cota da pessoa", async () => {
+  const { pedir, pedidos } = coordenador();
+  await pedir("POST", "/api/fontes", { catalogo: "brapi-cotacao", chave: "brapi-da-ana" });
+  assert.equal((await pedir("POST", "/api/fontes/testar", { id: "brapi-cotacao" })).json.ok, true);
+  const r = (await pedir("POST", "/api/fontes/testar", { id: "brapi-cotacao" })).json;
+  assert.equal(r.ok, false);
+  assert.equal(r.erro, "espere");
+  assert.equal(pedidos.length, 1);
 });
