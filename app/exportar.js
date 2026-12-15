@@ -80,7 +80,9 @@
       if (v == null) return "";
       if (typeof v === "number") return String(v).replace(".", ",");
       const s = String(v);
-      return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      // Texto que começa como fórmula (= + @, ou - seguido de letra) vira texto no Excel: não roda.
+      const t = /^[=+@\t\r]|^-[^\d.,]/.test(s) ? "'" + s : s;
+      return /[";\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
     };
     return "﻿" + linhas.map((l) => l.map(cel).join(";")).join("\r\n") + "\r\n";
   }
@@ -104,7 +106,7 @@
       { nome: "Alertas", arquivo: "alertas", linhas: [["Ativo", "Avisa quando o preço", "Limite", "Armado"],
         ...(d.alertas || []).map((a) => [a.ativo, a.lado === "acima" ? "passar de" : a.lado === "abaixo" ? "cair abaixo de" : a.lado, a.limite, a.armado ? "sim" : "não"])] },
       { nome: "Listas", arquivo: "listas", linhas: [["Lista", "Ativo"],
-        ...(d.listas || []).flatMap((l) => (l.itens || []).map((t) => [l.nome, t]))] },
+        ...(d.listas || []).flatMap((l) => ((l.itens || []).length ? l.itens : [""]).map((t) => [l.nome, t]))] },
     ];
   }
 
