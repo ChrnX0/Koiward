@@ -80,12 +80,16 @@
     });
   }
 
-  // Entrada da tela: só quando a tela mudou (ST.fresh), nunca a cada atualização de preço.
-  let fimEntrada = 0;
+  // Entrada da tela: só quando a tela mudou, nunca a cada atualização de preço.
+  // Comparo a rota eu mesmo: o app às vezes redesenha duas vezes seguidas e o ST.fresh já volta a falso.
+  let fimEntrada = 0, ultimaRota = null;
   function entrada(main) {
-    const fresco = !!(st() && st().fresh) && !calmo.matches;
-    main.classList.toggle("entra", fresco);
-    if (!fresco) return;
+    const s = st();
+    const rota = s ? s.r + "|" + s.state : null;
+    const fresco = !!s && rota !== ultimaRota && !calmo.matches;
+    if (s) ultimaRota = rota;
+    if (!fresco) return; // não tiro a classe aqui: uma segunda pintura no meio da entrada não corta a animação
+    main.classList.add("entra");
     let i = 0;
     for (const el of main.querySelectorAll(":scope > *, :scope .blocks > *, :scope .grid > *")) el.style.setProperty("--i", Math.min(i++, 9));
     clearTimeout(fimEntrada);
