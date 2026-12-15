@@ -23,6 +23,12 @@ export const SERIES_INDICES = {
   cdi: { codigo: "SGS366_CDI366", tabela: "cdi", desde: "2015-01-01", faixa: [0, 1] },
   ipca: { codigo: "PRECOS12_IPCAG12", tabela: "ipca", desde: "2015-01-01", faixa: [-5, 10] },
 };
+// Selic do mês, acumulada, em % ao mês (BM12_TJOVER12, origem Banco Central; mesma série 4390 do SGS).
+// Conferida em 15/12/2026 com a tabela do Sicalc (Receita): 36 meses de 2019 a 2021 iguais.
+// Serve aos juros de mora do DARF vencido. Fica fora de SERIES_INDICES para não pesar no gráfico.
+export const SERIES_EXTRAS = {
+  selic: { codigo: "BM12_TJOVER12", tabela: "selic", desde: "2015-01-01", faixa: [0, 5] },
+};
 export const urlSerie = (codigo) => `https://www.ipeadata.gov.br/api/odata4/ValoresSerie(SERCODIGO='${codigo}')`;
 
 export class Compartilhado {
@@ -36,6 +42,7 @@ export class Compartilhado {
     // CDI (% ao dia, por dia útil) e IPCA (% ao mês; data = primeiro dia do mês).
     this.sql.exec("CREATE TABLE IF NOT EXISTS cdi (data TEXT PRIMARY KEY, valor REAL NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS ipca (data TEXT PRIMARY KEY, valor REAL NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS selic (data TEXT PRIMARY KEY, valor REAL NOT NULL)");
     // Índice do modo guardião: hash do código do convite -> quem convidou (ver guardiao.js).
     // Só o Worker e os Coordenadores chegam aqui; nenhuma rota de fora leva a este objeto.
     this.sql.exec("CREATE TABLE IF NOT EXISTS guardiao_indice (hash TEXT PRIMARY KEY, dono TEXT NOT NULL, expira INTEGER NOT NULL)");
@@ -100,6 +107,13 @@ export class Compartilhado {
           fonte: "Ipeadata (séries SGS366_CDI366, PRECOS12_IPCAG12 e GM366_ERV366, dados do Banco Central e do IBGE)",
         });
       }
+      if (request.method === "GET" && p === "/selic") {
+        // Selic de cada mês (% ao mês) e quando a série foi buscada: o mês só vale para juros depois de fechado na fonte.
+        await this.serie("selic");
+        const mensal = Object.fromEntries(this.sql.exec("SELECT data, valor FROM selic ORDER BY data").toArray().map((l) => [l.data.slice(0, 7), l.valor]));
+        const buscado = this.sql.exec("SELECT buscado FROM dados WHERE chave = 'serie:selic'").toArray()[0]?.buscado ?? null;
+        return Response.json({ mensal, buscado, fonte: "Ipeadata (série BM12_TJOVER12, dados do Banco Central)" });
+      }
       return Response.json({ erro: "não encontrado" }, { status: 404 });
     } catch (e) {
       return Response.json({ erro: e.message }, { status: 502 });
@@ -125,7 +139,7 @@ export class Compartilhado {
 
   /** Série de índice (CDI ou IPCA) guardada; renova a cada 12 horas, uma busca por vez. */
   async serie(nome) {
-    const def = SERIES_INDICES[nome];
+    const def = SERIES_INDICES[nome] ?? SERIES_EXTRAS[nome];
     const linha = this.sql.exec("SELECT buscado FROM dados WHERE chave = ?", "serie:" + nome).toArray()[0];
     if (linha && this.agora() - linha.buscado < RENOVAR_MS) return;
     try {

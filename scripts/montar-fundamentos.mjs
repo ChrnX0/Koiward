@@ -127,19 +127,32 @@ console.log(`app/fundamentos.json: ${Object.keys(empresas).length} empresas, ${O
 // ---------- fatos relevantes (IPE)
 const desde = new Date(HOJE - DIAS_FATOS * 864e5).toISOString().slice(0, 10);
 const fatos = [];
+// Calendário de Eventos Corporativos: as datas que a própria empresa marcou para o ano (resultados,
+// assembleias). Fica o último entregue para cada ano de referência.
+const calendarios = {};
 for (const ano of [ANO - 1, ANO]) {
   const zip = await baixar(`${CVM}/CIA_ABERTA/DOC/IPE/DADOS/ipe_cia_aberta_${ano}.zip`, `ipe_cia_aberta_${ano}.zip`, true);
   if (!zip) continue;
-  for (const r of csv(doZip(zip, `ipe_cia_aberta_${ano}.csv`), (r) => r.Categoria === "Fato Relevante" && r.Data_Entrega >= desde && empresas[r.CNPJ_Companhia])) {
+  for (const r of csv(doZip(zip, `ipe_cia_aberta_${ano}.csv`), (r) => (r.Categoria === "Fato Relevante" && r.Data_Entrega >= desde || r.Categoria === "Calendário de Eventos Corporativos") && empresas[r.CNPJ_Companhia])) {
     const url = (r.Link_Download || "").replace(/^http:\/\//, "https://");
     if (!/^https:\/\/www\.rad\.cvm\.gov\.br\//.test(url)) continue;
+    if (r.Categoria === "Calendário de Eventos Corporativos") {
+      const anoRef = (r.Data_Referencia || "").slice(0, 4);
+      if (!/^\d{4}$/.test(anoRef)) continue;
+      const porAno = (calendarios[r.CNPJ_Companhia] ??= {});
+      const atual = porAno[anoRef];
+      if (!atual || r.Data_Entrega > atual[0] || (r.Data_Entrega === atual[0] && +r.Versao > atual[2])) porAno[anoRef] = [r.Data_Entrega, url, +r.Versao || 0];
+      continue;
+    }
     fatos.push({ cnpj: r.CNPJ_Companhia, d: r.Data_Entrega, a: (r.Assunto || r.Tipo || "Fato relevante").replace(/\s+/g, " ").trim().slice(0, 200), u: url, p: r.Protocolo_Entrega });
   }
 }
+const calPor = {};
+for (const [cnpj, porAno] of Object.entries(calendarios)) for (const [a, [d, u]] of Object.entries(porAno)) (calPor[cnpj] ??= {})[a] = [d, u];
 // A mesma entrega pode vir nos dois anos (reapresentação); fica a última por protocolo.
 const unicos = [...new Map(fatos.map((f) => [f.p, f])).values()].sort((a, b) => (a.d < b.d ? 1 : -1));
 const fatosPor = {};
 for (const f of unicos) (fatosPor[f.cnpj] ??= []).push([f.d, f.a, f.u]);
 writeFileSync(new URL("../app/fatos.json", import.meta.url),
-  JSON.stringify({ v: 1, gerado: HOJE.toISOString().slice(0, 10), desde, fontes: ["CVM, dados abertos (dados.cvm.gov.br): IPE, licença ODbL 1.0. Cada link abre o documento no sistema da CVM."], licenca, f: fatosPor }).replace(/\]\],"/g, ']],\n"'));
-console.log(`app/fatos.json: ${unicos.length} fatos relevantes desde ${desde}`);
+  JSON.stringify({ v: 1, gerado: HOJE.toISOString().slice(0, 10), desde, fontes: ["CVM, dados abertos (dados.cvm.gov.br): IPE, licença ODbL 1.0. Cada link abre o documento no sistema da CVM."], licenca, f: fatosPor, cal: calPor }).replace(/\]\],"/g, ']],\n"'));
+console.log(`app/fatos.json: ${unicos.length} fatos relevantes desde ${desde}; calendários de ${Object.keys(calPor).length} empresas`);

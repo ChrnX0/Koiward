@@ -21,9 +21,10 @@ import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 import { apurarIR, CLASSES } from "../motor/ir.js";
 import { simular, acumulada, mesesAte } from "../motor/metas.js";
 import { risco } from "../motor/risco.js";
-import { pendentes as darfsPendentes, isencaoDoMes, lembretes as lembretesDarf } from "../motor/darf.js";
+import { pendentes as darfsPendentes, isencaoDoMes, lembretes as lembretesDarf, acrescimos as acrescimosDarf } from "../motor/darf.js";
 import { eventosDaBrapi, agenda as agendaDoAtivo } from "../motor/agenda-proventos.js";
 import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao, custoEmReais } from "../motor/declaracao.js";
+import { validarBem, resumoBens } from "../motor/bens.js";
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
 import { simularVenda } from "../motor/simular-venda.js";
@@ -79,6 +80,7 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS metas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, alvo REAL NOT NULL, prazo TEXT NOT NULL, aporte REAL NOT NULL, inicial REAL, criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS renda_fixa (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, tipo TEXT NOT NULL, emissor TEXT, indexador TEXT NOT NULL,
         taxa REAL NOT NULL, aplicado REAL NOT NULL, data TEXT NOT NULL, vencimento TEXT, isento INTEGER NOT NULL, carteira TEXT NOT NULL DEFAULT 'principal', criada INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS bens (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, tipo TEXT NOT NULL, valor REAL NOT NULL, data TEXT NOT NULL, criado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS darf_pagos (chave TEXT PRIMARY KEY, valor REAL NOT NULL, pago_em INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS custos_anuais (ativo TEXT PRIMARY KEY, pct REAL NOT NULL);
       CREATE TABLE IF NOT EXISTS darf_lembretes (chave TEXT PRIMARY KEY, quando INTEGER NOT NULL, titulo TEXT NOT NULL, ate INTEGER NOT NULL, enviado INTEGER NOT NULL DEFAULT 0);
@@ -231,6 +233,10 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/metas") return this.metas();
     if (metodo === "POST" && p === "/api/metas") return this.criarMeta(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/metas\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM metas WHERE id = ?", Number(m[1])); return { ok: true }; }
+    if (metodo === "GET" && p === "/api/bens") return this.listarBens();
+    if (metodo === "POST" && p === "/api/bens") return this.salvarBem(null, corpo);
+    if (metodo === "PUT" && (m = p.match(/^\/api\/bens\/(\d{1,12})$/))) return this.salvarBem(Number(m[1]), corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/bens\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM bens WHERE id = ?", Number(m[1])); return { ok: true, ...this.listarBens() }; }
     if (metodo === "GET" && p === "/api/renda-fixa") return this.rendaFixa();
     if (metodo === "POST" && p === "/api/renda-fixa") return this.criarRendaFixa(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/renda-fixa\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM renda_fixa WHERE id = ?", Number(m[1])); return { ok: true }; }
@@ -266,9 +272,11 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/proventos") return this.lancarProventos([corpo], "app", corpo?.carteira);
     if (metodo === "POST" && p === "/api/proventos/lote") return this.lancarProventos(corpo?.proventos, corpo?.origem ?? "importacao", corpo?.carteira);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/proventos\/(\d{1,12})$/))) return this.apagarProvento(Number(m[1]));
+    if (metodo === "POST" && p === "/api/proventos/apagar") return this.apagarProventos(corpo?.ids);
     if (metodo === "POST" && p === "/api/historico") return this.fotografar(corpo);
     if (metodo === "GET" && p === "/api/historico") return this.historico();
     if (metodo === "POST" && p === "/api/ir/classe") return this.eDepois(await this.salvarClasse(corpo));
+    if (metodo === "POST" && p === "/api/alertas/ajustar") return await this.ajustarAlertas(corpo);
     if (metodo === "POST" && p === "/api/lancamentos/desfazer-lote") return this.eDepois(this.desfazerLote(corpo));
     if (metodo === "POST" && p === "/api/lancamentos/lote") return this.eDepois(await this.importarLancamentos(corpo));
     if (metodo === "POST" && p === "/api/lancamentos/desdobramento") return this.eDepois(this.desdobrar(corpo));
@@ -614,6 +622,7 @@ export class Coordenador {
       proventos: this.sql.exec("SELECT data, ativo, tipo, valor, quantidade, moeda, carteira, origem FROM proventos ORDER BY data, id").toArray(),
       rendaFixa: this.sql.exec("SELECT nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento, carteira FROM renda_fixa ORDER BY data, id").toArray(),
       carteiras: this.listarCarteiras(),
+      bens: this.sql.exec("SELECT nome, tipo, valor, data FROM bens ORDER BY id").toArray(),
       simuladas: this.listarSimuladas(),
       historico: this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray(),
       alertas: this.listarAlertas(),
@@ -695,7 +704,7 @@ export class Coordenador {
   }
 
   /** Interno: quem tem o código aceita. A dona ainda precisa liberar. */
-  aceitarGuardiao({ hash, guardiaoUid, nome, email } = {}) {
+  async aceitarGuardiao({ hash, guardiaoUid, nome, email } = {}) {
     const agora = this.agora();
     const g = this.sql.exec("SELECT id, nome_dono, expira FROM guardioes WHERE codigo_hash = ? AND estado = 'convidado'", String(hash)).toArray()[0];
     if (!g || g.expira < agora) throw erro(404, "código não encontrado ou vencido");
@@ -703,6 +712,8 @@ export class Coordenador {
     if (this.sql.exec("SELECT 1 FROM guardioes WHERE guardiao_uid = ? AND estado IN ('aceito', 'liberado')", guardiaoUid).toArray().length) throw erro(400, "você já acompanha esta carteira");
     this.sql.exec("UPDATE guardioes SET estado = 'aceito', aceito = ?, guardiao_uid = ?, guardiao_nome = ?, guardiao_email = ?, codigo_hash = NULL WHERE id = ?",
       agora, guardiaoUid, limparNome(nome) ?? "Sem nome", typeof email === "string" ? email.slice(0, 120) : null, g.id);
+    // Quem convidou fica sabendo para liberar. Sem nome nem e-mail no aviso: ele aparece na tela travada.
+    try { await this.mandarPush({ titulo: "Seu convite de guardião foi aceito", corpo: "Confira quem é e libere em Dados > Modo guardião.", url: "/#dados" }); } catch { /* o aceite vale mesmo sem o aviso */ }
     return { ok: true, nomeDono: g.nome_dono };
   }
 
@@ -1169,6 +1180,24 @@ export class Coordenador {
     return { ok: true };
   }
 
+  // ---------- patrimônio fora da bolsa (ver motor/bens.js) ----------
+  listarBens() {
+    const bens = this.sql.exec("SELECT id, nome, tipo, valor, data FROM bens ORDER BY tipo = 'divida', valor DESC, id").toArray();
+    return { bens, totais: resumoBens(bens, this.hojeBr()) };
+  }
+  salvarBem(id, corpo = {}) {
+    let b;
+    try { b = validarBem(corpo, this.hojeBr()); } catch (e) { throw erro(400, e.message); }
+    if (id == null) {
+      if (this.sql.exec("SELECT COUNT(*) AS n FROM bens").toArray()[0].n >= 200) throw erro(400, "no máximo 200 bens");
+      this.sql.exec("INSERT INTO bens (nome, tipo, valor, data, criado) VALUES (?, ?, ?, ?, ?)", b.nome, b.tipo, b.valor, b.data, this.agora());
+    } else {
+      if (!this.sql.exec("SELECT COUNT(*) AS n FROM bens WHERE id = ?", id).toArray()[0].n) throw erro(404, "bem não encontrado");
+      this.sql.exec("UPDATE bens SET nome = ?, tipo = ?, valor = ?, data = ? WHERE id = ?", b.nome, b.tipo, b.valor, b.data, id);
+    }
+    return { ok: true, ...this.listarBens() };
+  }
+
   /** Títulos na curva (CDI e IPCA do cofre compartilhado), o total e a cobertura do FGC por instituição. */
   async rendaFixa() {
     const lista = this.sql.exec("SELECT id, nome, tipo, emissor, indexador, taxa, aplicado, data, vencimento, isento, carteira FROM renda_fixa ORDER BY data, id").toArray()
@@ -1407,6 +1436,42 @@ desdobrar(corpo = {}) {
     return { ok: true, id, ativo, ajustados: antes.length, quantidade: pos.quantidade, precoMedio: pos.precoMedio };
   }
 
+  /**
+   * Depois de um desdobramento, ajusta os alertas de preço que a pessoa escolheu: limite × de/para
+   * (cada 1 que virou 2: o preço cai pela metade, e o alerta também). A zona de compra do ativo
+   * acompanha o alerta dela. Para desfazer, o mesmo com de e para trocados.
+   */
+  async ajustarAlertas(corpo = {}) {
+    const ativo = String(corpo.ativo ?? "").trim().toUpperCase();
+    if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
+    const idx = this.motor().alertas.indice.porId;
+    const doAtivo = (a) => a && (a.ativo === ativo || a.ativo === ativo + "-USD") && (a.lado === "abaixo" || a.lado === "acima");
+    const arred = (v) => Math.round(v * 1e8) / 1e8;
+    const z = this.sql.exec("SELECT de, ate, alerta FROM zonas WHERE ativo = ?", ativo).toArray()[0];
+    let novos, zonaNova = null;
+    if (Array.isArray(corpo.restaurar)) {
+      // Desfazer: volta aos valores exatos de antes (recalcular com a proporção trocada perde centavos em 1:3).
+      novos = corpo.restaurar.slice(0, 200).map((x) => ({ a: idx.get(String(x && x.id)), limite: Number(x && x.limite) }));
+      if (corpo.zona && z) zonaNova = { de: corpo.zona.de == null ? null : Number(corpo.zona.de), ate: Number(corpo.zona.ate) };
+    } else {
+      const de = Number(corpo.de), para = Number(corpo.para);
+      if (!Number.isInteger(de) || !Number.isInteger(para) || de < 1 || para < 1 || de > 1000 || para > 1000 || de === para) throw erro(400, "a proporção vai de 1 a 1.000, em números inteiros");
+      const ids = Array.isArray(corpo.ids) ? [...new Set(corpo.ids.map(String))].slice(0, 200) : [];
+      if (!ids.length) throw erro(400, "ids: os alertas a ajustar");
+      novos = ids.map((id) => { const a = idx.get(id); return { a, limite: a ? arred((a.limite * de) / para) : NaN }; });
+      if (z && ids.includes(String(z.alerta))) zonaNova = { de: z.de == null ? null : arred((z.de * de) / para), ate: arred((z.ate * de) / para) };
+    }
+    // Confere tudo antes de gravar o primeiro.
+    if (!novos.length || !novos.every((x) => doAtivo(x.a) && x.limite > 0 && x.limite < 1e12)) throw erro(400, "algum alerta não existe, não é de preço de " + ativo + " ou ficaria sem valor");
+    if (zonaNova && !(zonaNova.ate > 0 && (zonaNova.de == null || (zonaNova.de > 0 && zonaNova.de <= zonaNova.ate)))) throw erro(400, "a zona de compra ficaria inválida");
+    const feitos = novos.map(({ a, limite }) => ({ id: a.id, antes: a.limite, depois: limite }));
+    for (const { a, limite } of novos) this.motor().alertas.salvar({ ...a, limite });
+    const zonaAntes = zonaNova ? { de: z.de, ate: z.ate } : null;
+    if (zonaNova) this.sql.exec("UPDATE zonas SET de = ?, ate = ? WHERE ativo = ?", zonaNova.de, zonaNova.ate, ativo);
+    await this.agendar(); // o alerta pode ter ficado mais perto do preço
+    return { ok: true, ajustados: feitos, zonaAntes };
+  }
+
   /** Desfaz um desdobramento: as linhas voltam aos valores guardados (as que ainda existem). */
   desfazerDesdobramento(id) {
     const d = this.sql.exec("SELECT * FROM desdobramentos WHERE id = ?", id).toArray()[0];
@@ -1581,6 +1646,18 @@ desdobrar(corpo = {}) {
     return { ok: true };
   }
 
+  /** Desfazer de um lote: apaga de uma vez os ids que o lote devolveu (os que já saíram são contados à parte). */
+  apagarProventos(ids) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 5000 || !ids.every((x) => Number.isInteger(x) && x > 0)) throw erro(400, "ids: a lista de proventos lançados");
+    // Tudo síncrono numa só chamada: o Durable Object grava junto, sem outra requisição no meio.
+    let apagados = 0;
+    for (const id of new Set(ids)) {
+      if (!this.sql.exec("SELECT id FROM proventos WHERE id = ?", id).toArray().length) continue;
+      this.sql.exec("DELETE FROM proventos WHERE id = ?", id); apagados++;
+    }
+    return { ok: true, apagados, jaTinhamSaido: new Set(ids).size - apagados };
+  }
+
   /** Proventos recebidos e a receber, com totais por mês e por ativo (em cada moeda). */
   listarProventos() {
     const lista = this.sql.exec("SELECT id, ativo, tipo, data, valor, quantidade, moeda, origem, carteira FROM proventos ORDER BY data, id").toArray();
@@ -1653,7 +1730,7 @@ desdobrar(corpo = {}) {
     };
   }
 
-  async imposto() {
+  async imposto({ comAcrescimos = true } = {}) {
     const lancamentos = this.listarLancamentos();
     const classes = this.classesSalvas();
     const ptax = await this.ptaxDas(lancamentos);
@@ -1661,8 +1738,44 @@ desdobrar(corpo = {}) {
     const hoje = this.hojeBr();
     const darfs = darfsPendentes(apuracao, this.darfsPagos(), hoje);
     await this.guardarLembretes(darfs);
-    return { ...apuracao, darfs, isencaoDoMes: isencaoDoMes(apuracao, hoje),
+    const selicAviso = comAcrescimos ? await this.acrescimosDosVencidos(darfs, hoje) : null;
+    return { ...apuracao, darfs, isencaoDoMes: isencaoDoMes(apuracao, hoje), ...(selicAviso ? { avisoSelic: selicAviso } : {}),
       aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
+  }
+
+  /**
+   * DARF vencido: multa e juros se pagar hoje, com a Selic do cofre compartilhado (Ipeadata).
+   * Um mês só entra nos juros depois de fechado na fonte: a série foi buscada dois dias ou mais
+   * depois do fim dele. Sem a Selic, o DARF segue sem os acréscimos e a resposta diz o porquê.
+   */
+  async acrescimosDosVencidos(darfs, hoje) {
+    const vencidos = darfs.filter((d) => d.vencido);
+    if (!vencidos.length) return null;
+    let selic = null, buscado = null, aviso = null;
+    try {
+      if (this.env.__selic) ({ mensal: selic, buscado } = this.env.__selic()); // testes e palco: a série sem rede
+      else {
+      const ns = this.env.COMPARTILHADO;
+      if (!ns) throw new Error("cofre compartilhado não ligado");
+      const r = await ns.get(ns.idFromName("compartilhado")).fetch(new Request("https://compartilhado/selic"));
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.erro ?? `HTTP ${r.status}`);
+      selic = j.mensal; buscado = j.buscado;
+      }
+    } catch (e) { aviso = "Sem a Selic agora (" + mascarar(e.message) + ")."; }
+    const fechado = (m) => {
+      const [a, b] = m.split("-").map(Number);
+      const fim = Date.UTC(b === 12 ? a + 1 : a, b === 12 ? 0 : b, 1, 3); // meia-noite de Brasília do mês seguinte
+      return buscado != null && buscado >= fim + 2 * DIA;
+    };
+    for (const d of vencidos) {
+      const a = acrescimosDarf({ valor: d.valor, vence: d.vence, pagamento: hoje, selic: selic ?? {}, fechado });
+      d.seForPagoHoje = { ...a, pagamento: hoje, ...(selic ? {} : { semSelic: true }) };
+    }
+    // Só avisa quando algum juro ficou de fora (pago no mês do vencimento, não há juros a calcular).
+    if (!vencidos.some((d) => d.seForPagoHoje.faltam.length)) return null;
+    for (const d of vencidos) if (!d.seForPagoHoje.faltam.length) delete d.seForPagoHoje.semSelic;
+    return aviso ? aviso + " Os juros do DARF vencido não foram calculados." : "A Selic de algum mês ainda não fechou na fonte: os juros aparecem quando fechar.";
   }
 
   /**
@@ -1735,7 +1848,7 @@ desdobrar(corpo = {}) {
     if (atrasou) notas.push("Os proventos ainda estão chegando da brapi. Abra a Carteira de novo daqui a pouco para vê-los aqui.");
     if (cal.eventos.some((e) => e.tipo === "renda-fixa")) for (const a of rf?.avisos ?? []) notas.push(a);
     const sufixo = this.uid ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("koiward-cal:" + this.uid)))].slice(0, 4).map((b) => b.toString(16).padStart(2, "0")).join("") : "";
-    return { ...cal, notas: [...cal.notas, ...notas], ics: calendarioIcs(cal.eventos, { agora: new Date(this.agora()), sufixo }) };
+    return { ...cal, notas: [...cal.notas, ...notas], sufixo, ics: calendarioIcs(cal.eventos, { agora: new Date(this.agora()), sufixo }) };
   }
 
   /** O que muda no imposto se a pessoa vender hoje. Não grava nada. */
@@ -1762,7 +1875,7 @@ desdobrar(corpo = {}) {
 
   /** Refaz a apuração e os lembretes depois de qualquer mudança nos lançamentos ou nas classes. */
   async atualizarDarfs() {
-    try { await this.imposto(); } catch { /* sem índice ou sem dólar: os lembretes ficam como estavam */ }
+    try { await this.imposto({ comAcrescimos: false }); } catch { /* sem índice ou sem dólar: os lembretes ficam como estavam */ }
   }
 
   /** A pessoa marca um DARF como pago (ou desfaz). O Koiward não paga nem emite DARF. */
@@ -1771,7 +1884,7 @@ desdobrar(corpo = {}) {
     const chave = `${mes}|${codigo}`;
     if (pago === true) {
       // Guarda o valor do DARF desse mês como está agora: se a apuração subir depois, a diferença volta.
-      const atual = (await this.imposto()).meses.find((m) => m.mes === mes);
+      const atual = (await this.imposto({ comAcrescimos: false })).meses.find((m) => m.mes === mes);
       const valor = codigo === "6015" ? atual?.darf6015?.valor : atual?.cripto?.darf4600?.valor;
       if (!(valor > 0)) throw erro(400, "não há DARF a pagar nesse mês");
       this.sql.exec("INSERT INTO darf_pagos (chave, valor, pago_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, pago_em = excluded.pago_em", chave, valor, this.agora());
@@ -1983,11 +2096,15 @@ desdobrar(corpo = {}) {
       catch (e) { throw erro(409, `${ativo}: ${e.message}`); }
     }
     // Separar por corretora: cada instituição do extrato vira (ou reusa) uma carteira.
-    const daInst = new Map(), ids = [];
+    const daInst = new Map(), ids = [], carteirasNovas = [];
     for (const l of entram) {
       let c = carteira;
       if (l.inst) {
-        if (!daInst.has(l.inst)) daInst.set(l.inst, this.carteiraDaInstituicao(l.inst));
+        if (!daInst.has(l.inst)) {
+          const ja = this.sql.exec("SELECT id FROM carteiras WHERE instituicao = ?", l.inst).toArray()[0];
+          daInst.set(l.inst, this.carteiraDaInstituicao(l.inst));
+          if (!ja) carteirasNovas.push(daInst.get(l.inst));
+        }
         c = daInst.get(l.inst);
       }
       this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1996,11 +2113,11 @@ desdobrar(corpo = {}) {
     }
     for (const [ativo, pos] of posicoes) this.gravarPosicao(ativo, pos);
     // Os ids voltam para o app oferecer "Desfazer" da importação inteira.
-    return { ok: true, importados: entram.length, repetidos, ativos: [...posicoes.keys()].sort(), ids };
+    return { ok: true, importados: entram.length, repetidos, ativos: [...posicoes.keys()].sort(), ids, carteirasNovas };
   }
 
   /** Desfaz uma importação: apaga estes lançamentos e refaz as posições. Tudo ou nada. */
-  desfazerLote({ ids } = {}) {
+  desfazerLote({ ids, carteiras = [] } = {}) {
     if (!Array.isArray(ids) || !ids.length || ids.length > 5000 || !ids.every((x) => Number.isInteger(x) && x > 0)) throw erro(400, "ids: a lista de lançamentos importados");
     const fora = new Set(ids);
     const linhas = [];
@@ -2013,7 +2130,13 @@ desdobrar(corpo = {}) {
     }
     for (const l of linhas) { this.sql.exec("DELETE FROM lancamentos WHERE id = ?", l.id); this.sql.exec("DELETE FROM notas WHERE lancamento = ?", l.id); }
     for (const [ativo, pos] of posicoes) this.gravarPosicao(ativo, pos);
-    return { ok: true, apagados: linhas.length, ativos };
+    // Carteiras que a importação criou (uma por corretora) e ficaram vazias saem junto.
+    const apagadas = [];
+    for (const c of Array.isArray(carteiras) ? carteiras.slice(0, 50) : []) {
+      if (typeof c !== "string" || c === "principal") continue;
+      try { this.apagarCarteira(c); apagadas.push(c); } catch { /* tem outra coisa nela, ou não existe: fica */ }
+    }
+    return { ok: true, apagados: linhas.length, ativos, carteiras: apagadas };
   }
 
   /** Apaga um lançamento e refaz a posição. Se a conta não fecha sem ele, nada muda. */

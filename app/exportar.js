@@ -87,6 +87,7 @@
     return "﻿" + linhas.map((l) => l.map(cel).join(";")).join("\r\n") + "\r\n";
   }
 
+  const NOME_BEM = { conta: "Conta e poupança", imovel: "Imóvel", veiculo: "Veículo", previdencia: "Previdência", fgts: "FGTS", negocio: "Participação em empresa", outro: "Outro bem", divida: "Dívida" };
   /** As tabelas do Koiward a partir da resposta do motor (GET /api/exportar). */
   function tabelas(d) {
     const dia = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : "");
@@ -100,6 +101,8 @@
         ...(d.proventos || []).map((x) => [x.data, x.ativo, x.tipo, x.valor, x.quantidade, x.moeda, nomeCart[x.carteira] ?? x.carteira, x.origem])] },
       { nome: "Renda fixa", arquivo: "renda-fixa", linhas: [["Nome", "Tipo", "Instituição", "Indexador", "Taxa", "Aplicado", "Data", "Vencimento", "Isento de IR", "Carteira"],
         ...(d.rendaFixa || []).map((t) => [t.nome, t.tipo, t.emissor, t.indexador, t.taxa, t.aplicado, t.data, t.vencimento, t.isento ? "sim" : "não", nomeCart[t.carteira] ?? t.carteira])] },
+      { nome: "Fora da bolsa", arquivo: "fora-da-bolsa", linhas: [["Nome", "Tipo", "Valor", "Valor em"],
+        ...(d.bens || []).map((x) => [x.nome, NOME_BEM[x.tipo] || x.tipo, x.tipo === "divida" ? -x.valor : x.valor, x.data])] },
       { nome: "Carteiras", arquivo: "carteiras", linhas: [["Nome", "Corretora ou banco", "Lançamentos", "Proventos"],
         ...(d.carteiras || []).map((c) => [c.nome, c.instituicao, c.lancamentos, c.proventos])] },
       { nome: "Histórico", arquivo: "historico", linhas: [["Data", "Valor da carteira", "Custo"],

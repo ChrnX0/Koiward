@@ -735,6 +735,355 @@
   "chamada": "(()=>{const c=document.createElement(\"div\");preencherCalendario(c);return c})()"
  },
  {
+  "nome": "cal-resultado",
+  "trechos": [
+   [
+    "  // ---------- peças comuns",
+    "  // ---------- espelho das decisões"
+   ],
+   [
+    "  // ---------- gráfico de preço na página do ativo",
+    "  // ---------- conversa e IA da pessoa"
+   ]
+  ],
+  "globais": {
+   "calendario": {
+    "eventos": [
+     {
+      "data": "2026-11-30",
+      "tipo": "darf",
+      "atrasado": true,
+      "valor": 120.4,
+      "titulo": "DARF 6015 de outubro de 2026",
+      "detalhe": "O Sicalc da Receita calcula multa e juros.",
+      "chave": "darf-2026-10-6015"
+     },
+     {
+      "data": "2026-12-22",
+      "tipo": "data-com",
+      "valor": null,
+      "titulo": "Data-com de PETR4",
+      "detalhe": "Dividendo anunciado: o provento fica com quem tem PETR4 ao fim do pregão deste dia.",
+      "chave": "com-PETR4-2026-12-22"
+     },
+     {
+      "data": "2026-12-30",
+      "tipo": "provento",
+      "valor": 85,
+      "titulo": "JCP de ITSA4 cai na conta",
+      "detalhe": "Por 1.000 ITSA4 que você tinha na data-com; valor líquido estimado.",
+      "chave": "pag-ITSA4-jcp-2026-12-30-01"
+     },
+     {
+      "data": "2026-12-31",
+      "tipo": "darf",
+      "atrasado": false,
+      "valor": 3750,
+      "titulo": "DARF 4600 de novembro de 2026",
+      "detalhe": "Imposto de cripto, pelos seus lançamentos.",
+      "chave": "darf-2026-11-4600"
+     },
+     {
+      "data": "2026-12-31",
+      "tipo": "data-com",
+      "valor": null,
+      "titulo": "Data-com de HGLG11",
+      "detalhe": "Rendimento anunciado: o provento fica com quem tem HGLG11 ao fim do pregão deste dia.",
+      "chave": "com-HGLG11-2026-12-31"
+     },
+     {
+      "data": "2027-01-11",
+      "tipo": "renda-fixa",
+      "valor": null,
+      "titulo": "CDB Banco Inter 110% vence",
+      "detalhe": "Vale hoje R$ 10.512,37 líquido. O dinheiro volta para a conta da corretora ou do banco.",
+      "chave": "rf-1-2027-01-11"
+     },
+     {
+      "data": "2027-01-14",
+      "tipo": "provento",
+      "valor": 33,
+      "titulo": "Rendimento de HGLG11 cai na conta",
+      "detalhe": "Se você ainda tiver 30 HGLG11 na data-com; valor líquido estimado.",
+      "chave": "pag-HGLG11-rendimento-2027-01-14-11"
+     },
+     {
+      "data": "2027-01-20",
+      "tipo": "provento",
+      "valor": 612.5,
+      "titulo": "Dividendo de PETR4 cai na conta",
+      "detalhe": "Se você ainda tiver 500 PETR4 na data-com; valor líquido estimado.",
+      "chave": "pag-PETR4-dividendo-2027-01-20-14"
+     },
+     {
+      "data": "2027-03-01",
+      "tipo": "renda-fixa",
+      "valor": null,
+      "titulo": "Tesouro Prefixado vence",
+      "detalhe": "Vale hoje R$ 4.870,20 líquido. O dinheiro volta para a conta da corretora ou do banco.",
+      "chave": "rf-4-2027-03-01"
+     }
+    ],
+    "notas": [
+     "A Receita ainda não publicou o prazo da declaração do IR 2027. Em 2026, foi de 23/03/2026 a 29/05/2026.",
+     "Com a sua chave grátis da brapi, as datas-com e os pagamentos de proventos das suas ações e FIIs entram aqui."
+    ],
+    "ate": "2027-04-13",
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Koiward//Calendario//PT-BR\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:Koiward\r\nBEGIN:VEVENT\r\nUID:darf-2026-10-6015@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261130\r\nDTEND;VALUE=DATE:20261201\r\nSUMMARY:DARF 6015 de outubro de 2026 (R$ 120\\,40)\r\nDESCRIPTION:O Sicalc da Receita calcula multa e juros.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:DARF 6015 de outubro de 2026\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:com-PETR4-2026-12-22@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261222\r\nDTEND;VALUE=DATE:20261223\r\nSUMMARY:Data-com de PETR4\r\nDESCRIPTION:Dividendo anunciado: o provento fica com quem tem PETR4 ao fim \r\n do pregão deste dia.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Data-com de PETR4\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:pag-ITSA4-jcp-2026-12-30-01@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261230\r\nDTEND;VALUE=DATE:20261231\r\nSUMMARY:JCP de ITSA4 cai na conta (R$ 85\\,00)\r\nDESCRIPTION:Por 1.000 ITSA4 que você tinha na data-com\\; valor líquido es\r\n timado.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:JCP de ITSA4 cai na conta\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:darf-2026-11-4600@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101\r\nSUMMARY:DARF 4600 de novembro de 2026 (R$ 3.750\\,00)\r\nDESCRIPTION:Imposto de cripto\\, pelos seus lançamentos.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:DARF 4600 de novembro de 2026\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:com-HGLG11-2026-12-31@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101\r\nSUMMARY:Data-com de HGLG11\r\nDESCRIPTION:Rendimento anunciado: o provento fica com quem tem HGLG11 ao fi\r\n m do pregão deste dia.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Data-com de HGLG11\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:rf-1-2027-01-11@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20270111\r\nDTEND;VALUE=DATE:20270112\r\nSUMMARY:CDB Banco Inter 110% vence\r\nDESCRIPTION:Vale hoje R$ 10.512\\,37 líquido. O dinheiro volta para a conta\r\n  da corretora ou do banco.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:CDB Banco Inter 110% vence\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:pag-HGLG11-rendimento-2027-01-14-11@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20270114\r\nDTEND;VALUE=DATE:20270115\r\nSUMMARY:Rendimento de HGLG11 cai na conta (R$ 33\\,00)\r\nDESCRIPTION:Se você ainda tiver 30 HGLG11 na data-com\\; valor líquido est\r\n imado.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Rendimento de HGLG11 cai na conta\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:pag-PETR4-dividendo-2027-01-20-14@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20270120\r\nDTEND;VALUE=DATE:20270121\r\nSUMMARY:Dividendo de PETR4 cai na conta (R$ 612\\,50)\r\nDESCRIPTION:Se você ainda tiver 500 PETR4 na data-com\\; valor líquido est\r\n imado.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Dividendo de PETR4 cai na conta\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:rf-4-2027-03-01@koiward.com\r\nDTSTAMP:20261215T012227Z\r\nSEQUENCE:954962\r\nDTSTART;VALUE=DATE:20270301\r\nDTEND;VALUE=DATE:20270302\r\nSUMMARY:Tesouro Prefixado vence\r\nDESCRIPTION:Vale hoje R$ 4.870\\,20 líquido. O dinheiro volta para a conta \r\n da corretora ou do banco.\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nDESCRIPTION:Tesouro Prefixado vence\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+   }
+  },
+  "chamada": "(()=>{window.A={\"PETR4\":{\"m\":\"B3\"},\"PETR3\":{\"m\":\"B3\"},\"WEGE3\":{\"m\":\"B3\"},\"HGLG11\":{\"m\":\"B3\"},\"BTC\":{\"m\":\"Cripto\"}};window.TW={totais:()=>({r:[{\"t\":\"PETR4\",\"v\":40000,\"ign\":0},{\"t\":\"PETR3\",\"v\":1000,\"ign\":0},{\"t\":\"WEGE3\",\"v\":15000,\"ign\":0},{\"t\":\"HGLG11\",\"v\":10000,\"ign\":0},{\"t\":\"BTC\",\"v\":15000,\"ign\":0}],byc:{}})};fundBase={\"v\": 1, \"gerado\": \"2026-12-15\", \"e\": {\"1\": {\"n\": \"PETROBRAS\", \"c\": [\"PETR3\", \"PETR4\"], \"s\": \"Petróleo e Gás\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 590000000000.0, \"luc\": 140400000000.0, \"ebit\": 202000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 4.1, \"luc\": 32.0, \"lucSinal\": null}, \"at\": 1223000000000.0, \"pl\": 505000000000.0, \"div\": 363000000000.0, \"cx\": 62600000000.0, \"acoes\": 12888732761, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-06\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162255\"}}, \"2\": {\"n\": \"ITAÚ UNIBANCO\", \"c\": [\"ITUB3\", \"ITUB4\"], \"s\": \"Bancos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 399000000000.0, \"luc\": 47300000000.0, \"ebit\": null, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 3.9, \"luc\": 8.2, \"lucSinal\": null}, \"at\": 3100000000000.0, \"pl\": 229000000000.0, \"div\": null, \"cx\": null, \"fin\": 1, \"acoes\": 11022026000, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-04\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161944\"}}, \"3\": {\"n\": \"TAESA\", \"c\": [\"TAEE11\", \"TAEE3\", \"TAEE4\"], \"s\": \"Energia Elétrica\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 4030000000.0, \"luc\": 1650000000.0, \"ebit\": 3000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": -17.4, \"luc\": 5.4, \"lucSinal\": null}, \"at\": 22000000000.0, \"pl\": 8200000000.0, \"div\": 13600000000.0, \"cx\": 262000000.0, \"acoes\": 1033497000, \"doc\": null}, \"4\": {\"n\": \"MAGAZINE LUIZA\", \"c\": [\"MGLU3\"], \"s\": \"Comércio (Atacado e Varejo)\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 38200000000.0, \"luc\": -6800000.0, \"ebit\": 1700000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 2.0, \"luc\": null, \"lucSinal\": \"prejuizo\"}, \"at\": 40000000000.0, \"pl\": 11200000000.0, \"div\": 5200000000.0, \"cx\": 2000000000.0, \"acoes\": 775686978, \"doc\": null}, \"5\": {\"n\": \"WEG\", \"c\": [\"WEGE3\"], \"s\": \"Máquinas e Equipamentos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 40700000000.0, \"luc\": 6300000000.0, \"ebit\": 7900000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 5.5, \"luc\": -2.2, \"lucSinal\": null}, \"at\": 45000000000.0, \"pl\": 20000000000.0, \"div\": 3800000000.0, \"cx\": 6300000000.0, \"acoes\": 4195829691, \"doc\": null}, \"6\": {\"n\": \"B3\", \"c\": [\"B3SA3\"], \"s\": \"Bolsas de Valores/Mercadorias e Futuros\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 12300000000.0, \"luc\": 5700000000.0, \"ebit\": 7400000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 9.0, \"luc\": 30.6, \"lucSinal\": null}, \"at\": 60000000000.0, \"pl\": 18900000000.0, \"div\": 15000000000.0, \"cx\": 17800000000.0, \"acoes\": 4976128403, \"doc\": null}}, \"t\": {\"PETR3\": \"1\", \"PETR4\": \"1\", \"ITUB3\": \"2\", \"ITUB4\": \"2\", \"TAEE11\": \"3\", \"TAEE3\": \"3\", \"TAEE4\": \"3\", \"MGLU3\": \"4\", \"WEGE3\": \"5\", \"B3SA3\": \"6\"}};calendarioTodos=true;const c=document.createElement(\"div\");preencherCalendario(c);return c})()"
+ },
+ {
+  "nome": "bens-vazio",
+  "trechos": [
+   [
+    "  // ---------- peças comuns",
+    "  // ---------- espelho das decisões"
+   ]
+  ],
+  "globais": {
+   "bens": {
+    "bens": [],
+    "totais": {
+     "bens": 0,
+     "dividas": 0,
+     "liquido": 0,
+     "velhos": 0
+    }
+   }
+  },
+  "chamada": "(()=>{window.hoje=()=>\"2026-12-15\";window.TW={totais:()=>({v:240000,r:[],byc:{}})};window.KoiwardRF={valor:35000};window.KW={confirmar:async()=>true};const c=document.createElement(\"section\");c.id=\"tw-bens\";preencherBens(c);return c})()"
+ },
+ {
+  "nome": "bens-cheio",
+  "trechos": [
+   [
+    "  // ---------- peças comuns",
+    "  // ---------- espelho das decisões"
+   ]
+  ],
+  "globais": {
+   "bens": {
+    "bens": [
+     {
+      "id": 1,
+      "nome": "Apartamento",
+      "tipo": "imovel",
+      "valor": 620000,
+      "data": "2026-06-10"
+     },
+     {
+      "id": 2,
+      "nome": "Reserva no Nubank",
+      "tipo": "conta",
+      "valor": 18500.4,
+      "data": "2026-12-14"
+     },
+     {
+      "id": 3,
+      "nome": "Carro",
+      "tipo": "veiculo",
+      "valor": 72000,
+      "data": "2025-08-01"
+     },
+     {
+      "id": 4,
+      "nome": "Previdência",
+      "tipo": "previdencia",
+      "valor": 95000,
+      "data": "2026-11-30"
+     },
+     {
+      "id": 5,
+      "nome": "Financiamento do apartamento",
+      "tipo": "divida",
+      "valor": 310000,
+      "data": "2026-12-01"
+     }
+    ],
+    "totais": {
+     "bens": 805500.4,
+     "dividas": 310000,
+     "liquido": 495500.4,
+     "velhos": 1
+    }
+   }
+  },
+  "chamada": "(()=>{window.hoje=()=>\"2026-12-15\";window.TW={totais:()=>({v:240000,r:[],byc:{}})};window.KoiwardRF={valor:35000};window.KW={confirmar:async()=>true};const c=document.createElement(\"section\");c.id=\"tw-bens\";preencherBens(c);return c})()"
+ },
+ {
+  "nome": "bens-editar",
+  "trechos": [
+   [
+    "  // ---------- peças comuns",
+    "  // ---------- espelho das decisões"
+   ]
+  ],
+  "globais": {
+   "bens": {
+    "bens": [
+     {
+      "id": 1,
+      "nome": "Apartamento",
+      "tipo": "imovel",
+      "valor": 620000,
+      "data": "2026-06-10"
+     },
+     {
+      "id": 2,
+      "nome": "Reserva no Nubank",
+      "tipo": "conta",
+      "valor": 18500.4,
+      "data": "2026-12-14"
+     },
+     {
+      "id": 3,
+      "nome": "Carro",
+      "tipo": "veiculo",
+      "valor": 72000,
+      "data": "2025-08-01"
+     },
+     {
+      "id": 4,
+      "nome": "Previdência",
+      "tipo": "previdencia",
+      "valor": 95000,
+      "data": "2026-11-30"
+     },
+     {
+      "id": 5,
+      "nome": "Financiamento do apartamento",
+      "tipo": "divida",
+      "valor": 310000,
+      "data": "2026-12-01"
+     }
+    ],
+    "totais": {
+     "bens": 805500.4,
+     "dividas": 310000,
+     "liquido": 495500.4,
+     "velhos": 1
+    }
+   }
+  },
+  "chamada": "(()=>{window.hoje=()=>\"2026-12-15\";window.TW={totais:()=>({v:240000,r:[],byc:{}})};window.KoiwardRF={valor:35000};window.KW={confirmar:async()=>true};editarBens=true;const c=document.createElement(\"section\");c.id=\"tw-bens\";preencherBens(c);return c})()"
+ },
+ {
+  "nome": "bens-form",
+  "trechos": [
+   [
+    "  // ---------- peças comuns",
+    "  // ---------- espelho das decisões"
+   ]
+  ],
+  "globais": {
+   "bens": {
+    "bens": [
+     {
+      "id": 1,
+      "nome": "Apartamento",
+      "tipo": "imovel",
+      "valor": 620000,
+      "data": "2026-06-10"
+     },
+     {
+      "id": 2,
+      "nome": "Reserva no Nubank",
+      "tipo": "conta",
+      "valor": 18500.4,
+      "data": "2026-12-14"
+     },
+     {
+      "id": 3,
+      "nome": "Carro",
+      "tipo": "veiculo",
+      "valor": 72000,
+      "data": "2025-08-01"
+     },
+     {
+      "id": 4,
+      "nome": "Previdência",
+      "tipo": "previdencia",
+      "valor": 95000,
+      "data": "2026-11-30"
+     },
+     {
+      "id": 5,
+      "nome": "Financiamento do apartamento",
+      "tipo": "divida",
+      "valor": 310000,
+      "data": "2026-12-01"
+     }
+    ],
+    "totais": {
+     "bens": 805500.4,
+     "dividas": 310000,
+     "liquido": 495500.4,
+     "velhos": 1
+    }
+   }
+  },
+  "chamada": "(()=>{window.hoje=()=>\"2026-12-15\";window.TW={totais:()=>({v:240000,r:[],byc:{}})};window.KoiwardRF={valor:35000};window.KW={confirmar:async()=>true};formBem=\"novo\";const c=document.createElement(\"section\");c.id=\"tw-bens\";preencherBens(c);return c})()"
+ },
+ {
+  "nome": "bens-atualizar",
+  "trechos": [
+   [
+    "  // ---------- peças comuns",
+    "  // ---------- espelho das decisões"
+   ]
+  ],
+  "globais": {
+   "bens": {
+    "bens": [
+     {
+      "id": 1,
+      "nome": "Apartamento",
+      "tipo": "imovel",
+      "valor": 620000,
+      "data": "2026-06-10"
+     },
+     {
+      "id": 2,
+      "nome": "Reserva no Nubank",
+      "tipo": "conta",
+      "valor": 18500.4,
+      "data": "2026-12-14"
+     },
+     {
+      "id": 3,
+      "nome": "Carro",
+      "tipo": "veiculo",
+      "valor": 72000,
+      "data": "2025-08-01"
+     },
+     {
+      "id": 4,
+      "nome": "Previdência",
+      "tipo": "previdencia",
+      "valor": 95000,
+      "data": "2026-11-30"
+     },
+     {
+      "id": 5,
+      "nome": "Financiamento do apartamento",
+      "tipo": "divida",
+      "valor": 310000,
+      "data": "2026-12-01"
+     }
+    ],
+    "totais": {
+     "bens": 805500.4,
+     "dividas": 310000,
+     "liquido": 495500.4,
+     "velhos": 1
+    }
+   }
+  },
+  "chamada": "(()=>{window.hoje=()=>\"2026-12-15\";window.TW={totais:()=>({v:240000,r:[],byc:{}})};window.KoiwardRF={valor:35000};window.KW={confirmar:async()=>true};formBem=1;const c=document.createElement(\"section\");c.id=\"tw-bens\";preencherBens(c);return c})()"
+ },
+ {
   "nome": "cal-vazio",
   "trechos": [
    [
@@ -1846,7 +2195,7 @@
     "  // ---------- conversa e IA da pessoa"
    ]
   ],
-  "chamada": "(()=>{window.A={\"PETR4\": {\"m\": \"B3\", \"real\": true, \"p\": 38.5}};fundBase={\"v\": 1, \"gerado\": \"2026-12-15\", \"e\": {\"1\": {\"n\": \"PETROBRAS\", \"c\": [\"PETR3\", \"PETR4\"], \"s\": \"Petróleo e Gás\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 590000000000.0, \"luc\": 140400000000.0, \"ebit\": 202000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 4.1, \"luc\": 32.0, \"lucSinal\": null}, \"at\": 1223000000000.0, \"pl\": 505000000000.0, \"div\": 363000000000.0, \"cx\": 62600000000.0, \"acoes\": 12888732761, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-06\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162255\"}}, \"2\": {\"n\": \"ITAÚ UNIBANCO\", \"c\": [\"ITUB3\", \"ITUB4\"], \"s\": \"Bancos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 399000000000.0, \"luc\": 47300000000.0, \"ebit\": null, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 3.9, \"luc\": 8.2, \"lucSinal\": null}, \"at\": 3100000000000.0, \"pl\": 229000000000.0, \"div\": null, \"cx\": null, \"fin\": 1, \"acoes\": 11022026000, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-04\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161944\"}}, \"3\": {\"n\": \"TAESA\", \"c\": [\"TAEE11\", \"TAEE3\", \"TAEE4\"], \"s\": \"Energia Elétrica\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 4030000000.0, \"luc\": 1650000000.0, \"ebit\": 3000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": -17.4, \"luc\": 5.4, \"lucSinal\": null}, \"at\": 22000000000.0, \"pl\": 8200000000.0, \"div\": 13600000000.0, \"cx\": 262000000.0, \"acoes\": 1033497000, \"doc\": null}, \"4\": {\"n\": \"MAGAZINE LUIZA\", \"c\": [\"MGLU3\"], \"s\": \"Comércio (Atacado e Varejo)\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 38200000000.0, \"luc\": -6800000.0, \"ebit\": 1700000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 2.0, \"luc\": null, \"lucSinal\": \"prejuizo\"}, \"at\": 40000000000.0, \"pl\": 11200000000.0, \"div\": 5200000000.0, \"cx\": 2000000000.0, \"acoes\": 775686978, \"doc\": null}, \"5\": {\"n\": \"WEG\", \"c\": [\"WEGE3\"], \"s\": \"Máquinas e Equipamentos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 40700000000.0, \"luc\": 6300000000.0, \"ebit\": 7900000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 5.5, \"luc\": -2.2, \"lucSinal\": null}, \"at\": 45000000000.0, \"pl\": 20000000000.0, \"div\": 3800000000.0, \"cx\": 6300000000.0, \"acoes\": 4195829691, \"doc\": null}, \"6\": {\"n\": \"B3\", \"c\": [\"B3SA3\"], \"s\": \"Bolsas de Valores/Mercadorias e Futuros\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 12300000000.0, \"luc\": 5700000000.0, \"ebit\": 7400000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 9.0, \"luc\": 30.6, \"lucSinal\": null}, \"at\": 60000000000.0, \"pl\": 18900000000.0, \"div\": 15000000000.0, \"cx\": 17800000000.0, \"acoes\": 4976128403, \"doc\": null}}, \"t\": {\"PETR3\": \"1\", \"PETR4\": \"1\", \"ITUB3\": \"2\", \"ITUB4\": \"2\", \"TAEE11\": \"3\", \"TAEE3\": \"3\", \"TAEE4\": \"3\", \"MGLU3\": \"4\", \"WEGE3\": \"5\", \"B3SA3\": \"6\"}};fatosBase={\"v\": 1, \"gerado\": \"2026-12-15\", \"desde\": \"2026-06-18\", \"f\": {\"1\": [[\"2026-12-10\", \"Petrobras informa sobre a forma de distribuição da remuneração aos acionistas relativa ao 3T26\", \"https://www.rad.cvm.gov.br/ENET/x1\"], [\"2026-11-23\", \"Petrobras aprova Plano de Negócios 2027-2031\", \"https://www.rad.cvm.gov.br/ENET/x2\"], [\"2026-11-23\", \"Petrobras retorna ao setor de etanol com aquisição de participação em produtora no Centro-Oeste\", \"https://www.rad.cvm.gov.br/ENET/x3\"], [\"2026-10-30\", \"Produção e vendas do 3º trimestre de 2026\", \"https://www.rad.cvm.gov.br/ENET/x4\"], [\"2026-08-07\", \"Aprovação de distribuição de dividendos intermediários\", \"https://www.rad.cvm.gov.br/ENET/x5\"]]}};const w=document.createElement('div');w.setAttribute('data-fund','');const c=document.createElement('div');c.id='tw-fund';c.dataset.t='PETR4'; w.append(c);document.querySelector('.surf').append(w);preencherFund(c)})()"
+  "chamada": "(()=>{window.A={\"PETR4\": {\"m\": \"B3\", \"real\": true, \"p\": 38.5}};fundBase={\"v\": 1, \"gerado\": \"2026-12-15\", \"e\": {\"1\": {\"n\": \"PETROBRAS\", \"c\": [\"PETR3\", \"PETR4\"], \"s\": \"Petróleo e Gás\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 590000000000.0, \"luc\": 140400000000.0, \"ebit\": 202000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 4.1, \"luc\": 32.0, \"lucSinal\": null}, \"at\": 1223000000000.0, \"pl\": 505000000000.0, \"div\": 363000000000.0, \"cx\": 62600000000.0, \"acoes\": 12888732761, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-06\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162255\"}}, \"2\": {\"n\": \"ITAÚ UNIBANCO\", \"c\": [\"ITUB3\", \"ITUB4\"], \"s\": \"Bancos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 399000000000.0, \"luc\": 47300000000.0, \"ebit\": null, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 3.9, \"luc\": 8.2, \"lucSinal\": null}, \"at\": 3100000000000.0, \"pl\": 229000000000.0, \"div\": null, \"cx\": null, \"fin\": 1, \"acoes\": 11022026000, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-04\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161944\"}}, \"3\": {\"n\": \"TAESA\", \"c\": [\"TAEE11\", \"TAEE3\", \"TAEE4\"], \"s\": \"Energia Elétrica\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 4030000000.0, \"luc\": 1650000000.0, \"ebit\": 3000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": -17.4, \"luc\": 5.4, \"lucSinal\": null}, \"at\": 22000000000.0, \"pl\": 8200000000.0, \"div\": 13600000000.0, \"cx\": 262000000.0, \"acoes\": 1033497000, \"doc\": null}, \"4\": {\"n\": \"MAGAZINE LUIZA\", \"c\": [\"MGLU3\"], \"s\": \"Comércio (Atacado e Varejo)\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 38200000000.0, \"luc\": -6800000.0, \"ebit\": 1700000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 2.0, \"luc\": null, \"lucSinal\": \"prejuizo\"}, \"at\": 40000000000.0, \"pl\": 11200000000.0, \"div\": 5200000000.0, \"cx\": 2000000000.0, \"acoes\": 775686978, \"doc\": null}, \"5\": {\"n\": \"WEG\", \"c\": [\"WEGE3\"], \"s\": \"Máquinas e Equipamentos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 40700000000.0, \"luc\": 6300000000.0, \"ebit\": 7900000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 5.5, \"luc\": -2.2, \"lucSinal\": null}, \"at\": 45000000000.0, \"pl\": 20000000000.0, \"div\": 3800000000.0, \"cx\": 6300000000.0, \"acoes\": 4195829691, \"doc\": null}, \"6\": {\"n\": \"B3\", \"c\": [\"B3SA3\"], \"s\": \"Bolsas de Valores/Mercadorias e Futuros\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 12300000000.0, \"luc\": 5700000000.0, \"ebit\": 7400000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 9.0, \"luc\": 30.6, \"lucSinal\": null}, \"at\": 60000000000.0, \"pl\": 18900000000.0, \"div\": 15000000000.0, \"cx\": 17800000000.0, \"acoes\": 4976128403, \"doc\": null}}, \"t\": {\"PETR3\": \"1\", \"PETR4\": \"1\", \"ITUB3\": \"2\", \"ITUB4\": \"2\", \"TAEE11\": \"3\", \"TAEE3\": \"3\", \"TAEE4\": \"3\", \"MGLU3\": \"4\", \"WEGE3\": \"5\", \"B3SA3\": \"6\"}};fatosBase={\"cal\":{\"1\":{\"2027\":[\"2026-12-10\",\"https://www.rad.cvm.gov.br/ENET/frmDownloadDocumento.aspx?Tela=ext&descTipo=IPE&CodigoInstituicao=1&numProtocolo=1599709&numSequencia=1124415&numVersao=1\"]}},\"v\": 1, \"gerado\": \"2026-12-15\", \"desde\": \"2026-06-18\", \"f\": {\"1\": [[\"2026-12-10\", \"Petrobras informa sobre a forma de distribuição da remuneração aos acionistas relativa ao 3T26\", \"https://www.rad.cvm.gov.br/ENET/x1\"], [\"2026-11-23\", \"Petrobras aprova Plano de Negócios 2027-2031\", \"https://www.rad.cvm.gov.br/ENET/x2\"], [\"2026-11-23\", \"Petrobras retorna ao setor de etanol com aquisição de participação em produtora no Centro-Oeste\", \"https://www.rad.cvm.gov.br/ENET/x3\"], [\"2026-10-30\", \"Produção e vendas do 3º trimestre de 2026\", \"https://www.rad.cvm.gov.br/ENET/x4\"], [\"2026-08-07\", \"Aprovação de distribuição de dividendos intermediários\", \"https://www.rad.cvm.gov.br/ENET/x5\"]]}};const w=document.createElement('div');w.setAttribute('data-fund','');const c=document.createElement('div');c.id='tw-fund';c.dataset.t='PETR4'; w.append(c);document.querySelector('.surf').append(w);preencherFund(c)})()"
  },
  {
   "nome": "fund-petr-todos",
@@ -2042,7 +2391,7 @@
     "  // ---------- conversa e IA da pessoa"
    ]
   ],
-  "chamada": "(()=>{window.A={\"PETR4\": {\"m\": \"B3\"}, \"PETR3\": {\"m\": \"B3\"}, \"WEGE3\": {\"m\": \"B3\"}, \"TAEE11\": {\"m\": \"B3\"}, \"ITUB4\": {\"m\": \"B3\"}, \"HGLG11\": {\"m\": \"B3\"}, \"AAPL34\": {\"m\": \"B3\"}, \"AAPL\": {\"m\": \"EUA\"}, \"NVDA\": {\"m\": \"EUA\"}, \"BTC\": {\"m\": \"Cripto\"}};window.TW={totais:()=>({r:[{\"t\": \"PETR4\", \"v\": 40000, \"ign\": 0}, {\"t\": \"WEGE3\", \"v\": 15000, \"ign\": 0}, {\"t\": \"TAEE11\", \"v\": 9000, \"ign\": 0}, {\"t\": \"ITUB4\", \"v\": 12000, \"ign\": 0}, {\"t\": \"HGLG11\", \"v\": 10000, \"ign\": 0}, {\"t\": \"AAPL34\", \"v\": 5000, \"ign\": 0}, {\"t\": \"AAPL\", \"v\": 12000, \"ign\": 0}, {\"t\": \"NVDA\", \"v\": 3000, \"ign\": 0}, {\"t\": \"BTC\", \"v\": 15000, \"ign\": 0}],byc:{Caixa:4000}})};window.KoiwardRF={valor:20000};fundBase={\"v\": 1, \"gerado\": \"2026-12-15\", \"e\": {\"1\": {\"n\": \"PETROBRAS\", \"c\": [\"PETR3\", \"PETR4\"], \"s\": \"Petróleo e Gás\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 590000000000.0, \"luc\": 140400000000.0, \"ebit\": 202000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 4.1, \"luc\": 32.0, \"lucSinal\": null}, \"at\": 1223000000000.0, \"pl\": 505000000000.0, \"div\": 363000000000.0, \"cx\": 62600000000.0, \"acoes\": 12888732761, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-06\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162255\"}}, \"2\": {\"n\": \"ITAÚ UNIBANCO\", \"c\": [\"ITUB3\", \"ITUB4\"], \"s\": \"Bancos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 399000000000.0, \"luc\": 47300000000.0, \"ebit\": null, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 3.9, \"luc\": 8.2, \"lucSinal\": null}, \"at\": 3100000000000.0, \"pl\": 229000000000.0, \"div\": null, \"cx\": null, \"fin\": 1, \"acoes\": 11022026000, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-04\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161944\"}}, \"3\": {\"n\": \"TAESA\", \"c\": [\"TAEE11\", \"TAEE3\", \"TAEE4\"], \"s\": \"Energia Elétrica\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 4030000000.0, \"luc\": 1650000000.0, \"ebit\": 3000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": -17.4, \"luc\": 5.4, \"lucSinal\": null}, \"at\": 22000000000.0, \"pl\": 8200000000.0, \"div\": 13600000000.0, \"cx\": 262000000.0, \"acoes\": 1033497000, \"doc\": null}, \"4\": {\"n\": \"MAGAZINE LUIZA\", \"c\": [\"MGLU3\"], \"s\": \"Comércio (Atacado e Varejo)\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 38200000000.0, \"luc\": -6800000.0, \"ebit\": 1700000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 2.0, \"luc\": null, \"lucSinal\": \"prejuizo\"}, \"at\": 40000000000.0, \"pl\": 11200000000.0, \"div\": 5200000000.0, \"cx\": 2000000000.0, \"acoes\": 775686978, \"doc\": null}, \"5\": {\"n\": \"WEG\", \"c\": [\"WEGE3\"], \"s\": \"Máquinas e Equipamentos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 40700000000.0, \"luc\": 6300000000.0, \"ebit\": 7900000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 5.5, \"luc\": -2.2, \"lucSinal\": null}, \"at\": 45000000000.0, \"pl\": 20000000000.0, \"div\": 3800000000.0, \"cx\": 6300000000.0, \"acoes\": 4195829691, \"doc\": null}, \"6\": {\"n\": \"B3\", \"c\": [\"B3SA3\"], \"s\": \"Bolsas de Valores/Mercadorias e Futuros\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 12300000000.0, \"luc\": 5700000000.0, \"ebit\": 7400000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 9.0, \"luc\": 30.6, \"lucSinal\": null}, \"at\": 60000000000.0, \"pl\": 18900000000.0, \"div\": 15000000000.0, \"cx\": 17800000000.0, \"acoes\": 4976128403, \"doc\": null}}, \"t\": {\"PETR3\": \"1\", \"PETR4\": \"1\", \"ITUB3\": \"2\", \"ITUB4\": \"2\", \"TAEE11\": \"3\", \"TAEE3\": \"3\", \"TAEE4\": \"3\", \"MGLU3\": \"4\", \"WEGE3\": \"5\", \"B3SA3\": \"6\"}};abaSetor='setor';const c=document.createElement('section');c.id='tw-setor';c.className='surf';document.querySelector('.surf').replaceWith(c);preencherSetor(c)})()"
+  "chamada": "(()=>{euaBase={\"campos\":[\"n\",\"c\",\"sic\"],\"l\":[[\"Apple\",[\"AAPL\"],3571],[\"NVIDIA\",[\"NVDA\"],3674]]};window.A={\"PETR4\": {\"m\": \"B3\"}, \"PETR3\": {\"m\": \"B3\"}, \"WEGE3\": {\"m\": \"B3\"}, \"TAEE11\": {\"m\": \"B3\"}, \"ITUB4\": {\"m\": \"B3\"}, \"HGLG11\": {\"m\": \"B3\"}, \"AAPL34\": {\"m\": \"B3\"}, \"AAPL\": {\"m\": \"EUA\"}, \"NVDA\": {\"m\": \"EUA\"}, \"BTC\": {\"m\": \"Cripto\"}};window.TW={totais:()=>({r:[{\"t\": \"PETR4\", \"v\": 40000, \"ign\": 0}, {\"t\": \"WEGE3\", \"v\": 15000, \"ign\": 0}, {\"t\": \"TAEE11\", \"v\": 9000, \"ign\": 0}, {\"t\": \"ITUB4\", \"v\": 12000, \"ign\": 0}, {\"t\": \"HGLG11\", \"v\": 10000, \"ign\": 0}, {\"t\": \"AAPL34\", \"v\": 5000, \"ign\": 0}, {\"t\": \"AAPL\", \"v\": 12000, \"ign\": 0}, {\"t\": \"NVDA\", \"v\": 3000, \"ign\": 0}, {\"t\": \"BTC\", \"v\": 15000, \"ign\": 0}],byc:{Caixa:4000}})};window.KoiwardRF={valor:20000};fundBase={\"v\": 1, \"gerado\": \"2026-12-15\", \"e\": {\"1\": {\"n\": \"PETROBRAS\", \"c\": [\"PETR3\", \"PETR4\"], \"s\": \"Petróleo e Gás\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 590000000000.0, \"luc\": 140400000000.0, \"ebit\": 202000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 4.1, \"luc\": 32.0, \"lucSinal\": null}, \"at\": 1223000000000.0, \"pl\": 505000000000.0, \"div\": 363000000000.0, \"cx\": 62600000000.0, \"acoes\": 12888732761, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-06\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162255\"}}, \"2\": {\"n\": \"ITAÚ UNIBANCO\", \"c\": [\"ITUB3\", \"ITUB4\"], \"s\": \"Bancos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 399000000000.0, \"luc\": 47300000000.0, \"ebit\": null, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 3.9, \"luc\": 8.2, \"lucSinal\": null}, \"at\": 3100000000000.0, \"pl\": 229000000000.0, \"div\": null, \"cx\": null, \"fin\": 1, \"acoes\": 11022026000, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-04\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161944\"}}, \"3\": {\"n\": \"TAESA\", \"c\": [\"TAEE11\", \"TAEE3\", \"TAEE4\"], \"s\": \"Energia Elétrica\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 4030000000.0, \"luc\": 1650000000.0, \"ebit\": 3000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": -17.4, \"luc\": 5.4, \"lucSinal\": null}, \"at\": 22000000000.0, \"pl\": 8200000000.0, \"div\": 13600000000.0, \"cx\": 262000000.0, \"acoes\": 1033497000, \"doc\": null}, \"4\": {\"n\": \"MAGAZINE LUIZA\", \"c\": [\"MGLU3\"], \"s\": \"Comércio (Atacado e Varejo)\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 38200000000.0, \"luc\": -6800000.0, \"ebit\": 1700000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 2.0, \"luc\": null, \"lucSinal\": \"prejuizo\"}, \"at\": 40000000000.0, \"pl\": 11200000000.0, \"div\": 5200000000.0, \"cx\": 2000000000.0, \"acoes\": 775686978, \"doc\": null}, \"5\": {\"n\": \"WEG\", \"c\": [\"WEGE3\"], \"s\": \"Máquinas e Equipamentos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 40700000000.0, \"luc\": 6300000000.0, \"ebit\": 7900000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 5.5, \"luc\": -2.2, \"lucSinal\": null}, \"at\": 45000000000.0, \"pl\": 20000000000.0, \"div\": 3800000000.0, \"cx\": 6300000000.0, \"acoes\": 4195829691, \"doc\": null}, \"6\": {\"n\": \"B3\", \"c\": [\"B3SA3\"], \"s\": \"Bolsas de Valores/Mercadorias e Futuros\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 12300000000.0, \"luc\": 5700000000.0, \"ebit\": 7400000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 9.0, \"luc\": 30.6, \"lucSinal\": null}, \"at\": 60000000000.0, \"pl\": 18900000000.0, \"div\": 15000000000.0, \"cx\": 17800000000.0, \"acoes\": 4976128403, \"doc\": null}}, \"t\": {\"PETR3\": \"1\", \"PETR4\": \"1\", \"ITUB3\": \"2\", \"ITUB4\": \"2\", \"TAEE11\": \"3\", \"TAEE3\": \"3\", \"TAEE4\": \"3\", \"MGLU3\": \"4\", \"WEGE3\": \"5\", \"B3SA3\": \"6\"}};abaSetor='setor';const c=document.createElement('section');c.id='tw-setor';c.className='surf';document.querySelector('.surf').replaceWith(c);preencherSetor(c)})()"
  },
  {
   "nome": "setor-pais",
@@ -2056,6 +2405,6 @@
     "  // ---------- conversa e IA da pessoa"
    ]
   ],
-  "chamada": "(()=>{window.A={\"PETR4\": {\"m\": \"B3\"}, \"PETR3\": {\"m\": \"B3\"}, \"WEGE3\": {\"m\": \"B3\"}, \"TAEE11\": {\"m\": \"B3\"}, \"ITUB4\": {\"m\": \"B3\"}, \"HGLG11\": {\"m\": \"B3\"}, \"AAPL34\": {\"m\": \"B3\"}, \"AAPL\": {\"m\": \"EUA\"}, \"NVDA\": {\"m\": \"EUA\"}, \"BTC\": {\"m\": \"Cripto\"}};window.TW={totais:()=>({r:[{\"t\": \"PETR4\", \"v\": 40000, \"ign\": 0}, {\"t\": \"WEGE3\", \"v\": 15000, \"ign\": 0}, {\"t\": \"TAEE11\", \"v\": 9000, \"ign\": 0}, {\"t\": \"ITUB4\", \"v\": 12000, \"ign\": 0}, {\"t\": \"HGLG11\", \"v\": 10000, \"ign\": 0}, {\"t\": \"AAPL34\", \"v\": 5000, \"ign\": 0}, {\"t\": \"AAPL\", \"v\": 12000, \"ign\": 0}, {\"t\": \"NVDA\", \"v\": 3000, \"ign\": 0}, {\"t\": \"BTC\", \"v\": 15000, \"ign\": 0}],byc:{Caixa:4000}})};window.KoiwardRF={valor:20000};fundBase={\"v\": 1, \"gerado\": \"2026-12-15\", \"e\": {\"1\": {\"n\": \"PETROBRAS\", \"c\": [\"PETR3\", \"PETR4\"], \"s\": \"Petróleo e Gás\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 590000000000.0, \"luc\": 140400000000.0, \"ebit\": 202000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 4.1, \"luc\": 32.0, \"lucSinal\": null}, \"at\": 1223000000000.0, \"pl\": 505000000000.0, \"div\": 363000000000.0, \"cx\": 62600000000.0, \"acoes\": 12888732761, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-06\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162255\"}}, \"2\": {\"n\": \"ITAÚ UNIBANCO\", \"c\": [\"ITUB3\", \"ITUB4\"], \"s\": \"Bancos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 399000000000.0, \"luc\": 47300000000.0, \"ebit\": null, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 3.9, \"luc\": 8.2, \"lucSinal\": null}, \"at\": 3100000000000.0, \"pl\": 229000000000.0, \"div\": null, \"cx\": null, \"fin\": 1, \"acoes\": 11022026000, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-04\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161944\"}}, \"3\": {\"n\": \"TAESA\", \"c\": [\"TAEE11\", \"TAEE3\", \"TAEE4\"], \"s\": \"Energia Elétrica\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 4030000000.0, \"luc\": 1650000000.0, \"ebit\": 3000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": -17.4, \"luc\": 5.4, \"lucSinal\": null}, \"at\": 22000000000.0, \"pl\": 8200000000.0, \"div\": 13600000000.0, \"cx\": 262000000.0, \"acoes\": 1033497000, \"doc\": null}, \"4\": {\"n\": \"MAGAZINE LUIZA\", \"c\": [\"MGLU3\"], \"s\": \"Comércio (Atacado e Varejo)\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 38200000000.0, \"luc\": -6800000.0, \"ebit\": 1700000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 2.0, \"luc\": null, \"lucSinal\": \"prejuizo\"}, \"at\": 40000000000.0, \"pl\": 11200000000.0, \"div\": 5200000000.0, \"cx\": 2000000000.0, \"acoes\": 775686978, \"doc\": null}, \"5\": {\"n\": \"WEG\", \"c\": [\"WEGE3\"], \"s\": \"Máquinas e Equipamentos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 40700000000.0, \"luc\": 6300000000.0, \"ebit\": 7900000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 5.5, \"luc\": -2.2, \"lucSinal\": null}, \"at\": 45000000000.0, \"pl\": 20000000000.0, \"div\": 3800000000.0, \"cx\": 6300000000.0, \"acoes\": 4195829691, \"doc\": null}, \"6\": {\"n\": \"B3\", \"c\": [\"B3SA3\"], \"s\": \"Bolsas de Valores/Mercadorias e Futuros\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 12300000000.0, \"luc\": 5700000000.0, \"ebit\": 7400000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 9.0, \"luc\": 30.6, \"lucSinal\": null}, \"at\": 60000000000.0, \"pl\": 18900000000.0, \"div\": 15000000000.0, \"cx\": 17800000000.0, \"acoes\": 4976128403, \"doc\": null}}, \"t\": {\"PETR3\": \"1\", \"PETR4\": \"1\", \"ITUB3\": \"2\", \"ITUB4\": \"2\", \"TAEE11\": \"3\", \"TAEE3\": \"3\", \"TAEE4\": \"3\", \"MGLU3\": \"4\", \"WEGE3\": \"5\", \"B3SA3\": \"6\"}};abaSetor='pais';const c=document.createElement('section');c.id='tw-setor';c.className='surf';document.querySelector('.surf').replaceWith(c);preencherSetor(c)})()"
+  "chamada": "(()=>{euaBase={\"campos\":[\"n\",\"c\",\"sic\"],\"l\":[[\"Apple\",[\"AAPL\"],3571],[\"NVIDIA\",[\"NVDA\"],3674]]};window.A={\"PETR4\": {\"m\": \"B3\"}, \"PETR3\": {\"m\": \"B3\"}, \"WEGE3\": {\"m\": \"B3\"}, \"TAEE11\": {\"m\": \"B3\"}, \"ITUB4\": {\"m\": \"B3\"}, \"HGLG11\": {\"m\": \"B3\"}, \"AAPL34\": {\"m\": \"B3\"}, \"AAPL\": {\"m\": \"EUA\"}, \"NVDA\": {\"m\": \"EUA\"}, \"BTC\": {\"m\": \"Cripto\"}};window.TW={totais:()=>({r:[{\"t\": \"PETR4\", \"v\": 40000, \"ign\": 0}, {\"t\": \"WEGE3\", \"v\": 15000, \"ign\": 0}, {\"t\": \"TAEE11\", \"v\": 9000, \"ign\": 0}, {\"t\": \"ITUB4\", \"v\": 12000, \"ign\": 0}, {\"t\": \"HGLG11\", \"v\": 10000, \"ign\": 0}, {\"t\": \"AAPL34\", \"v\": 5000, \"ign\": 0}, {\"t\": \"AAPL\", \"v\": 12000, \"ign\": 0}, {\"t\": \"NVDA\", \"v\": 3000, \"ign\": 0}, {\"t\": \"BTC\", \"v\": 15000, \"ign\": 0}],byc:{Caixa:4000}})};window.KoiwardRF={valor:20000};fundBase={\"v\": 1, \"gerado\": \"2026-12-15\", \"e\": {\"1\": {\"n\": \"PETROBRAS\", \"c\": [\"PETR3\", \"PETR4\"], \"s\": \"Petróleo e Gás\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 590000000000.0, \"luc\": 140400000000.0, \"ebit\": 202000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 4.1, \"luc\": 32.0, \"lucSinal\": null}, \"at\": 1223000000000.0, \"pl\": 505000000000.0, \"div\": 363000000000.0, \"cx\": 62600000000.0, \"acoes\": 12888732761, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-06\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=162255\"}}, \"2\": {\"n\": \"ITAÚ UNIBANCO\", \"c\": [\"ITUB3\", \"ITUB4\"], \"s\": \"Bancos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 399000000000.0, \"luc\": 47300000000.0, \"ebit\": null, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 3.9, \"luc\": 8.2, \"lucSinal\": null}, \"at\": 3100000000000.0, \"pl\": 229000000000.0, \"div\": null, \"cx\": null, \"fin\": 1, \"acoes\": 11022026000, \"doc\": {\"tipo\": \"ITR\", \"data\": \"2026-11-04\", \"url\": \"https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&NumeroSequencialDocumento=161944\"}}, \"3\": {\"n\": \"TAESA\", \"c\": [\"TAEE11\", \"TAEE3\", \"TAEE4\"], \"s\": \"Energia Elétrica\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 4030000000.0, \"luc\": 1650000000.0, \"ebit\": 3000000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": -17.4, \"luc\": 5.4, \"lucSinal\": null}, \"at\": 22000000000.0, \"pl\": 8200000000.0, \"div\": 13600000000.0, \"cx\": 262000000.0, \"acoes\": 1033497000, \"doc\": null}, \"4\": {\"n\": \"MAGAZINE LUIZA\", \"c\": [\"MGLU3\"], \"s\": \"Comércio (Atacado e Varejo)\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 38200000000.0, \"luc\": -6800000.0, \"ebit\": 1700000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 2.0, \"luc\": null, \"lucSinal\": \"prejuizo\"}, \"at\": 40000000000.0, \"pl\": 11200000000.0, \"div\": 5200000000.0, \"cx\": 2000000000.0, \"acoes\": 775686978, \"doc\": null}, \"5\": {\"n\": \"WEG\", \"c\": [\"WEGE3\"], \"s\": \"Máquinas e Equipamentos\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 40700000000.0, \"luc\": 6300000000.0, \"ebit\": 7900000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 5.5, \"luc\": -2.2, \"lucSinal\": null}, \"at\": 45000000000.0, \"pl\": 20000000000.0, \"div\": 3800000000.0, \"cx\": 6300000000.0, \"acoes\": 4195829691, \"doc\": null}, \"6\": {\"n\": \"B3\", \"c\": [\"B3SA3\"], \"s\": \"Bolsas de Valores/Mercadorias e Futuros\", \"ref\": \"2026-09-30\", \"tipo\": \"12m\", \"fimDre\": \"2026-09-30\", \"rec\": 12300000000.0, \"luc\": 5700000000.0, \"ebit\": 7400000000.0, \"cresc\": {\"ini\": \"2026-01-01\", \"fim\": \"2026-09-30\", \"iniAnt\": \"2025-01-01\", \"fimAnt\": \"2025-09-30\", \"rec\": 9.0, \"luc\": 30.6, \"lucSinal\": null}, \"at\": 60000000000.0, \"pl\": 18900000000.0, \"div\": 15000000000.0, \"cx\": 17800000000.0, \"acoes\": 4976128403, \"doc\": null}}, \"t\": {\"PETR3\": \"1\", \"PETR4\": \"1\", \"ITUB3\": \"2\", \"ITUB4\": \"2\", \"TAEE11\": \"3\", \"TAEE3\": \"3\", \"TAEE4\": \"3\", \"MGLU3\": \"4\", \"WEGE3\": \"5\", \"B3SA3\": \"6\"}};abaSetor='pais';const c=document.createElement('section');c.id='tw-setor';c.className='surf';document.querySelector('.surf').replaceWith(c);preencherSetor(c)})()"
  }
 ]

@@ -313,3 +313,53 @@ Pedido: "falta cor" valia para as telas além do Início. Só na paleta Lago.
 - **Total da Carteira** com a mesma luz do patrimônio do Início, na cor da tela.
 - **Movimento**: a onda do título se desenha ao entrar na tela; menu e abas trocam de cor com transição. A luz do fundo e o koi-sombra ficam parados com "menos movimento".
 - **Contraste** no claro: todas as cores de tela entre 5,1:1 e 5,5:1 sobre o papel.
+## 15/12/2026: prazo do próximo resultado das empresas (paridade, item 27)
+
+- O calendário mostra o prazo-limite da Resolução CVM 80 (ITR até 45 dias depois do trimestre; DFP até 3 meses depois do fim do ano social), não uma data de divulgação. Motivo: é a única data que sai de dado aberto e estruturado; a data que a empresa marca fica num PDF livre (Calendário de Eventos Corporativos), que o app liga na página da ação em vez de tentar ler.
+- O ano social de cada empresa vem do início do acumulado do ITR (ou da data da DFP). Motivo: empresas que fecham o ano em março ou fevereiro (Camil, por exemplo) teriam o prazo errado se o app supusesse dezembro.
+- Prazo em meses vence no dia de mesmo número (28/02 + 3 meses = 28/05); se o mês não tem o dia, fica o último dia do mês. Motivo: nunca mostrar um prazo depois do verdadeiro.
+- Se o prazo já passou depois que a base foi montada, a página diz que o resultado "pode já ter saído"; se passou antes e não está na base, diz só isso, sem chamar de atraso. O calendário pula para o prazo seguinte. Motivo: a base é montada à mão e envelhece; a empresa não pode sumir do calendário por isso, e o app não acusa ninguém com dado velho.
+- As contas são no aparelho, sobre a base pública da CVM, e os eventos entram no .ics com o mesmo formato e o mesmo sufixo por pessoa do motor (o motor agora devolve o sufixo). Motivo: nada de dado da carteira sai do aparelho para isso, e dois calendários na mesma agenda da família não se atropelam.
+
+## 15/12/2026: patrimônio fora da bolsa (paridade, item 35)
+
+- Bens e dívidas entram à mão, com o valor e a data do valor; o app não estima preço de imóvel, carro ou empresa. Motivo: não há fonte aberta e confiável para isso, e um número inventado parece verdade.
+- Dívida entra como item próprio e sai do "Patrimônio somando tudo" uma vez só; na divisão por setor e país entram só os bens, e a nota diz isso. Motivo: a divisão mostra onde o dinheiro está, não quanto a pessoa deve.
+- Valor com mais de um ano ganha o aviso "vale atualizar"; ao atualizar, a data vai para hoje quando o valor muda. Motivo: patrimônio com valor velho engana sem ninguém perceber.
+- O quadro aparece só em "Todas as carteiras" e não entra na divisão de uma carteira só. Motivo: um imóvel não é de uma corretora.
+- Fica fora do total e da rentabilidade da carteira lá em cima. Motivo: a rentabilidade vem dos lançamentos; um valor informado à mão mexeria nela sem operação nenhuma.
+
+## 15/12/2026: setor das ações dos EUA pelo código SIC da SEC (paridade, item 19)
+
+- O setor vem do código SIC que a SEC dá a cada empresa (data.sec.gov/submissions, domínio público), traduzido por faixas para os mesmos nomes de setor da CVM quando há equivalente ("Bancos", "Petróleo e Gás", "Energia Elétrica"). Motivo: na divisão por setor, um banco da B3 e um dos EUA caem no mesmo grupo.
+- Computadores, equipamentos de comunicação, semicondutores e software viram "Tecnologia", e não "Comunicação e Informática" da CVM. Motivo: para quem lê, Apple e Nvidia em "Comunicação e Informática" confundem mais do que ajudam.
+- ETFs e fundos dos EUA ficam em "Sem setor na SEC (ETFs e outros)"; com a base antiga (sem o código), as ações ficam em "setor ainda não carregado". Motivo: o app não chama ação de ETF por falta de dado.
+- O script pede um arquivo por empresa à SEC, abaixo do limite de 10 por segundo, tenta de novo com espera quando a SEC recusa, e guarda só o código num cache. Motivo: uma recusa no meio não pode perder a rodada inteira, e o cache poupa a SEC nas próximas.
+
+
+## Sem esforço, rodadas 11 e 12 (15/12, madrugada)
+
+- **Desfazer de proventos numa ida só** (`POST /api/proventos/apagar {ids}`). Motivo: a movimentação da B3 traz anos de proventos; um DELETE por vez deixava o Desfazer pela metade se o app fechasse no meio. Os ids que já tinham saído são contados, não dão erro.
+- **Último aporte preso à conta** (`aporteDono` no aparelho). Motivo: o valor fica no aparelho; sem o dono, a próxima conta que entrasse veria o valor da anterior.
+- **Avisos do resumo com prazo e sem escolha velha.** Motivo: um pedido de permissão sem resposta prendia o botão; se o resumo se redesenha no meio, a escolha não é gravada e o app pede o toque de novo.
+- **Código do guardião só com as letras do motor.** Motivo: cada tentativa errada conta no limite de 10 por hora.
+- **Notas em PDF: senha do primeiro arquivo tentada nos outros.** Motivo: a corretora usa a mesma senha (dígitos do CPF) em todas; a senha fica só na memória durante a leitura e some no fim.
+- **Folha repetida entra uma vez.** Motivo: mandar a mesma nota duas vezes (comum ao compartilhar do e-mail) duplicaria as operações. Comparo o texto inteiro da folha, que tem número e data da nota.
+- **Multa e juros do DARF vencido: não fiz.** Motivo: a conta usa a Selic acumulada mês a mês; sem essa série no motor, um número aproximado num documento de imposto engana mais do que ajuda.
+
+## Sem esforço, rodada 13 (15/12, madrugada)
+
+- **Multa e juros do DARF vencido, pela Selic do Ipeadata.** A Receita manda somar a Selic de cada mês, do mês seguinte ao vencimento ao anterior ao pagamento, e pôr 1% no mês do pagamento; multa de 0,33% ao dia, até 20% (lido em gov.br/receitafederal, "Como calcular juros de mora" e Perguntas e Respostas PJ, cap. XVIII). A série BM12_TJOVER12 do Ipeadata republica a do Banco Central; conferi 36 meses (2019 a 2021) iguais à tabela do Sicalc. O Banco Central recusa a Cloudflare; o Ipeadata responde, como já acontece com CDI e IPCA. Motivo: o coordenador pediu fazer certo se houvesse fonte grátis e legítima.
+- **Um mês só entra nos juros depois de fechado na fonte** (série buscada dois dias ou mais depois do fim dele). Motivo: o Ipeadata mostra o mês que corre como parcial; usar esse número daria juros menores do que o certo.
+- **Sem a Selic, sem juros inventados.** O DARF mostra só a multa e diz que os juros não saíram.
+- **Link do convite de guardião não aceita sozinho.** Motivo: quem abre precisa ver o próprio nome antes, e um link aberto por engano não pode virar acesso. O código sai do endereço na hora.
+- **Aviso de aceite sem nome.** Motivo: o aviso aparece na tela travada; quem é aparece só dentro do app.
+- **Sem o atalho "usar o caixa" no aporte.** Motivo: a conta do aporte trata o valor como dinheiro novo; com o caixa, sugeriria pôr parte dele de volta no caixa.
+- **Atalhos do filtro com nome do critério** ("ROE de 15% ou mais"), nunca adjetivo ("boas empresas"). Motivo: preencher número não é recomendação; chamar de "boa" seria.
+
+## Sem esforço, rodada 14 (15/12, manhã)
+
+- **Dia útil do DARF = dia com expediente bancário no país.** Conferido em três datas da Agenda Tributária da Receita: 31/12/2026 (o DARF 6015 de novembro vence em 30/12), Sexta-feira da Paixão (o de fevereiro de 2024 venceu em 28/03/2024) e Corpus Christi (o de abril de 2018 venceu em 30/05/2018). Carnaval entra pelo calendário dos bancos; não achei um mês em que ele caísse no último dia útil para conferir. Feriados estaduais e municipais ficam fora: dependem de onde a pessoa paga.
+- **Páscoa calculada (algoritmo de Meeus/Jones/Butcher)**, sem tabela que envelhece. Consciência Negra nacional só desde 2024 (Lei 14.759/2023).
+- **Atalhos de setor no comparador pelo setor declarado à CVM**, maiores receitas primeiro. Motivo: é o dado aberto que o app já tem; não é sugestão de compra.
+- **"+ Favoritas" no filtro usa o mesmo toque das listas.** Motivo: um caminho só para guardar ativo em lista, com o Desfazer que já existe.
