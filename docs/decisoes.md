@@ -220,3 +220,10 @@ Pedido do Paulo: "facilidade em tudo... auto completar... o sistema tem q trabal
   - **Preço vazio usa o de agora só para compra de hoje.** Compra com data passada pede o preço daquele dia: usar o de hoje daria um resultado falso.
   - **Até 10 carteiras e 100 compras em cada.** Apagar a carteira ou tirar uma compra tem Desfazer.
   - **Revisão independente (15/12):** 6 achados, corrigidos antes de juntar: "buscando a cotação" para sempre quando a cotação falhava; a cotação que chegava não aparecia; valores em dólar visíveis no modo privado (afetava também outros quadros com US$); 31/02 aceito como data; preço de hoje gravado numa compra antiga; câmbio e cripto lançada em reais com a moeda errada. Também: código só da simulação não entra no aviso "Sem cotação" do topo; resposta atrasada depois de sair da conta não volta.
+
+## 15/12/2026: zona de compra e desdobramento (rodada 5 do "sem esforço")
+
+- **Zona de compra vira um alerta "abaixo de" no topo da faixa.** Por quê: o motor guarda alertas de preço; entrar na faixa por cima é cruzar o topo. A faixa em si fica na lista Quero comprar deste aparelho, só para mostrar a distância.
+- **Desdobramento reescreve os lançamentos anteriores à data ex**, com o mesmo custo total. Por quê: é como a B3 e as corretoras mostram o histórico ajustado, e assim preço médio, imposto, histórico e exportação continuam certos sem um tipo novo de lançamento em cada conta. Sem arredondar linha a linha (a soma tem que fechar com as vendas). Cada desdobramento fica guardado com os valores de antes: desfazer volta exato, um extrato antigo importado depois passa às unidades novas (e não duplica), e a declaração mostra a quantidade que havia em 31/12.
+- **A data ex não vem preenchida.** Por quê: com a data de hoje, compras feitas depois do desdobramento real seriam ajustadas de novo.
+- **Zona de compra fica na conta** (tabela própria, com o id do alerta). Trocar a faixa troca o alerta; Desfazer volta a faixa de antes ou apaga.
