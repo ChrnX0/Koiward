@@ -1043,7 +1043,7 @@
     const datas = ls.map((l) => l.data).sort();
     const compras = ls.filter((l) => l.tipo === "compra").length;
     const resumo = ls.length
-      ? ls.length + (ls.length > 1 ? " operações" : " operação") + " de " + dataBr(datas[0]) + " a " + dataBr(datas.at(-1)) + ": " + compras + (compras === 1 ? " compra e " : " compras e ") + (ls.length - compras) + (ls.length - compras === 1 ? " venda." : " vendas.")
+      ? ls.length + (ls.length > 1 ? " operações" : " operação") + " de " + dataBr(datas[0]) + " a " + dataBr(datas.at(-1)) + ": " + [[compras, " compra", " compras"], [ls.length - compras, " venda", " vendas"]].filter(([n]) => n).map(([n, um, varias]) => n + (n === 1 ? um : varias)).join(" e ") + "."
       : "Nenhuma operação reconhecida com estas escolhas.";
     const partes = [titulo, elem("p", { classe: "sub small", estilo: "margin-top:2px", texto: previa.nome + (previa.abas ? ", aba " + previa.aba : "") }),
       elem("p", { id: "tw-planilha-resumo", tabindex: "-1", role: "status", estilo: "margin-top:10px;font-weight:600", texto: resumo })];
@@ -1058,7 +1058,7 @@
     if (previa.abas && previa.abas.length > 1) perguntas.append(seletor("tw-pl-aba", "Aba", previa.abas.map((a) => [a, a]), previa.aba, (v) => { previa = montarPrevia(previa.nome, previa.todas, v, previa.sepCampo); preencherPlanilha(caixa, "#tw-pl-aba"); }));
     if (!previa.decimalAchado) perguntas.append(seletor("tw-pl-decimal", "Números como 1.000 são", [["", "Escolha"], [",", "Mil (vírgula é decimal: 38,50)"], [".", "Um (ponto é decimal: 38.50)"]], previa.decimal ?? "", (v) => { previa.decimal = v || null; preencherPlanilha(caixa, "#tw-pl-decimal"); }));
     if (!previa.formatoAchado) perguntas.append(seletor("tw-pl-formato", "As datas estão como", [["dmy", "Dia/mês/ano (31/01/2026)"], ["mdy", "Mês/dia/ano (01/31/2026)"]], previa.formato, (v) => { previa.formato = v; preencherPlanilha(caixa, "#tw-pl-formato"); }));
-    if (previa.mapa.moeda == null) perguntas.append(seletor("tw-pl-moeda", "Moeda (a planilha não diz)", [["", previa.brasileiro ? "Automática (B3 e cripto em reais)" : "Automática (B3 em reais, resto em dólar)"], ["BRL", "Tudo em reais"], ["USD", "Tudo em dólar"]], previa.moedaFixa ?? "", (v) => { previa.moedaFixa = v || null; preencherPlanilha(caixa, "#tw-pl-moeda"); }));
+    if (previa.mapa.moeda == null) perguntas.append(seletor("tw-pl-moeda", "Moeda (a planilha não diz)", [["", previa.brasileiro ? "Automática (B3 e cripto em reais)" : "Automática (B3 em R$, resto em US$)"], ["BRL", "Tudo em reais"], ["USD", "Tudo em dólar"]], previa.moedaFixa ?? "", (v) => { previa.moedaFixa = v || null; preencherPlanilha(caixa, "#tw-pl-moeda"); }));
     if (perguntas.childElementCount) partes.push(perguntas);
     // Colunas: cada campo com a coluna que o Koiward achou; a pessoa troca se errou.
     const opcoes = [["", "Não tem"], ...previa.det.cabecalho.map((c, i) => [String(i), String(c ?? "").trim() || "Coluna " + (i + 1)])];
@@ -1102,10 +1102,10 @@
     // Sem coluna de compra ou venda, tudo com quantidade positiva vira compra: a pessoa precisa saber.
     if (previa.mapa.tipo == null && ls.length) {
       const id = "tw-pl-semtipo";
-      const caixinha = elem("input", { type: "checkbox", id, checked: previa.entendiSemTipo || null });
+      const caixinha = elem("input", { type: "checkbox", id, checked: previa.entendiSemTipo || null, estilo: "flex:none;width:20px;height:20px;min-height:0;padding:0;margin:1px 0 0;accent-color:var(--c2)" });
       caixinha.addEventListener("change", () => { previa.entendiSemTipo = caixinha.checked; preencherPlanilha(caixa, "#" + id); });
       partes.push(elem("label", { for: id, classe: "banner sig", estilo: "margin-top:12px;cursor:pointer" }, caixinha,
-        elem("span", { texto: "A planilha não tem coluna de compra ou venda: quantidade positiva vira compra e negativa vira venda. Dividendos, bonificações e transferências que estiverem nela entrariam como compra. Entendi." })));
+        elem("span", { texto: "Entendi: a planilha não tem coluna de compra ou venda, então quantidade positiva vira compra e negativa vira venda. Dividendos, bonificações e transferências que estiverem nela entram como compra." })));
       pode = pode && !!previa.entendiSemTipo;
     }
     const rotulo = ls.length ? "Importar " + ls.length + (ls.length > 1 ? " operações" : " operação") : "Importar";
