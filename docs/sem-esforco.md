@@ -42,12 +42,12 @@ A tela de Fontes em Ajustes, que era a rodada 3, outra frente já tinha feito; n
 - **Novo alerta honesto**: só "abaixo de" e "acima de" (o que o motor guarda); sem Urgente, Repetir, Onde avisar e Motivo; a prévia diz o que acontece de verdade (confere a cada 15 minutos, avisa uma vez e desliga). "Vigiar o dólar" sugere 3% abaixo do dólar de agora. Apagar alerta tem Desfazer (só para o que ainda não disparou).
 - **Primeiro uso de verdade**: o passo das fontes leva à chave da brapi em Ajustes e ao importador da Carteira; o preço médio começa vazio e o mês é perguntado; sem preço médio, o ativo não entra com o preço de hoje (fica para lançar); os alertas sugeridos viram alertas no motor.
 - **Fonte e hora reais** em "De onde vem o preço" e no patrimônio (sem o Caixa de R$ 8.000 e as fontes de exemplo).
-- **Escondido no modo real** o que não salva (marca `data-so-exemplo`): Vendido, Emprestar, Futuro, Opção e Termo; "Por quê?"; Desdobramento; Zona de compra; Por que acompanho; Manter ao vivo; canais, Telegram, resumo, fuso, limite e Silêncio; "O que entra no imposto".
+- **Escondido no modo real** o que não salva (marca `data-so-exemplo`): Vendido, Emprestar, Futuro, Opção e Termo; "Por quê?"; Desdobramento; Por que acompanho; Manter ao vivo; canais, Telegram, resumo, fuso, limite e Silêncio; "O que entra no imposto".
 - **Autocompletar nos Círculos** (tese, palpite, pacto).
 
 ## Próximas rodadas (na ordem)
 
-8. Ligar ao motor o que foi escondido e vale a pena: Zona de compra (dois alertas), Por que acompanho (nota da conta), Desdobramento.
+8. Ligar ao motor o que foi escondido e vale a pena: Por que acompanho (nota da conta), Desdobramento; e a Zona de compra, que hoje fica guardada no aparelho, virar dois alertas no motor.
 9. Peso alvo com os ativos da carteira (hoje lista exemplos), Agenda lançando cada provento na carteira de quem tem o ativo, Aporte sem o 3.000 fixo, classe do DARF já marcada pela busca.
 10. Primeiro uso importando o extrato da B3 ali mesmo, sem ir à Carteira.
 
