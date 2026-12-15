@@ -85,6 +85,7 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS cache_externo (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, buscado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS zonas (ativo TEXT PRIMARY KEY, de REAL, ate REAL NOT NULL, alerta TEXT, criada INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS alvos (tipo TEXT NOT NULL, chave TEXT NOT NULL, alvo REAL NOT NULL, tol REAL, PRIMARY KEY (tipo, chave));
       CREATE TABLE IF NOT EXISTS desdobramentos (id INTEGER PRIMARY KEY, ativo TEXT NOT NULL, de INTEGER NOT NULL, para INTEGER NOT NULL, data TEXT NOT NULL, originais TEXT NOT NULL, criado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS simuladas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS sim_itens (id INTEGER PRIMARY KEY, simulada INTEGER NOT NULL, ativo TEXT NOT NULL, quantidade REAL NOT NULL,
@@ -268,6 +269,8 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/lancamentos/lote") return this.eDepois(await this.importarLancamentos(corpo));
     if (metodo === "POST" && p === "/api/lancamentos/desdobramento") return this.eDepois(this.desdobrar(corpo));
     if (metodo === "DELETE" && (m = p.match(/^\/api\/lancamentos\/desdobramento\/(\d{1,12})$/))) return this.eDepois(this.desfazerDesdobramento(Number(m[1])));
+    if (metodo === "GET" && p === "/api/alvos") return this.lerAlvos();
+    if (metodo === "PUT" && p === "/api/alvos") return this.guardarAlvos(corpo);
     if (metodo === "GET" && p === "/api/zonas") return { zonas: this.sql.exec("SELECT ativo, de, ate, alerta FROM zonas").toArray() };
     if (metodo === "PUT" && (m = p.match(/^\/api\/zonas\/([A-Za-z0-9.\-]{1,20})$/))) return this.guardarZona(m[1], corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/zonas\/([A-Za-z0-9.\-]{1,20})$/))) return this.apagarZona(m[1]);
@@ -1425,6 +1428,51 @@ desdobrar(corpo = {}) {
     this.sql.exec("INSERT INTO zonas (ativo, de, ate, alerta, criada) VALUES (?, ?, ?, ?, ?) ON CONFLICT(ativo) DO UPDATE SET de = excluded.de, ate = excluded.ate, alerta = excluded.alerta, criada = excluded.criada",
       ativo, de, ate, id, this.agora());
     return { ok: true, ativo, de, ate, alerta: id };
+  }
+
+  /** Peso alvo da pessoa: por classe (somando 100%) e, se quiser, por ativo com faixa de tolerância. Fica na conta. */
+  lerAlvos() {
+    const linhas = this.sql.exec("SELECT tipo, chave, alvo, tol FROM alvos").toArray();
+    const classes = {}, ativos = {};
+    for (const l of linhas) {
+      if (l.tipo === "classe") classes[l.chave] = l.alvo;
+      else ativos[l.chave] = { alvo: l.alvo, tol: l.tol ?? 0 };
+    }
+    return { classes: Object.keys(classes).length ? classes : null, ativos };
+  }
+
+  guardarAlvos(corpo = {}) {
+    const CLASSES = ["Ações BR", "FIIs", "EUA", "Cripto", "Caixa"];
+    const classes = corpo.classes == null ? null : corpo.classes;
+    const linhas = [];
+    if (classes != null) {
+      if (typeof classes !== "object" || Array.isArray(classes)) throw erro(400, "classes: um objeto com o % de cada classe");
+      let soma = 0;
+      for (const [k, v] of Object.entries(classes)) {
+        if (!CLASSES.includes(k)) throw erro(400, `classe desconhecida: ${String(k).slice(0, 20)}`);
+        const n = Number(v);
+        if (!(n >= 0 && n <= 100)) throw erro(400, `o alvo de ${k} vai de 0 a 100`);
+        soma += n; linhas.push(["classe", k, n, null]);
+      }
+      if (Math.abs(soma - 100) > 0.01) throw erro(400, "os alvos por classe precisam somar 100%");
+    }
+    const ativos = corpo.ativos ?? {};
+    if (typeof ativos !== "object" || Array.isArray(ativos)) throw erro(400, "ativos: um objeto por código");
+    const lista = Object.entries(ativos);
+    if (lista.length > 200) throw erro(400, "no máximo 200 ativos com alvo");
+    let somaAtivos = 0;
+    for (const [k, v] of lista) {
+      const t = String(k).toUpperCase();
+      if (!ATIVO.test(t)) throw erro(400, "código de ativo inválido");
+      const alvo = Number(v && v.alvo), tol = Number((v && v.tol) ?? 0);
+      if (!(alvo > 0 && alvo <= 100)) throw erro(400, `o alvo de ${t} vai de 0 a 100`);
+      if (!(tol >= 0 && tol <= 50)) throw erro(400, `a tolerância de ${t} vai de 0 a 50 pontos`);
+      somaAtivos += alvo; linhas.push(["ativo", t, alvo, tol]);
+    }
+    if (somaAtivos > 100.01) throw erro(400, "os alvos por ativo passam de 100% somados");
+    this.sql.exec("DELETE FROM alvos");
+    for (const l of linhas) this.sql.exec("INSERT INTO alvos (tipo, chave, alvo, tol) VALUES (?, ?, ?, ?)", ...l);
+    return { ok: true, ...this.lerAlvos() };
   }
 
   apagarZona(ativo) {

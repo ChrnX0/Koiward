@@ -202,6 +202,19 @@ const CENAS = [
     conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("Agora você tem 200"), "100 PETR4 com desdobramento de 1 para 2 viram 200, com Desfazer");
     const l = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos?ativo=PETR4');return JSON.stringify(r.lancamentos.map(x=>[x.quantidade,x.preco]))");
     conferir(l === "[[200,16.05]]", "o lançamento passa a 200 a R$ 16,05, mesmo custo (" + l + ")"); }],
+  ["20-peso-alvo", async () => { await p.js("location.hash='carteira'"); await espera(1800);
+    await p.js("document.querySelector('[data-open=alvos]').click()"); await espera(600);
+    conferir(await p.js("return !!document.querySelector('#shp [data-tola=PETR4]:not([data-so-exemplo] *)')"), "a folha de alvos lista as posições de verdade, por ativo");
+    await focar("[data-tola=PETR4]"); await p.escrever("5"); await focar("[data-tolb=PETR4]"); await p.escrever("1");
+    conferir((await p.js("return document.querySelector('[data-tolx=PETR4]')?.textContent||''")).startsWith("Faixa de 4% a 6%"), "a faixa aparece enquanto digita");
+    await p.js("document.querySelector('[data-alvsave]').click()"); await espera(1500);
+    conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("Alvos guardados na sua conta, com 1 ativo por faixa"), "os alvos vão para a conta, com Desfazer");
+    const al = await p.js("const r=await KoiwardApi.api('GET','/api/alvos');return JSON.stringify(r.ativos)");
+    conferir(al === '{"PETR4":{"alvo":5,"tol":1}}', "o motor guarda o alvo do ativo (" + al + ")");
+    await p.js("location.hash='inicio'"); await espera(1200);
+    conferir((await p.js("return document.body.textContent")).includes("PETR4 acima da sua faixa"), "quem sai da faixa aparece em Precisa de você");
+    await p.js("location.hash='ativo-petr4'"); await espera(1500);
+    conferir((await p.js("return document.body.textContent")).includes("acima da faixa"), "a página do ativo mostra o peso contra o alvo"); }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];
