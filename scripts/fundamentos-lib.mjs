@@ -107,12 +107,21 @@ export function numerosDre(p) {
   const c = p.contas;
   const desc = (k) => SEM_ACENTO(c.get(k)?.DS_CONTA || "");
   const v = (k) => (c.has(k) ? valor(c.get(k)) : null);
-  // Lucro: o atribuído aos donos da controladora, quando a DRE separa; senão o do período;
-  // e, se a empresa não preencheu a linha do período, o das operações continuadas mais o das descontinuadas.
+  // Lucro: o atribuído aos donos da controladora, quando a DRE separa; senão o do período. O código
+  // da linha muda entre empresas comuns (3.11) e bancos (3.09), então ela é achada pelo nome. Se a
+  // empresa deixou a parte da controladora em zero com o total preenchido (a Taesa no 3º tri de 2026),
+  // vale o total. Sem a linha do período: continuadas mais descontinuadas.
+  const nivel2 = [...c.keys()].filter((k) => /^3\.\d\d$/.test(k)).sort();
+  const kTot = nivel2.find((k) => /(lucro|prejuizo).*(periodo|exercicio)/.test(desc(k)) && !/antes|continuad|por acao/.test(desc(k)));
   let lucro = null;
-  if (/controlador/.test(desc("3.11.01"))) lucro = v("3.11.01");
-  if (lucro == null && /lucro|prejuizo|resultado/.test(desc("3.11"))) lucro = v("3.11");
-  if (lucro == null && /resultado liquido/.test(desc("3.09"))) lucro = v("3.09") + (/descontinuad/.test(desc("3.10")) ? v("3.10") || 0 : 0);
+  if (kTot) {
+    const total = v(kTot), ctrl = /controlador/.test(desc(kTot + ".01")) ? v(kTot + ".01") : null;
+    lucro = ctrl != null && (ctrl !== 0 || total === 0) ? ctrl : total;
+  } else {
+    const kCont = nivel2.find((k) => /resultado liquido das operacoes continuadas/.test(desc(k)));
+    const kDesc = nivel2.find((k) => /descontinuad/.test(desc(k)));
+    if (kCont) lucro = v(kCont) + (kDesc ? v(kDesc) || 0 : 0);
+  }
   // Holding que só tem equivalência patrimonial declara receita zero: sem receita, sem margem.
   const receita = /receita|intermediacao|premios/.test(desc("3.01")) && v("3.01") ? v("3.01") : null;
   // Lucro por ação ON básico, como a empresa declarou (em reais, sem a escala do resto da DRE).
