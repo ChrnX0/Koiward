@@ -306,3 +306,11 @@ Pedido do coordenador para a rodada da madrugada: para cada item barrado por lic
 - A guarda do arquivo vale 30 minutos, é limpa a cada envio e some ao sair da conta. Motivo: duas pessoas no mesmo aparelho não podem ver o extrato uma da outra.
 - Desfazer a importação é tudo ou nada. Motivo: apagar metade deixaria posições que não fecham.
 
+## 15/12/2026: prazo do próximo resultado das empresas (paridade, item 27)
+
+- O calendário mostra o prazo-limite da Resolução CVM 80 (ITR até 45 dias depois do trimestre; DFP até 3 meses depois do fim do ano social), não uma data de divulgação. Motivo: é a única data que sai de dado aberto e estruturado; a data que a empresa marca fica num PDF livre (Calendário de Eventos Corporativos), que o app liga na página da ação em vez de tentar ler.
+- O ano social de cada empresa vem do início do acumulado do ITR (ou da data da DFP). Motivo: empresas que fecham o ano em março ou fevereiro (Camil, por exemplo) teriam o prazo errado se o app supusesse dezembro.
+- Prazo em meses vence no dia de mesmo número (28/02 + 3 meses = 28/05); se o mês não tem o dia, fica o último dia do mês. Motivo: nunca mostrar um prazo depois do verdadeiro.
+- Se o prazo já passou depois que a base foi montada, a página diz que o resultado "pode já ter saído"; se passou antes e não está na base, diz só isso, sem chamar de atraso. O calendário pula para o prazo seguinte. Motivo: a base é montada à mão e envelhece; a empresa não pode sumir do calendário por isso, e o app não acusa ninguém com dado velho.
+- As contas são no aparelho, sobre a base pública da CVM, e os eventos entram no .ics com o mesmo formato e o mesmo sufixo por pessoa do motor (o motor agora devolve o sufixo). Motivo: nada de dado da carteira sai do aparelho para isso, e dois calendários na mesma agenda da família não se atropelam.
+
