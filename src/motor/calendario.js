@@ -30,7 +30,7 @@ export function montarCalendario({ darfs = [], rendaFixa = [], proventos = [], h
       data: d.vence, tipo: "darf", atrasado: !!d.vencido, valor: d.valor,
       titulo: "DARF " + d.codigo + " de " + mesNome(d.mes),
       detalhe: (d.diferenca ? "Falta a diferença: a conta subiu depois que você marcou como pago. " : "") +
-        (d.vencido ? "O Sicalc da Receita calcula multa e juros." : "Imposto de " + d.oQue + ", pelos seus lançamentos."),
+        (d.vencido ? "Multa e juros para pagar hoje estão no quadro do imposto; o Sicalc da Receita dá o valor oficial." : "Imposto de " + d.oQue + ", pelos seus lançamentos."),
       chave: "darf-" + d.mes + "-" + d.codigo,
     });
   }
@@ -57,7 +57,7 @@ export function montarCalendario({ darfs = [], rendaFixa = [], proventos = [], h
     if (p.pagamento && dentro(p.pagamento)) {
       const unidades = (q) => fmtQtd(q) + " " + p.ativo;
       eventos.push({
-        data: p.pagamento, tipo: "provento", valor: p.liquido ?? null,
+        data: p.pagamento, tipo: "provento", valor: p.liquido ?? null, ativo: p.ativo,
         titulo: nome + " de " + p.ativo + " cai na conta",
         detalhe: (p.seMantiverAteADataCom ? "Se você ainda tiver " + unidades(p.quantidade) + " na data-com" : "Por " + unidades(p.quantidade) + " que você tinha na data-com") + "; valor líquido estimado.",
         chave: "pag-" + p.ativo + "-" + p.tipo + "-" + p.pagamento + "-" + String(p.valorPorUnidade ?? "").replace(/[^0-9]/g, ""),
@@ -66,7 +66,7 @@ export function montarCalendario({ darfs = [], rendaFixa = [], proventos = [], h
   }
   for (const [k, { p, tipos }] of datasCom) {
     eventos.push({
-      data: p.dataCom, tipo: "data-com", valor: null,
+      data: p.dataCom, tipo: "data-com", valor: null, ativo: p.ativo,
       titulo: "Data-com de " + p.ativo,
       detalhe: tipos.join(" e ") + " anunciado" + (tipos.length > 1 ? "s" : "") + ": o provento fica com quem tem " + p.ativo + " ao fim do pregão deste dia.",
       chave: "com-" + k.replace("|", "-"),

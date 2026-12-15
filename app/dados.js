@@ -2098,6 +2098,8 @@
       .finally(() => {
         const c = document.getElementById("tw-fund");
         if (c) preencherFund(c);
+        const cp = document.getElementById("tw-comparar");
+        if (cp && cp.dataset.pronto && qual === "fund") preencherComparar(cp);
         const f = document.getElementById("tw-filtro");
         if (f && qual === "fund") preencherFiltro(f);
         const se = document.getElementById("tw-setor");
@@ -2241,6 +2243,8 @@
   const FILTRO_PADRAO = { roe: "", margem: "", crescLuc: "", divLiqPl: "", setor: "", ordem: "receita", lucroPositivo: false };
   let filtroCrit = (() => { try { return { ...FILTRO_PADRAO, ...JSON.parse(localStorage.getItem("kw-filtro") || "{}") }; } catch { return { ...FILTRO_PADRAO }; } })();
   let filtroMostrar = 20;
+  let filtroComparar = []; // códigos marcados na lista do filtro para comparar (até 3)
+  let focoFiltro = null; // onde pôr o foco quando o filtro for desenhado de novo
   /** Código para abrir a empresa: o primeiro que não é unit (a unit desliga os números por ação). */
   const codigoDaEmpresa = (e) => e.c.find((c) => !/11$/.test(c)) || e.c[0];
   function quadroFiltro() {
@@ -2320,15 +2324,17 @@
     }, "btn sm q");
     const lista = elem("ul", { "aria-label": "Empresas que atendem ao filtro", estilo: "list-style:none;padding:0;margin:6px 0 0" });
     const mais = elem("div");
-    caixa._filtro = { contagem, limpar, lista, mais };
+    const comparar = elem("div", { "aria-live": "polite" });
+    caixa._filtro = { contagem, limpar, lista, mais, comparar };
     caixa.replaceChildren(titulo,
       elem("p", { classe: "sub small", texto: "Só com o que as empresas declararam à CVM (na lista, receita dos últimos 12 meses ou do último ano). Sem preço: P/L e P/VP ficam na página de cada ativo, com a sua cotação." }),
       atalhos, grade,
       elem("label", { for: "tw-filtro-lucro", classe: "row", estilo: "gap:8px;margin-top:10px" }, lucroPos, elem("span", { classe: "small", texto: "Só empresas com lucro" })),
       elem("div", { classe: "row", estilo: "justify-content:space-between;align-items:center;margin-top:10px;min-height:32px" }, contagem, limpar),
-      lista, mais,
+      comparar, lista, mais,
       nota("Os números servem para comparar, não dizem o que comprar. Base aberta da CVM (licença ODbL), atualizada em " + dataBr(fundBase.gerado) + "."));
     atualizarFiltro(caixa);
+    if (focoFiltro) { const alvo = caixa.querySelector(focoFiltro); focoFiltro = null; if (alvo) { alvo.focus(); return; } }
     if (tinhaFoco) campos.roe.focus();
   }
   function atualizarFiltro(caixa) {
@@ -2341,7 +2347,22 @@
     f.lista.replaceChildren(...res.slice(0, filtroMostrar).map(({ e, i }) => {
       const cod = codigoDaEmpresa(e);
       const det = ["ROE " + K.pct(i.roe), "margem " + K.pct(i.margem), "lucro " + K.crescLucroTexto(e.cresc), e.fin ? null : "dív./patr. " + (i.divLiqPl == null ? "sem dado" : K.vezes(i.divLiqPl))].filter(Boolean).join(" · ");
-      return elem("li", {}, elem("button", { type: "button", estilo: "display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;cursor:pointer;padding:10px 0",
+      // Ações na própria linha: guardar nas Favoritas (o mesmo toque das listas, com Desfazer) e marcar para comparar.
+      const fav = window.TW.LISTS ? window.TW.LISTS().find((l) => l.id === "fav") : null;
+      const naFav = !!(fav && fav.itens.includes(cod)), marcado = filtroComparar.includes(cod);
+      const acoesLinha = elem("div", { classe: "row", estilo: "gap:4px;flex-wrap:wrap;margin:-2px 0 6px -10px" },
+        // O clique segue para o index.html (data-tg, com Desfazer); o redesenho recria a lista, então o foco volta por aqui.
+        fav ? elem("button", { type: "button", classe: "btn sm q", "data-tg": "fav:" + cod, "aria-pressed": String(naFav), "aria-label": "Favorita: " + cod, texto: naFav ? "★ Favorita" : "☆ Favorita",
+          onclick: () => { focoFiltro = '[data-tg="fav:' + cod + '"]'; } }) : null,
+        elem("button", { type: "button", classe: "btn sm q", "aria-pressed": String(marcado), "aria-label": (marcado ? "Desmarcar " : "Marcar ") + cod + " para comparar", texto: marcado ? "✓ Comparar" : "Comparar",
+          onclick: () => {
+            if (marcado) filtroComparar = filtroComparar.filter((x) => x !== cod);
+            else if (filtroComparar.length >= 3) { toast("Dá para comparar até 3 de uma vez."); return; }
+            else filtroComparar = [...filtroComparar, cod];
+            atualizarFiltro(caixa);
+            caixa.querySelector('[aria-label$="' + cod + ' para comparar"]')?.focus();
+          } }));
+      return elem("li", { estilo: "border-bottom:1px solid var(--line)" }, elem("button", { type: "button", estilo: "display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:10px 0",
         "aria-label": "Abrir " + cod + ", " + e.n + ". " + det,
         onclick: () => {
           const a = garantirAtivo(cod, "BRL");
@@ -2351,8 +2372,23 @@
         } },
         elem("span", { classe: "tk", texto: e.c.join(" · ") }), elem("span", { estilo: "font-weight:600;text-align:right", texto: K.grande(e.rec) }),
         elem("span", { classe: "sub small", estilo: "grid-column:1/-1", texto: e.n }),
-        elem("span", { classe: "sub small", estilo: "grid-column:1/-1", texto: det })));
+        elem("span", { classe: "sub small", estilo: "grid-column:1/-1", texto: det })), acoesLinha);
     }));
+    // Marcadas para comparar: o primeiro abre a página dele já com os outros na comparação.
+    f.comparar.replaceChildren(...(filtroComparar.length >= 2 ? [elem("div", { classe: "banner", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px" },
+      elem("span", { texto: "Comparar " + filtroComparar.join(", ") + " no mesmo gráfico." }),
+      elem("div", { classe: "row", estilo: "gap:6px" },
+        botao("Limpar", () => { filtroComparar = []; atualizarFiltro(caixa); caixa.querySelector("li button[aria-pressed]:not([data-tg])")?.focus(); }, "btn sm q"),
+        botao("Comparar " + filtroComparar.length, () => {
+          const [primeiro, ...outros] = filtroComparar;
+          const antes = (comparaCom[primeiro] || []).join(", ");
+          comparaCom[primeiro] = outros.slice(0, 2); salvarComparacao();
+          if (antes && antes !== outros.slice(0, 2).join(", ")) toast("A comparação de " + primeiro + " com " + antes + " deu lugar a esta.");
+          for (const c of filtroComparar) garantirAtivo(c, "BRL");
+          filtroComparar = [];
+          cotar([primeiro]).then(() => render());
+          location.hash = "ativo-" + primeiro.toLowerCase();
+        }, "btn sm pri")))] : filtroComparar.length === 1 ? [elem("p", { classe: "sub small", estilo: "margin-top:8px", texto: filtroComparar[0] + " marcada. Marque mais uma ou duas para comparar." })] : []));
     f.mais.replaceChildren(res.length > filtroMostrar ? botao("Mostrar mais " + Math.min(20, res.length - filtroMostrar), () => {
       const de = filtroMostrar; filtroMostrar += 20; atualizarFiltro(caixa);
       f.lista.querySelectorAll("li > button")[de]?.focus();
@@ -2435,6 +2471,19 @@
       partes.push(elem("div", { estilo: "margin-top:10px" },
         elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: outros.length ? "Comparar com mais um" : "Comparar " + ativo + " com" }),
           elem("div", { classe: "row", estilo: "gap:8px" }, campo, botao("Comparar", adicionar, "btn sm"))), erro));
+      // Atalhos: empresas do mesmo setor na base da CVM, as de maior receita primeiro (o setor é o que a empresa declarou).
+      if (window.KoiwardFund && /^[A-Z]{4}\d{1,2}$/.test(ativo)) {
+        lerBaseFund("fund");
+        const base = fundBase && fundBase.e ? Object.values(fundBase.e) : null;
+        const eu = base && base.find((e) => e.c.includes(ativo));
+        if (eu && eu.s) {
+          const ja = new Set([ativo, ...outros]);
+          const vizinhos = base.filter((e) => e.s === eu.s && e !== eu && !e.c.some((c) => ja.has(c))).sort((a, b) => (b.rec || 0) - (a.rec || 0)).slice(0, 3);
+          if (vizinhos.length) partes.push(elem("div", { classe: "row", role: "group", "aria-label": "Comparar com empresas do mesmo setor", estilo: "gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center" },
+            elem("span", { classe: "sub small", texto: "Mesmo setor (" + window.KoiwardFund.setorCurto(eu.s) + "):" }),
+            ...vizinhos.map((e) => { const c = codigoDaEmpresa(e); return botao(c, () => { campo.value = c; adicionar(); }, "btn sm q", "Comparar com " + c + ", " + e.n); })));
+        }
+      }
     }
     if (!outros.length) {
       partes.push(elem("p", { classe: "sub small", estilo: "margin-top:8px", texto: "Mostra a variação em % de até três ativos no mesmo período, cada um na própria moeda. Os dados vêm das suas chaves, como o gráfico acima." }));
@@ -3473,6 +3522,17 @@
     desenhar();
   }
 
+  // Cada data leva ao lugar onde se age sobre ela: o ativo, o quadro do imposto, da renda fixa ou da declaração.
+  const QUADRO_CAL = { darf: ["tw-ir", "Ver o DARF"], "renda-fixa": ["tw-rf", "Ver a renda fixa"], declaracao: ["tw-decl", "Ver a declaração"] };
+  function acaoDoEvento(e) {
+    let rotulo, ir;
+    if (e.ativo && /^[A-Z0-9.]{1,12}$/.test(e.ativo)) { rotulo = "Abrir " + e.ativo; ir = () => { location.hash = "ativo-" + e.ativo.toLowerCase(); }; }
+    else if (QUADRO_CAL[e.tipo]) {
+      const [id, r] = QUADRO_CAL[e.tipo]; rotulo = r;
+      ir = () => { const q = document.getElementById(id); if (!q) { toast("Esse quadro ainda está carregando. Tente de novo num instante."); return; } q.scrollIntoView({ block: "start" }); const h = q.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
+    } else return null;
+    return elem("div", { estilo: "grid-column:2/-1;margin-top:-4px" }, botao(rotulo, ir, "btn sm q", rotulo + ": " + e.titulo));
+  }
   function preencherCalendario(caixa) {
     const c = calendario;
     const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-cal-t", texto: "Calendário", tabindex: "-1" }), elem("span", { classe: "lbl", texto: "próximos 120 dias" }));
@@ -3513,7 +3573,8 @@
               elem("div", { classe: "sub small" + temDinheiro(e.detalhe), texto: (e.atrasado ? "Venceu em " + dataBr(e.data) + ". " : "") + e.detalhe })),
             elem("div", { estilo: "text-align:right" },
               e.valor != null ? elem("div", { classe: "money" + (e.atrasado ? " dn" : ""), estilo: "font-weight:600;font-variant-numeric:tabular-nums", texto: brl(e.valor) }) : null,
-              elem("div", { classe: "sub small", texto: ROTULO_CAL[e.tipo] || "" })));
+              elem("div", { classe: "sub small", texto: ROTULO_CAL[e.tipo] || "" })),
+            acaoDoEvento(e));
         })));
       }
       if (ev.length > limite) filhos.push(botao(calendarioTodos ? "Mostrar menos" : "Ver todos (" + ev.length + ")", () => { calendarioTodos = !calendarioTodos; preencherCalendario(caixa); focar(caixa, "button.q"); }, "btn sm q"));

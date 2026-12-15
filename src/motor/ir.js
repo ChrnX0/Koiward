@@ -24,6 +24,8 @@
 //   declaração anual (Lei 14.754/2023), sem DARF mensal.
 // - A MP 1.303/2025 (17,5% para tudo) perdeu a validade em 08/10/2025 (ADC nº 67/2025).
 
+import { diaUtil } from "./feriados.js";
+
 const ACAO = /^[A-Z]{4}([3-8])F?$/;
 const BDR = /^[A-Z]{4}(3[2-5]|39)F?$/;
 const FINAL_11 = /^[A-Z]{4}11F?$/;
@@ -45,11 +47,11 @@ export function classeProvavel(ativo, moeda) {
 
 const centavos = (v) => Math.round(v * 100) / 100;
 
-/** Último dia útil (segunda a sexta) do mês seguinte a "AAAA-MM". Não conhece feriados. */
+/** Último dia útil do mês seguinte a "AAAA-MM": sem fim de semana nem feriado bancário nacional (motor/feriados.js). */
 export function vencimentoDarf(mes) {
   const [a, m] = mes.split("-").map(Number);
   const d = new Date(Date.UTC(a, m + 1, 0)); // último dia do mês seguinte
-  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+  while (!diaUtil(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
 }
 
@@ -195,7 +197,7 @@ export function apurarIR(lancamentos, { classes = {}, ptax = () => null } = {}) 
   if (semClasse.length) avisos.add(`Diga a classe de ${semClasse.join(", ")} (FII, ETF ou unit): sem ela, esses ativos ficaram fora da conta.`);
   if (saida.some((m) => m.daytrade.ganho !== 0)) avisos.add("Day trade: supomos compra e venda do mesmo dia na mesma corretora.");
   if (saida.some((m) => m.cripto.vendas > 0)) avisos.add("Cripto: supomos corretora no Brasil. Cripto guardada no exterior paga 15% no ano, na declaração (Lei 14.754/2023). Prejuízo de cripto não foi compensado entre meses (não confirmamos essa regra).");
-  avisos.add("Vencimento do DARF sem contar feriados.");
+  avisos.add("Vencimento do DARF pelos feriados nacionais e dos bancos; feriado da sua cidade não entra.");
   return {
     meses: saida,
     prejuizos: { comum: centavos(prejComum), daytrade: centavos(prejDt), fii: centavos(prejFii) },
