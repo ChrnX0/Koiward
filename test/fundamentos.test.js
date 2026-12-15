@@ -212,3 +212,20 @@ test("comparador: linhas lado a lado, com traço para quem não tem demonstrativ
   assert.deepEqual(linha("ROE"), ["15,0%", "—", "15,0%"]);
   assert.deepEqual(linha("Dívida líq. / patrimônio"), ["0,5x", "—", "0,5x"]);
 });
+
+test("alocação por setor e país: setor da CVM, BDR como exterior, o resto diz que não tem setor, soma fecha", () => {
+  const base = { t: { PETR4: "1", TAEE11: "2" }, e: { 1: { s: "Petróleo e Gás" }, 2: { s: "Emp. Adm. Part. - Energia Elétrica" } } };
+  const r = K.alocacao({ linhas: [
+    { t: "PETR4", v: 500, m: "B3" }, { t: "TAEE11", v: 200, m: "B3" }, { t: "HGLG11", v: 100, m: "B3" }, { t: "AAPL34", v: 50, m: "B3" },
+    { t: "AAPL", v: 300, m: "EUA" }, { t: "BTC", v: 150, m: "Cripto" }, { t: "ZERO3", v: 0, m: "B3" },
+  ], caixa: 100, rendaFixa: 100 }, base);
+  assert.equal(r.total, 1500);
+  const s = Object.fromEntries(Array.from(r.setor, (g) => [g.nome, g.valor]));
+  assert.deepEqual(s, { "Petróleo e Gás": 500, "Energia Elétrica": 200, "Fundos, FIIs e ETFs (sem setor)": 100, "BDRs (sem setor)": 50, "Ações e ETFs dos EUA (sem setor)": 300, Cripto: 150, "Caixa e renda fixa": 200 });
+  const p = Object.fromEntries(Array.from(r.pais, (g) => [g.nome, g.valor]));
+  assert.deepEqual(p, { Brasil: 1000, "Exterior, por BDR": 50, "Estados Unidos": 300, "Cripto (sem país)": 150 });
+  assert.equal(r.pais[0].nome, "Brasil");
+  // Sem a base da CVM ainda: tudo da B3 fica sem setor, mas a conta fecha.
+  const sem = K.alocacao({ linhas: [{ t: "PETR4", v: 10, m: "B3" }] }, null);
+  assert.equal(sem.setor[0].nome, "Sem setor na CVM");
+});

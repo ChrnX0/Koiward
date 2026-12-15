@@ -144,7 +144,37 @@
     ];
   }
 
-  const api = { linhasComparacao, daEua, crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
+  const BDR = /^[A-Z]{4}(3[2-5]|39)F?$/; // mesmo padrão de app/dolar.js e src/motor/ir.js
+  /** "Emp. Adm. Part. - Energia Elétrica" (holding do setor, como a CVM chama) vira "Energia Elétrica". */
+  const setorCurto = (s) => String(s || "").replace(/^Emp\. Adm\. Part\. - /, "").trim();
+  /**
+   * Onde está o dinheiro, por país e por setor. `linhas`: [{ t, v (em reais), m (mercado) }];
+   * `caixa` e `rendaFixa` em reais. Setor das ações da B3 pelo cadastro da CVM; o que não tem
+   * setor conhecido fica num grupo que diz isso, para a soma fechar em 100%.
+   */
+  function alocacao({ linhas = [], caixa = 0, rendaFixa = 0 }, base) {
+    const pais = new Map(), setor = new Map();
+    const somar = (m, nome, v, t) => { const g = m.get(nome) || { nome, valor: 0, ativos: [] }; g.valor += v; if (t) g.ativos.push(t); m.set(nome, g); };
+    for (const { t, v, m } of linhas) {
+      if (!(v > 0)) continue;
+      const tt = String(t || "").replace(/F$/, "");
+      if (m === "B3" && BDR.test(t)) { somar(pais, "Exterior, por BDR", v, t); somar(setor, "BDRs (sem setor)", v, t); continue; }
+      if (m === "B3") {
+        somar(pais, "Brasil", v, t);
+        const c = base && base.t ? base.t[tt] : null, e = c ? base.e[c] : null;
+        somar(setor, e && e.s ? setorCurto(e.s) : /11$/.test(tt) ? "Fundos, FIIs e ETFs (sem setor)" : "Sem setor na CVM", v, t);
+      } else if (m === "EUA") { somar(pais, "Estados Unidos", v, t); somar(setor, "Ações e ETFs dos EUA (sem setor)", v, t); }
+      else if (m === "Cripto") { somar(pais, "Cripto (sem país)", v, t); somar(setor, "Cripto", v, t); }
+      else { somar(pais, "Moedas", v, t); somar(setor, "Moedas", v, t); }
+    }
+    const fixo = (caixa > 0 ? caixa : 0) + (rendaFixa > 0 ? rendaFixa : 0);
+    if (fixo > 0) { somar(pais, "Brasil", fixo, null); somar(setor, "Caixa e renda fixa", fixo, null); }
+    const total = [...pais.values()].reduce((a, g) => a + g.valor, 0);
+    const ordem = (m) => [...m.values()].sort((a, b) => b.valor - a.valor);
+    return { total, pais: ordem(pais), setor: ordem(setor) };
+  }
+
+  const api = { alocacao, setorCurto, linhasComparacao, daEua, crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
   if (typeof module === "object" && module.exports) module.exports = api;
   else raiz.KoiwardFund = api;
 })(typeof window !== "undefined" ? window : globalThis);
