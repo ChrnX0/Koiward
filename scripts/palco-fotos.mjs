@@ -20,34 +20,47 @@ mkdirSync(saida, { recursive: true });
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- navegador ----------
+// O Edge sem janela às vezes para de responder (nenhuma CPU, nenhuma resposta) no meio de uma cena.
+// Quando isso acontece, o navegador é aberto de novo e a cena roda mais uma vez, do zero.
 const PORTA_CDP = 9333;
-const perfil = mkdtempSync(join(tmpdir(), "palco-edge-"));
-const nav = spawn(navegador, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
-  `--remote-debugging-port=${PORTA_CDP}`, `--user-data-dir=${perfil}`, "about:blank"], { stdio: "ignore" });
-let alvo = null;
-for (let i = 0; i < 50 && !alvo; i++) {
-  await espera(200);
-  try { alvo = (await (await fetch(`http://127.0.0.1:${PORTA_CDP}/json/list`)).json()).find((t) => t.type === "page"); } catch { /* ainda abrindo */ }
-}
-if (!alvo) throw new Error("o navegador não abriu a porta de depuração");
-const ws = new WebSocket(alvo.webSocketDebuggerUrl);
-await new Promise((ok, falha) => { ws.onopen = ok; ws.onerror = falha; });
-let nId = 0;
+let nav = null, ws = null, perfil = null, nId = 0;
 const pendentes = new Map();
 const dialogos = [];
-ws.onmessage = (m) => {
-  const d = JSON.parse(m.data);
-  // Uma janela do navegador (alert/confirm) trava a página: registra e fecha, para a cena falhar em vez de travar.
-  if (d.method === "Page.javascriptDialogOpening") { dialogos.push(d.params.message); ws.send(JSON.stringify({ id: ++nId, method: "Page.handleJavaScriptDialog", params: { accept: false } })); return; }
-  if (d.id && pendentes.has(d.id)) { const p = pendentes.get(d.id); pendentes.delete(d.id); clearTimeout(p.relogio); d.error ? p.falha(new Error(d.error.message)) : p.ok(d.result); }
-};
 const cdp = (method, params = {}) => new Promise((ok, falha) => {
   const id = ++nId;
   const relogio = setTimeout(() => { pendentes.delete(id); falha(new Error(method + " sem resposta em 20 s")); }, 20000);
   pendentes.set(id, { ok, falha, relogio }); ws.send(JSON.stringify({ id, method, params }));
 });
-await cdp("Page.enable"); await cdp("Runtime.enable");
-await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "window.__erros=[];addEventListener('error',e=>window.__erros.push(e.message));addEventListener('unhandledrejection',e=>window.__erros.push(String(e.reason)))" });
+async function abrirNavegador() {
+  perfil = mkdtempSync(join(tmpdir(), "palco-edge-"));
+  nav = spawn(navegador, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+    `--remote-debugging-port=${PORTA_CDP}`, `--user-data-dir=${perfil}`, "about:blank"], { stdio: "ignore" });
+  let alvo = null;
+  for (let i = 0; i < 50 && !alvo; i++) {
+    await espera(200);
+    try { alvo = (await (await fetch(`http://127.0.0.1:${PORTA_CDP}/json/list`)).json()).find((t) => t.type === "page"); } catch { /* ainda abrindo */ }
+  }
+  if (!alvo) throw new Error("o navegador não abriu a porta de depuração");
+  ws = new WebSocket(alvo.webSocketDebuggerUrl);
+  await new Promise((ok, falha) => { ws.onopen = ok; ws.onerror = falha; });
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    // Uma janela do navegador (alert/confirm) trava a página: registra e fecha, para a cena falhar em vez de travar.
+    if (d.method === "Page.javascriptDialogOpening") { dialogos.push(d.params.message); ws.send(JSON.stringify({ id: ++nId, method: "Page.handleJavaScriptDialog", params: { accept: false } })); return; }
+    if (d.id && pendentes.has(d.id)) { const p = pendentes.get(d.id); pendentes.delete(d.id); clearTimeout(p.relogio); d.error ? p.falha(new Error(d.error.message)) : p.ok(d.result); }
+  };
+  await cdp("Page.enable"); await cdp("Runtime.enable");
+  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "window.__erros=[];addEventListener('error',e=>window.__erros.push(e.message));addEventListener('unhandledrejection',e=>window.__erros.push(String(e.reason)))" });
+}
+async function fecharNavegador() {
+  for (const [, x] of pendentes) clearTimeout(x.relogio);
+  pendentes.clear();
+  try { ws.close(); } catch { /* já fechado */ }
+  try { nav.kill(); } catch { /* já saiu */ }
+  await espera(800);
+  try { rmSync(perfil, { recursive: true, force: true }); } catch { /* o Edge às vezes segura o perfil por um instante */ }
+}
+await abrirNavegador();
 
 const p = {
   async ir(url, { largura, altura, celular }) {
@@ -182,21 +195,31 @@ for (const [nome, passos, op = {}] of CENAS) {
   if (so && !nome.includes(so)) continue;
   for (const [tam, medida] of TAMANHOS) {
     if (op.soComputador && tam === "cel") continue;
-    const palco = criarPalco();
-    if (!op.vazio) await semear(palco);
-    const srv = await servir(palco, ++porta);
-    try {
-      dialogos.length = 0;
-      await p.ir(`http://127.0.0.1:${porta}/#inicio`, medida);
-      if (testar) console.log(`# ${nome} (${tam})`);
-      await passos();
-      conferir(!dialogos.length, "nenhuma janela do navegador apareceu" + (dialogos.length ? ": " + dialogos.join(" | ") : ""));
-      await p.foto(`${nome}-${tam}`);
-    } catch (e) { console.log(`FALHOU: ${nome} (${tam}) quebrou: ${e.message}`); falhas++; }
-    srv.close();
+    for (let tentativa = 1; tentativa <= 2; tentativa++) {
+      const palco = criarPalco();
+      if (!op.vazio) await semear(palco);
+      const srv = await servir(palco, ++porta);
+      const antes = falhas;
+      let travou = false;
+      try {
+        dialogos.length = 0;
+        await p.ir(`http://127.0.0.1:${porta}/#inicio`, medida);
+        if (testar) console.log(`# ${nome} (${tam})` + (tentativa > 1 ? " de novo, com o navegador aberto outra vez" : ""));
+        await passos();
+        conferir(!dialogos.length, "nenhuma janela do navegador apareceu" + (dialogos.length ? ": " + dialogos.join(" | ") : ""));
+        await p.foto(`${nome}-${tam}`);
+      } catch (e) {
+        travou = /sem resposta/.test(e.message) && tentativa === 1;
+        if (!travou) { console.log(`FALHOU: ${nome} (${tam}) quebrou: ${e.message}`); falhas++; }
+      }
+      srv.close();
+      if (!travou) break;
+      console.log(`# o navegador parou de responder em ${nome} (${tam}); abrindo de novo`);
+      falhas = antes;
+      await fecharNavegador(); await abrirNavegador();
+    }
   }
 }
-ws.close(); nav.kill();
-try { rmSync(perfil, { recursive: true, force: true }); } catch { /* o Edge às vezes segura o perfil por um instante */ }
+await fecharNavegador();
 console.log(testar ? (falhas ? `${falhas} falha(s)` : "tudo certo") : "fotos em " + saida);
 process.exit(falhas ? 1 : 0);
