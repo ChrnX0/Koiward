@@ -195,6 +195,9 @@ const CENAS = [
   ["19-desdobramento", async () => { await p.js("location.hash='ativo-petr4'"); await espera(1800);
     await p.js("document.querySelector('[data-open=desd]').click()"); await espera(600);
     conferir((await p.js("return document.getElementById('sht')?.textContent||''")).startsWith("Desdobramento ou grupamento de PETR4"), "o botão abre a folha de verdade");
+    await p.js("document.querySelector('#shp .btn.pri').click()"); await espera(400);
+    conferir((await p.js("return document.querySelector('#shp .kw-dica.erro')?.textContent||''")).includes("data ex"), "sem a data ex, a folha pede a data (não supõe hoje)");
+    await p.js("const d=document.querySelector('#shp input[type=date]');d.value='2026-06-01';d.dispatchEvent(new Event('input',{bubbles:true}))");
     await p.js("document.querySelector('#shp .btn.pri').click()"); await espera(1800);
     conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("Agora você tem 200"), "100 PETR4 com desdobramento de 1 para 2 viram 200, com Desfazer");
     const l = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos?ativo=PETR4');return JSON.stringify(r.lancamentos.map(x=>[x.quantidade,x.preco]))");
