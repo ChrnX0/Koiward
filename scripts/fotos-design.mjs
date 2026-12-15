@@ -56,7 +56,7 @@ const p = {
     await cdp("Emulation.setDeviceMetricsOverride", { width: largura, height: altura, deviceScaleFactor: celular ? 2 : 1, mobile: !!celular });
     await cdp("Emulation.setTouchEmulationEnabled", celular ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
     await cdp("Emulation.setFocusEmulationEnabled", { enabled: true }); // sem janela, a página não recebe foco sozinha
-    await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: esquema }, { name: "prefers-reduced-motion", value: "reduce" }] });
+    await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: esquema }, { name: "prefers-reduced-motion", value: args.includes("--movimento") ? "no-preference" : "reduce" }] });
     await cdp("Page.navigate", { url });
     await espera(1800);
   },
