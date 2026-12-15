@@ -114,10 +114,16 @@ Inventário das 12 telas que outras frentes puseram no ar (comparador, carteira 
 - **Guardião**: a mensagem do convite leva um link que abre o Modo guardião com o código no campo (a pessoa confere o nome e aceita; nada é aceito sozinho). Quem convidou recebe um aviso no celular quando alguém aceita, sem nome nem e-mail na tela travada.
 - **Estresse** lembra o último cenário neste aparelho, só para a mesma conta. **Filtro** ganhou atalhos que preenchem critérios com números redondos.
 
+## Rodada 14 (15/12, manhã): feriados no DARF e o fim do levantamento
+
+- **Vencimento do DARF com feriados**: o último dia útil agora pula os feriados nacionais e os dias sem banco (31/12, Carnaval, Sexta-feira da Paixão, Corpus Christi). Conferido na Agenda Tributária da Receita: o DARF de novembro de 2026 vence em 30/12/2026, não em 31/12.
+- **Comparador**: atalhos com as empresas do mesmo setor na base da CVM (as de maior receita primeiro); um toque põe na comparação.
+- **Calendário**: cada data leva aonde se age: "Abrir PETR4" para data-com, provento e resultado; "Ver o DARF", "Ver a renda fixa" e "Ver a declaração" para os quadros da Carteira.
+- **Filtro**: em cada linha, "+ Favoritas" (com Desfazer, como nas listas) e "Comparar"; com duas ou três marcadas, "Comparar N" abre a página da primeira já com as outras no gráfico.
+
 ## Ainda falta (do inventário de 15/12)
 
-- Comparador: chips do mesmo setor. Calendário: ações em cada item. Filtro: "+ Lista" e "Comparar" na linha.
-- Aporte: atalho "usar o caixa" ficou de fora de propósito: o caixa já está na carteira, e a sugestão trataria o dinheiro como novo (diria para pôr parte dele de volta no caixa).
+- Nada do levantamento de 15/12. Ficou de fora de propósito o atalho "usar o caixa" no aporte (a conta trataria o caixa como dinheiro novo).
 
 ---
 

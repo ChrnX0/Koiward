@@ -283,7 +283,7 @@
       const r = p && (p.estado === "previsto" ? p : p.seguinte);
       if (!r || r.prazo > ate) continue;
       ev.push({
-        data: r.prazo, tipo: "resultado", valor: null,
+        data: r.prazo, tipo: "resultado", valor: null, ativo: codigos[0],
         titulo: "Prazo do resultado: " + codigos.join(", "),
         detalhe: e.n + ": último dia que a CVM dá para o " + nomeResultado(r) + ". A empresa pode entregar antes.",
         chave: "resultado-" + cnpj.replace(/\D/g, "") + "-" + r.periodo,

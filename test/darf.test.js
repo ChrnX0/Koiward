@@ -83,11 +83,11 @@ test("correções da revisão: lembrete de 3 dias não sai atrasado; lançamento
   await pedir("POST", "/api/lancamentos", { ...L[0], data: "2026-09-01" });
   assert.equal(alarme, null);
   const venda = await pedir("POST", "/api/lancamentos", { ...L[1], data: "2026-11-02" }); // sem abrir o quadro do imposto
-  assert.equal(new Date(alarme).toISOString(), "2026-12-28T13:00:00.000Z"); // DARF de nov vence 31/12
-  // Chega atrasado (dia 29 de manhã): o de 3 dias não sai; o do dia sai no dia.
-  agora = Date.UTC(2026, 11, 29, 7); await co.alarm();
+  assert.equal(new Date(alarme).toISOString(), "2026-12-27T13:00:00.000Z"); // DARF de nov vence 30/12 (31/12 não é dia útil)
+  // Chega atrasado (dia 28 de manhã): o de 3 dias não sai; o do dia sai no dia.
+  agora = Date.UTC(2026, 11, 28, 7); await co.alarm();
   assert.equal((await pedir("GET", "/api/avisos")).json.avisos.length, 0);
-  agora = Date.UTC(2026, 11, 31, 13, 5); await co.alarm();
+  agora = Date.UTC(2026, 11, 30, 13, 5); await co.alarm();
   let av = (await pedir("GET", "/api/avisos")).json.avisos;
   assert.equal(av.length, 1); assert.match(av[0].texto, /vence hoje/);
   // Some e volta: não repete.

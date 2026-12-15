@@ -349,3 +349,10 @@ Pedido do coordenador para a rodada da madrugada: para cada item barrado por lic
 - **Aviso de aceite sem nome.** Motivo: o aviso aparece na tela travada; quem é aparece só dentro do app.
 - **Sem o atalho "usar o caixa" no aporte.** Motivo: a conta do aporte trata o valor como dinheiro novo; com o caixa, sugeriria pôr parte dele de volta no caixa.
 - **Atalhos do filtro com nome do critério** ("ROE de 15% ou mais"), nunca adjetivo ("boas empresas"). Motivo: preencher número não é recomendação; chamar de "boa" seria.
+
+## Sem esforço, rodada 14 (15/12, manhã)
+
+- **Dia útil do DARF = dia com expediente bancário no país.** Conferido em três datas da Agenda Tributária da Receita: 31/12/2026 (o DARF 6015 de novembro vence em 30/12), Sexta-feira da Paixão (o de fevereiro de 2024 venceu em 28/03/2024) e Corpus Christi (o de abril de 2018 venceu em 30/05/2018). Carnaval entra pelo calendário dos bancos; não achei um mês em que ele caísse no último dia útil para conferir. Feriados estaduais e municipais ficam fora: dependem de onde a pessoa paga.
+- **Páscoa calculada (algoritmo de Meeus/Jones/Butcher)**, sem tabela que envelhece. Consciência Negra nacional só desde 2024 (Lei 14.759/2023).
+- **Atalhos de setor no comparador pelo setor declarado à CVM**, maiores receitas primeiro. Motivo: é o dado aberto que o app já tem; não é sugestão de compra.
+- **"+ Favoritas" no filtro usa o mesmo toque das listas.** Motivo: um caminho só para guardar ativo em lista, com o Desfazer que já existe.
