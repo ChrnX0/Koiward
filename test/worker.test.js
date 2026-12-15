@@ -255,3 +255,16 @@ test("lançamentos de uma pessoa não aparecem para outra", async () => {
   assert.deepEqual((await chamar(amb, "GET", "/api/lancamentos", undefined, outro)).json.lancamentos, []);
   assert.equal((await chamar(amb, "DELETE", `/api/lancamentos/${id}`, undefined, outro)).status, 404);
 });
+
+test("IA da pessoa: estado sem a chave, tirar apaga, e pela conexão de IA (MCP) não se troca nem se tira", async () => {
+  const amb = ambiente();
+  assert.deepEqual((await chamar(amb, "GET", "/api/ia")).json.ia, null);
+  await chamar(amb, "POST", "/api/ia", { provedor: "gemini", modelo: "modelo-de-teste", chave: "AIza-da-ana" });
+  const e = (await chamar(amb, "GET", "/api/ia")).json;
+  assert.deepEqual(e.ia, { provedor: "gemini", modelo: "modelo-de-teste" });
+  assert.ok(!JSON.stringify(e).includes("AIza-da-ana"));
+  assert.equal((await chamar(amb, "POST", "/api/ia", { provedor: "gemini", modelo: "a b", chave: "k" })).status, 400);
+  assert.equal((await chamar(amb, "POST", "/api/ia", { provedor: "gemini", modelo: "m", chave: "   " })).status, 400);
+  assert.equal((await chamar(amb, "DELETE", "/api/ia")).status, 200);
+  assert.equal((await chamar(amb, "GET", "/api/ia")).json.ia, null);
+});

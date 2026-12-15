@@ -102,7 +102,9 @@ Emolumentos 0,25`;
 const CENAS = [
   ["01-lancar-abre", async () => { await abrirFolha("lanc"); }],
   ["02-lancar-digitando-petro", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); conferir((await texto(".kw-ac:not([hidden]) .kw-op .tk")).startsWith("PETR4"), "digitar 'petro' sugere PETR4 primeiro"); }],
-  ["03-lancar-escolheu-petr4", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); await p.tecla("Enter"); await espera(700);
+  ["03-lancar-escolheu-petr4", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); await p.tecla("Enter");
+    // a cotação chega pela rede do palco: espera até 3 s
+    await p.js("for(let i=0;i<30&&document.getElementById('fp')?.value!=='38,55';i++)await new Promise(r=>setTimeout(r,100))");
     conferir(await valor("#ftk") === "PETR4", "Enter escolhe PETR4"); conferir(await valor("#fp") === "38,55", "preço vem da cotação (38,55)"); await espera(300);
     conferir(await p.js("return document.activeElement?.id") === "fq", "o cursor pula para a quantidade"); }],
   ["04-lancar-frase", async () => { await abrirFolha("lanc"); await focar("#nl"); await p.escrever("comprei 100 itub4 a 30,10 ontem"); await espera(400);
@@ -144,6 +146,31 @@ const CENAS = [
     await p.escrever("Viagem"); await p.tecla("Enter"); await p.escrever("20.000"); await p.tecla("Enter"); await p.tecla("Enter"); await p.escrever("500"); await p.tecla("Enter"); await p.tecla("Enter"); await espera(1200);
     const t = await p.js("return document.getElementById('toast')?.textContent||''");
     conferir(t.includes("Meta criada"), "Enter vai de campo em campo e cria a meta (" + t + ")"); }],
+  ["15-venda-simulada", async () => { await abrirFolha("lanc", "WEGE3"); await espera(700);
+    await p.js(`document.querySelector('[data-tp="v"]').click()`); await focar("#fq"); await p.escrever("20"); await espera(1800);
+    const t = await p.js("return document.getElementById('prev-ir')?.textContent||''");
+    conferir(t.includes("Sobra para você"), "a prévia da venda vem do motor (" + t.slice(0, 60) + ")");
+    conferir(!(await p.js("return document.getElementById('prev')?.textContent||''")).includes("14.300"), "a prévia não usa as vendas de exemplo"); }],
+  ["16-alerta-honesto", async () => { await abrirFolha("newalert", "PETR4"); await espera(600);
+    conferir(await p.js("return [...document.querySelectorAll('#alk .chip')].filter(c=>c.offsetParent).length") === 2, "só os dois tipos de alerta que o motor guarda");
+    conferir(await p.js("return !document.getElementById('alu').closest('.sw').offsetParent && !document.getElementById('alm').offsetParent"), "Urgente e Motivo não aparecem");
+    conferir((await p.js("return document.getElementById('alp')?.textContent||''")).includes("confere a cada 15 minutos"), "a prévia diz o que o alerta faz de verdade"); }],
+  ["17-primeiro-uso", async () => { await espera(800);
+    const t0 = await p.js("return document.getElementById('main')?.textContent||document.body.textContent");
+    conferir(t0.includes("Colar a chave") && !t0.includes("Alpaca"), "primeiro uso: chave da brapi de verdade, sem fonte de exemplo");
+    const prox = () => p.js("document.querySelector('.obnav .btn.pri').click();await new Promise(r=>setTimeout(r,400))");
+    await prox(); await focar("#obq"); await p.escrever("petro"); await espera(400);
+    await p.js("document.querySelector('[data-pick=PETR4]').click()"); await prox();
+    await p.js("document.querySelector('[data-have=PETR4]').click();await new Promise(r=>setTimeout(r,300))");
+    conferir(await valor("[data-hp=PETR4]") === "", "o preço médio começa vazio (não usa o de hoje)");
+    await focar("[data-hq=PETR4]"); await p.escrever("100"); await focar("[data-hp=PETR4]"); await p.escrever("30,00");
+    await p.js("const d=document.getElementById('obdesde');d.value='2025-03';d.dispatchEvent(new Event('input',{bubbles:true}))"); await prox();
+    conferir((await p.js("return document.body.textContent")).includes("PETR4 ficar abaixo de R$ 27,00"), "o alerta sugerido é um preço que o motor guarda");
+    await prox(); await p.js("document.querySelector('[data-obdone]').click()"); await espera(2500);
+    const toastT = await p.js("return document.getElementById('toast')?.textContent||''");
+    conferir(toastT.includes("1 posição lançada") && toastT.includes("1 alerta ligado"), "concluir lança a posição e liga o alerta (" + toastT + ")");
+    const l = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos');return JSON.stringify(r.lancamentos.map(x=>[x.ativo,x.data,x.preco]))");
+    conferir(l.includes('["PETR4","2025-03-01",30]'), "a posição entra com o mês e o preço médio que a pessoa disse (" + l + ")"); }, { vazio: true }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];
@@ -156,7 +183,7 @@ for (const [nome, passos, op = {}] of CENAS) {
   for (const [tam, medida] of TAMANHOS) {
     if (op.soComputador && tam === "cel") continue;
     const palco = criarPalco();
-    await semear(palco);
+    if (!op.vazio) await semear(palco);
     const srv = await servir(palco, ++porta);
     try {
       dialogos.length = 0;

@@ -90,6 +90,12 @@ export class Coordenador {
       try { this.sql.exec(`SELECT carteira FROM ${t} LIMIT 0`); }
       catch { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN carteira TEXT NOT NULL DEFAULT 'principal'`); } // só falta em banco antigo
     }
+    // Notas (a razão de cada compra ou venda) ganharam revisão: "continua valendo" ou "mudou".
+    // Coluna a coluna: se uma migração parar no meio, a próxima abertura completa o que faltou.
+    for (const [col, def] of [["estado", "TEXT NOT NULL DEFAULT 'ativa'"], ["revista", "TEXT"], ["tipo", "TEXT"], ["lancamento", "INTEGER"]]) {
+      try { this.sql.exec(`SELECT ${col} FROM notas LIMIT 0`); }
+      catch { this.sql.exec(`ALTER TABLE notas ADD COLUMN ${col} ${def}`); }
+    }
     // LCD e LH passaram a ser isentas por padrão em 15/12/2026; corrige as cadastradas antes disso.
     this.sql.exec("UPDATE renda_fixa SET isento = 1 WHERE tipo IN ('lcd', 'lh') AND isento = 0 AND criada < ?", Date.UTC(2026, 11, 15, 6));
     this.uid = this.sql.exec("SELECT uid FROM dono").toArray()[0]?.uid ?? null;
@@ -195,6 +201,8 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/fontes/testar") return this.testarFonte(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/fontes\/([a-z0-9-]{1,60})$/))) return this.tirarFonte(m[1]);
     if (metodo === "POST" && p === "/api/ia") return this.salvarIA(corpo);
+    if (metodo === "GET" && p === "/api/ia") return this.estadoIA();
+    if (metodo === "DELETE" && p === "/api/ia") return this.tirarIA();
     if (metodo === "GET" && p === "/api/alertas") return { alertas: this.listarAlertas() };
     if (metodo === "POST" && p === "/api/alertas") return this.criarAlerta(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/alertas\/([^/]+)$/))) { this.motor().alertas.apagar(decodeURIComponent(m[1])); return { ok: true }; }
@@ -220,6 +228,10 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/ir") return this.imposto();
     if (metodo === "POST" && p === "/api/darf/pago") return this.marcarDarf(corpo);
     if (metodo === "POST" && p === "/api/simular-venda") return this.simular(corpo);
+    if (metodo === "GET" && p === "/api/notas") return { notas: this.listarNotas(url.searchParams.get("ativo")) };
+    if (metodo === "POST" && p === "/api/notas") return this.criarNota(corpo);
+    if (metodo === "PATCH" && (m = p.match(/^\/api\/notas\/(\d{1,12})$/))) return this.reverNota(Number(m[1]), corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/notas\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM notas WHERE id = ?", Number(m[1])); return { ok: true }; }
     if (metodo === "GET" && p === "/api/calendario") return this.calendario();
     if (metodo === "GET" && p === "/api/taxas") return this.taxas(url.searchParams.get("valores"));
     if (metodo === "POST" && p === "/api/taxas/anual") return this.custoAnual(corpo);
@@ -335,11 +347,27 @@ export class Coordenador {
   }
 
   async salvarIA({ provedor, modelo, chave } = {}) {
+    if (this.concessao) throw erro(403, "a chave de IA só é trocada pelo próprio app");
     if (provedor !== "anthropic" && !PROVEDORES_COMPATIVEIS[provedor]) throw erro(400, "provedor não aceito");
-    if (!modelo || !chave) throw erro(400, "modelo e chave obrigatórios");
-    const cifrada = await cifrar(String(chave), { segredoDoWorker: this.env.SEGREDO_COFRE, uid: this.uid, contexto: "ia" });
+    const k = String(chave ?? "").trim();
+    if (!modelo || !k) throw erro(400, "modelo e chave obrigatórios");
+    if (!/^[A-Za-z0-9._:\/-]{1,80}$/.test(String(modelo))) throw erro(400, "nome de modelo inválido");
+    if (k.length > 400 || /\s/.test(k)) throw erro(400, "chave inválida");
+    const cifrada = await cifrar(k, { segredoDoWorker: this.env.SEGREDO_COFRE, uid: this.uid, contexto: "ia" });
     this.sql.exec("INSERT INTO ia_pessoa (id, provedor, modelo, chave) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET provedor = excluded.provedor, modelo = excluded.modelo, chave = excluded.chave",
       provedor, String(modelo), cifrada);
+    return { ok: true };
+  }
+
+  /** Qual IA a pessoa ligou, sem a chave (ela nunca volta para a tela). */
+  estadoIA() {
+    const l = this.sql.exec("SELECT provedor, modelo FROM ia_pessoa WHERE id = 1").toArray()[0];
+    return { ia: l ? { provedor: l.provedor, modelo: l.modelo } : null, reserva: !!(this.env.AI && this.env.MODELO_RESERVA) };
+  }
+
+  tirarIA() {
+    if (this.concessao) throw erro(403, "a chave de IA só é tirada pelo próprio app");
+    this.sql.exec("DELETE FROM ia_pessoa WHERE id = 1");
     return { ok: true };
   }
 
@@ -539,7 +567,45 @@ export class Coordenador {
       alertas: this.listarAlertas(),
       listas: this.listarListas(),
       taxasAnuais: this.sql.exec("SELECT ativo, pct FROM custos_anuais ORDER BY ativo").toArray(),
+      notas: this.listarNotas(),
     };
+  }
+
+  // ---------- razões (notas do ativo) ----------
+  /** As razões que a pessoa anotou, da mais nova para a mais antiga. */
+  listarNotas(ativo) {
+    // "data" é a da operação (ou a que o app conectado disse); "anotadaEm" é o dia em que a razão foi
+    // escrita, que conta os 90 dias da revisão. O limite de 2.000 notas vale na criação.
+    const campos = "SELECT id, ativo, texto, data, origem, criado_em AS criadaEm, estado, revista, tipo FROM notas";
+    const lista = ativo
+      ? this.sql.exec(campos + " WHERE ativo = ? ORDER BY criado_em DESC, id DESC", String(ativo).toUpperCase()).toArray()
+      : this.sql.exec(campos + " ORDER BY criado_em DESC, id DESC").toArray();
+    const diaBr = (ms) => new Date(ms - 3 * 60 * 60 * SEG).toISOString().slice(0, 10);
+    // A origem de um app conectado não vai para a tela pelo nome que o app escolheu.
+    return lista.map((n) => ({ ...n, anotadaEm: diaBr(n.criadaEm), origem: String(n.origem).startsWith("mcp:") ? "app conectado" : n.origem }));
+  }
+
+  cabeNota() {
+    return this.sql.exec("SELECT COUNT(*) AS n FROM notas").one().n < 2000;
+  }
+
+  criarNota(corpo) {
+    const ativo = String(corpo?.ativo ?? "").trim().toUpperCase(), texto = limparRazao(corpo?.texto);
+    if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
+    if (!texto) throw erro(400, "escreva a razão");
+    if (typeof corpo.texto === "string" && [...corpo.texto.trim()].length > 280) throw erro(400, "a razão passa de 280 letras");
+    if (!this.cabeNota()) throw erro(400, "limite de 2.000 notas");
+    this.sql.exec("INSERT INTO notas (ativo, texto, data, origem, criado_em) VALUES (?, ?, ?, ?, ?)", ativo, texto, this.hojeBr(), "app", this.agora());
+    return { ok: true, id: this.sql.exec("SELECT last_insert_rowid() AS id").one().id };
+  }
+
+  /** "Continua valendo" marca a revisão de hoje (a próxima é daqui a 90 dias); "mudou" encerra a razão. */
+  reverNota(id, corpo) {
+    const estado = corpo?.estado;
+    if (!["ativa", "mudou"].includes(estado)) throw erro(400, "estado deve ser ativa ou mudou");
+    if (!this.sql.exec("SELECT 1 FROM notas WHERE id = ?", id).toArray().length) throw erro(404, "nota não encontrada");
+    this.sql.exec("UPDATE notas SET estado = ?, revista = ? WHERE id = ?", estado, this.hojeBr(), id);
+    return { ok: true };
   }
 
   // ---------- espelho das decisões ----------
@@ -1020,7 +1086,7 @@ export class Coordenador {
   }
 
   /** Lança uma operação já feita e recalcula a posição (preço médio ponderado). */
-  lancar({ ativo, tipo, quantidade, preco, data, taxas = 0, moeda = "BRL", carteira = "principal" } = {}, origem) {
+  lancar({ ativo, tipo, quantidade, preco, data, taxas = 0, moeda = "BRL", carteira = "principal", razao } = {}, origem) {
     ativo = String(ativo ?? "").toUpperCase();
     carteira = this.carteiraValida(carteira);
     if (!ATIVO.test(ativo)) throw erro(400, "código de ativo inválido");
@@ -1035,6 +1101,9 @@ export class Coordenador {
     this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira);
     // O id volta para o app poder oferecer "Desfazer" (apaga este lançamento e refaz a posição).
     const id = this.sql.exec("SELECT last_insert_rowid() AS id").toArray()[0]?.id;
+    // O "Por quê?" da folha de lançar vira uma nota do ativo, que volta na revisão de 90 dias e no freio da venda.
+    const texto = limparRazao(razao);
+    if (texto && this.cabeNota()) this.sql.exec("INSERT INTO notas (ativo, texto, data, origem, criado_em, tipo, lancamento) VALUES (?, ?, ?, ?, ?, ?, ?)", ativo, texto, data, origem, this.agora(), tipo, id);
     this.sql.exec("INSERT INTO posicoes (ativo, quantidade, preco_medio, moeda) VALUES (?, ?, ?, ?) ON CONFLICT(ativo) DO UPDATE SET quantidade = excluded.quantidade, preco_medio = excluded.preco_medio, moeda = excluded.moeda", ativo, q, pm, moeda);
     return { ok: true, id, ativo, quantidade: q, precoMedio: pm };
   }
@@ -1293,7 +1362,8 @@ export class Coordenador {
   async simular(corpo) {
     const ativo = String(corpo?.ativo ?? "").trim().toUpperCase();
     if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
-    const hoje = this.hojeBr();
+    // A folha Lançar manda a data escolhida (uma venda de ontem cai no mês de ontem); sem data ou no futuro, vale hoje.
+    const hoje = /^\d{4}-\d{2}-\d{2}$/.test(String(corpo?.data ?? "")) && String(corpo.data) <= this.hojeBr() ? String(corpo.data) : this.hojeBr();
     const lancamentos = this.listarLancamentos();
     const venda = { ativo, quantidade: Number(corpo.quantidade), preco: Number(corpo.preco), taxas: corpo.taxas == null ? 0 : Number(corpo.taxas), data: hoje };
     const ptax = await this.ptaxDas([...lancamentos, { moeda: lancamentos.find((l) => l.ativo === ativo)?.moeda ?? "BRL", data: hoje }]);
@@ -1471,6 +1541,7 @@ export class Coordenador {
     const resto = this.listarLancamentos(l.ativo).filter((x) => x.id !== id);
     const pos = this.refazerPosicao(resto); // confere antes de apagar
     this.sql.exec("DELETE FROM lancamentos WHERE id = ?", id);
+    this.sql.exec("DELETE FROM notas WHERE lancamento = ?", id); // a razão escrita junto sai com ele
     this.gravarPosicao(l.ativo, pos);
     return { ok: true, ativo: l.ativo, quantidade: pos.quantidade, precoMedio: pos.precoMedio };
   }
@@ -1488,6 +1559,7 @@ export class Coordenador {
       .sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id));
     const pos = this.refazerPosicao(todos); // confere antes de gravar
     this.sql.exec("UPDATE lancamentos SET tipo = ?, quantidade = ?, preco = ?, data = ?, taxas = ?, carteira = ? WHERE id = ?", novo.tipo, novo.quantidade, novo.preco, novo.data, novo.taxas, novo.carteira, id);
+    this.sql.exec("UPDATE notas SET tipo = ?, data = ? WHERE lancamento = ?", novo.tipo, novo.data, id);
     this.gravarPosicao(l.ativo, pos);
     return { ok: true, ativo: l.ativo, quantidade: pos.quantidade, precoMedio: pos.precoMedio };
   }
@@ -1651,12 +1723,22 @@ export class Coordenador {
     const d = p.dados;
     if (p.tipo === "criar_alerta") return { ok: true, estado: "confirmado", ...(await this.criarAlerta(d)) };
     if (p.tipo === "anotar") {
-      this.sql.exec("INSERT INTO notas (ativo, texto, data, origem, criado_em) VALUES (?, ?, ?, ?, ?)", String(d.ativo).toUpperCase(), d.texto, d.data ?? null, `mcp:${p.origem}`, this.agora());
+      const texto = limparRazao(d.texto);
+      if (!texto) throw erro(400, "nota vazia");
+      if (!this.cabeNota()) throw erro(400, "limite de 2.000 notas");
+      this.sql.exec("INSERT INTO notas (ativo, texto, data, origem, criado_em) VALUES (?, ?, ?, ?, ?)", String(d.ativo).toUpperCase(), texto, d.data ?? null, `mcp:${p.origem}`, this.agora());
       return { ok: true, estado: "confirmado" };
     }
     if (p.tipo === "lancar_operacao") return this.eDepois({ ok: true, estado: "confirmado", ...this.lancar(d, `mcp:${p.origem}`) });
     throw erro(400, "tipo de pedido desconhecido");
   }
+}
+
+/** Razão escrita pela pessoa: uma linha, sem espaços sobrando, até 280 letras. Vazia vira null. */
+function limparRazao(v) {
+  if (typeof v !== "string") return null;
+  const t = v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+  return t ? [...t].slice(0, 280).join("") : null;
 }
 
 function erro(status, mensagem) {
