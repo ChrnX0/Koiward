@@ -215,7 +215,7 @@ details.sys[open] summary::after{content:"Esconder"}
 /* folhas */
 .sheet{position:fixed;inset:0;z-index:20;display:none;background:rgb(6 10 18/.55);align-items:end;justify-content:center}
 .sheet.open{display:flex}
-.panel{background:var(--s1);width:100%;max-width:560px;max-height:92dvh;overflow:auto;border-radius:24px 24px 0 0;padding:10px 20px calc(20px + env(safe-area-inset-bottom));box-shadow:var(--sh);animation:rise .22s cubic-bezier(.2,.8,.2,1)}
+.panel{background:var(--s1);width:100%;max-width:560px;max-height:92dvh;overflow:auto;overscroll-behavior:contain;border-radius:24px 24px 0 0;padding:10px 20px calc(20px + env(safe-area-inset-bottom));box-shadow:var(--sh);animation:rise .22s cubic-bezier(.2,.8,.2,1)}
 .panel::before{content:"";display:block;width:38px;height:4px;border-radius:2px;background:var(--s3);margin:0 auto 12px}
 @keyframes rise{from{transform:translateY(24px);opacity:.6}}
 .field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
