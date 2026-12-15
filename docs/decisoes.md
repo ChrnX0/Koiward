@@ -319,3 +319,8 @@ Pedido: "falta cor" valia para as telas além do Início. Só na paleta Lago.
 - **Troca de tela no computador**: a tela velha some em 0,2 s enquanto a nova entra com a entrada de sempre (View Transitions). Só em cliques nos links de tela; voltar e avançar do navegador ficam como antes. A revisão independente mostrou que, na primeira versão, a transição também pegava a troca de tema, "viajava" quando a página estava rolada e somava com a entrada; corrigido (o nome da transição só existe durante a troca de tela, o grupo não anima e o topo fica por cima).
 - **Lista vazia**: o koi pensando acima de "Nenhum ativo nesta lista."
 - **Campos sem estilo**: campos de texto que uma tela nova cria sem classe (ex.: o filtro de empresas da B3) ganham o mesmo desenho dos outros, em vez do cinza do navegador; caixas de marcar na cor da ação.
+
+### Rodada 6 do design (15/12): as telas novas desta noite no mesmo desenho
+- **Números da empresa, simulador, imposto e as outras telas novas** usam as classes do app, então já pegavam a cor e o movimento; o que faltava era o miúdo: os subtítulos dentro das seções ("Balanço em…", "Por ação", "Fatos relevantes") ficam na cor da tela, e cada número das grades ganha um traço fino na cor da tela à esquerda, para a leitura em colunas.
+- **Fatos relevantes** sem o sublinhado azul do navegador: título do fato em destaque e uma seta pequena dizendo que abre fora; sublinha ao passar o mouse.
+- **Escolher arquivo** (importar da B3) vira uma pílula como os outros botões, em vez do botão cinza do navegador.
