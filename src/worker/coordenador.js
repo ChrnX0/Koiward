@@ -227,7 +227,8 @@ export class Coordenador {
       // Vem só do objeto Social (às 18h05). O texto não leva ativo nem opinião: só quantas novidades e em quais círculos.
       const texto = String(corpo?.texto ?? "").slice(0, 200);
       if (!texto) throw erro(400, "sem texto");
-      this.sql.exec("INSERT INTO avisos (ts, texto) VALUES (?, ?)", this.agora(), texto);
+      // Não entra na tabela de avisos: ela é a dos alertas de preço, e a tela inicial diria
+      // "um alerta seu disparou". A novidade já está nos Círculos; aqui é só o toque no celular.
       await this.mandarPush({ titulo: texto, corpo: "Toque para abrir os Círculos.", url: "/#social" });
       return { ok: true };
     }
@@ -365,7 +366,7 @@ export class Coordenador {
           fetch: this.fetchExterno, agora: this.agora(),
         });
         if (r === "sumiu") this.sql.exec("DELETE FROM inscricoes_push WHERE endpoint = ?", l.endpoint);
-      } catch { /* o aviso continua em /api/avisos */ }
+      } catch { /* alertas de preço continuam em /api/avisos; o aviso social está nos Círculos */ }
     }
   }
 
