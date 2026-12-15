@@ -23,9 +23,20 @@ Feito:
 - **"Vigiar o dólar"** cria o alerta em USDBRL (antes ia como "USD", um código dos EUA). Alerta criado oferece Desfazer.
 - Contagem "Os N ativos que você acompanha" no modo real conta carteira e listas (antes contava tudo o que o app já tinha visto).
 
+## Rodada 2 (15/12): nenhuma janela do navegador
+
+Feito:
+- **As 16 janelas do navegador viraram folhas do app** (`KW.formulario` e `KW.confirmar`). Um teste garante que nenhuma volta.
+- **Lançar provento**: uma folha só (antes eram 4 perguntas em sequência), com busca de ativo, tipo que se marca sozinho (fundo imobiliário vira Rendimento), data de hoje, moeda pelo mercado e Desfazer pelo id que o motor devolve.
+- **Nova meta**: uma folha com sugestões de nome, prazo já em 5 anos (campo de mês), dicas fixas; Enter vai de campo em campo e cria.
+- **Corrigir lançamento**: agora corrige tipo, data, quantidade, preço, taxas e carteira (antes só quantidade e preço).
+- **Nova carteira**: nome e corretora com sugestões; renomear numa folha.
+- **Apagar sem perguntar, com Desfazer**: lançamento (volta pelo lote: o motor refaz a posição na ordem das datas e guarda a origem), provento, carteira vazia e meta. Meta com prazo vencido pergunta antes, porque o motor não recria meta vencida.
+- **Perguntas que sobraram são folhas claras**: importar extrato da B3 com uma pergunta só (importar e como separar as corretoras), DARFs pagos, proventos faltando, renda fixa, tirar chave.
+- **Detalhes**: o aviso com Desfazer fica 10 s e não some com o dedo ou o mouse em cima; o foco volta para o botão que abriu a folha; fechar a folha no meio do envio não perde o envio; dica fixa de um campo volta depois de um erro; escolhas funcionam com as setas.
+
 ## Próximas rodadas (na ordem)
 
-2. Folhas do app no lugar das 25 janelas do navegador (prompt, confirm, alert), com Desfazer onde o motor deixa: lançar provento, nova meta, nova carteira, corrigir lançamento, chave do CoinGecko, importar da B3.
 3. Ajustes > Fontes de verdade (colar, testar e salvar a chave da brapi e das outras fontes); a Agenda e a busca da B3 dependem disso.
 4. Novo alerta honesto: esconder ou ligar o que o motor ainda não guarda (canais, urgência, repetição, motivo).
 5. Primeiro uso: importar o extrato da B3 logo de cara, perguntar desde quando, criar no motor os alertas escolhidos, e o app sugerindo o próximo passo.

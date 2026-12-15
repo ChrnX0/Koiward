@@ -141,3 +141,11 @@ Pedido do Paulo: "facilidade em tudo... auto completar... o sistema tem q trabal
   - **Só compra e venda.** Dividendo, desdobramento, bonificação e transferência ficam de fora com o motivo por linha. Sem coluna de compra ou venda, a pessoa marca que entendeu que quantidade positiva vira compra.
   - **Conferência antes de importar:** resumo por ativo (unidades no fim e quanto comprou) para bater com o app de origem; preço × quantidade contra a coluna de total (diferença acima de 2% recusa a linha); várias colunas de taxa somadas; data no futuro recusada; até 5.000 operações por vez; arquivo até 5 MB.
   - **Revisão independente (15/12):** 24 achados, todos corrigidos antes de juntar, entre eles "1.000" lido como 1, notação científica, moeda da cripto e de códigos como BTC-USD, coluna de preço atual confundida com preço da operação, coluna Tipo com a categoria do ativo, data de liquidação no lugar da data da operação, arquivo em UTF-16 e linhas de rodapé.
+
+## 15/12/2026: rodada 2 do "sem esforço" (folhas no lugar das janelas do navegador)
+
+- **Apagar com Desfazer em vez de perguntar antes**, onde o motor consegue recriar igual. Por quê: a pergunta antes interrompe toda vez, e o Desfazer só custa algo quando a pessoa errou.
+- **Desfazer de lançamento volta pelo lote** (`/api/lancamentos/lote` com a origem e a carteira de antes). Por quê: o lançamento avulso soma na posição de agora; o lote refaz a posição na ordem das datas, que é o certo para uma venda antiga.
+- **Desfazer de provento lançado apaga pelo id** que o motor agora devolve (`ids`). Por quê: procurar por ativo, data e valor podia apagar um provento igual que já existia.
+- **Meta vencida pergunta antes** de apagar. Por quê: o motor só cria meta com prazo a partir do mês que vem, então não daria para desfazer.
+- **Aviso com Desfazer fica 10 s e pausa com o dedo ou o mouse em cima.** Por quê: 4,5 s não dava tempo de quem usa teclado ou leitor de tela chegar ao botão.
