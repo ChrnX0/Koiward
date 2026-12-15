@@ -7,7 +7,7 @@
 // Com --testar, cada cena confere o que a tela deveria mostrar e o script sai com erro se
 // algo falhar. Sem ele, só fotografa (serve para o "antes", com o código antigo).
 // Fala com o navegador pelo protocolo de depuração (CDP), com o WebSocket do próprio Node.
-import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
@@ -22,7 +22,9 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---------- navegador ----------
 // O Edge sem janela às vezes para de responder (nenhuma CPU, nenhuma resposta) no meio de uma cena.
 // Quando isso acontece, o navegador é aberto de novo e a cena roda mais uma vez, do zero.
-const PORTA_CDP = 9333;
+// Portas livres escolhidas pelo sistema: duas rodadas ao mesmo tempo (outra frente no mesmo Dell)
+// não falam com o navegador nem com o servidor uma da outra.
+let PORTA_CDP = 0;
 let nav = null, ws = null, perfil = null, nId = 0;
 const pendentes = new Map();
 const dialogos = [];
@@ -33,12 +35,16 @@ const cdp = (method, params = {}) => new Promise((ok, falha) => {
 });
 async function abrirNavegador() {
   perfil = mkdtempSync(join(tmpdir(), "palco-edge-"));
+  PORTA_CDP = 0;
   nav = spawn(navegador, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
-    `--remote-debugging-port=${PORTA_CDP}`, `--user-data-dir=${perfil}`, "about:blank"], { stdio: "ignore" });
+    `--remote-debugging-port=0`, `--user-data-dir=${perfil}`, "about:blank"], { stdio: "ignore" });
   let alvo = null;
   for (let i = 0; i < 50 && !alvo; i++) {
     await espera(200);
-    try { alvo = (await (await fetch(`http://127.0.0.1:${PORTA_CDP}/json/list`)).json()).find((t) => t.type === "page"); } catch { /* ainda abrindo */ }
+    try {
+      if (!PORTA_CDP) PORTA_CDP = Number(readFileSync(join(perfil, "DevToolsActivePort"), "utf8").split("\n")[0]) || 0;
+      if (PORTA_CDP) alvo = (await (await fetch(`http://127.0.0.1:${PORTA_CDP}/json/list`)).json()).find((t) => t.type === "page");
+    } catch { /* ainda abrindo */ }
   }
   if (!alvo) throw new Error("o navegador não abriu a porta de depuração");
   ws = new WebSocket(alvo.webSocketDebuggerUrl);
@@ -215,12 +221,30 @@ const CENAS = [
     conferir((await p.js("return document.body.textContent")).includes("PETR4 acima da sua faixa"), "quem sai da faixa aparece em Precisa de você");
     await p.js("location.hash='ativo-petr4'"); await espera(1500);
     conferir((await p.js("return document.body.textContent")).includes("acima da faixa"), "a página do ativo mostra o peso contra o alvo"); }],
+  ["21-extrato-compartilhado", async () => {
+    // O "Compartilhar" do celular manda o .xlsx por POST para /compartilhar; o sw.js guarda e abre a prévia.
+    const b64 = readFileSync(new URL("./fixtures/extrato-b3.xlsx", import.meta.url)).toString("base64");
+    const via = await p.js(`const pronto=await Promise.race([navigator.serviceWorker.ready.then(()=>1),new Promise(r=>setTimeout(()=>r(0),8000))]);if(!pronto)return 'sw não instalou';for(let i=0;i<30&&!navigator.serviceWorker.controller;i++)await new Promise(r=>setTimeout(r,200));
+      if(!navigator.serviceWorker.controller)return 'sem sw';const b=Uint8Array.from(atob('${b64}'),c=>c.charCodeAt(0));const fd=new FormData();
+      fd.append('extrato',new File([b],'Negociacao-2026.xlsx'));const r=await fetch('/compartilhar',{method:'POST',body:fd});return r.url`);
+    conferir(String(via).includes("compartilhado=1"), "o service worker recebe o arquivo e manda para a prévia (" + via + ")");
+    await p.js("location.href='/?compartilhado=1#carteira'"); await espera(3500);
+    const sht = await p.js("return document.getElementById('sht')?.textContent||''");
+    conferir(sht === "Importar 3 operações?", "o extrato compartilhado abre a prévia, sem importar sozinho (" + sht + ")");
+    const prev = await p.js("return document.getElementById('shp')?.textContent||''");
+    conferir(prev.includes("Compra VALE3") && prev.includes("Entram na carteira: VALE3."), "a prévia mostra as operações e quem entra na carteira (ITUB4 e WEGE3 já estavam)");
+    conferir(!(await p.js("return location.search")), "o endereço fica limpo depois de abrir");
+    await p.js("document.querySelector('[data-kwc=ok]').click()"); await espera(2500);
+    conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("3 operações importadas"), "importar dá o aviso com Desfazer");
+    await p.js("document.getElementById('undo').click()"); await espera(2500);
+    conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("Importação desfeita: 3 operações saíram"), "Desfazer tira a importação inteira");
+    const n = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos');return r.lancamentos.filter(x=>x.origem==='b3').length");
+    conferir(n === 0, "nenhum lançamento da importação ficou (" + n + ")"); }, { comSW: true }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];
 
 const TAMANHOS = [["pc", { largura: 1280, altura: 900 }], ["cel", { largura: 390, altura: 844, celular: true }]];
-let porta = 8810;
 const so = args.find((a) => a.startsWith("--so="))?.slice(5);
 for (const [nome, passos, op = {}] of CENAS) {
   if (so && !nome.includes(so)) continue;
@@ -229,7 +253,8 @@ for (const [nome, passos, op = {}] of CENAS) {
     for (let tentativa = 1; tentativa <= 2; tentativa++) {
       const palco = criarPalco();
       if (!op.vazio) await semear(palco);
-      const srv = await servir(palco, ++porta);
+      const srv = await servir(palco, 0, { comSW: !!op.comSW });
+      const porta = srv.address().port;
       const antes = falhas;
       let travou = false;
       try {

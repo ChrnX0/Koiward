@@ -199,6 +199,7 @@
       await lerListas();
       render();
       fotografar();
+      abrirCompartilhado();
       cotarFaltantes();
       oferecerAvisos();
       oferecerChaveCripto();
@@ -1120,6 +1121,31 @@
     entrada.value = "";
     if (arq) await importarArquivoB3(arq);
   });
+  // Extrato recebido pelo "Compartilhar" do celular: o sw.js guarda o arquivo e abre /?compartilhado=1.
+  // Aqui, já com a conta, ele sai da guarda e vira a mesma prévia de sempre; nada entra sem o toque em Importar.
+  let lendoCompartilhado = false;
+  async function abrirCompartilhado() {
+    if (lendoCompartilhado || !usuario || !ST.real || !("caches" in window)) return;
+    if (!new URLSearchParams(location.search).has("compartilhado")) return;
+    lendoCompartilhado = true;
+    try {
+      const c = await caches.open("koiward-compartilhado");
+      const r = await c.match("/compartilhado");
+      await c.delete("/compartilhado");
+      history.replaceState(null, "", location.pathname + (location.hash || "#carteira"));
+      // Só um arquivo que acabou de chegar (até 30 min): um antigo nunca aparece como se fosse novo.
+      if (!r || !(Date.now() - Number(r.headers.get("x-quando") || 0) < 30 * 60 * 1000)) { toast("O arquivo compartilhado não chegou. Tente de novo ou escolha o extrato na Carteira."); return; }
+      if (r.headers.get("x-grande")) { toast("O arquivo compartilhado passa de 10 MB. O extrato da B3 costuma ter bem menos: confira se é o arquivo certo."); return; }
+      const nome = decodeURIComponent(r.headers.get("x-nome") || "extrato.xlsx");
+      const corpo = await r.blob();
+      const cabeca = new Uint8Array(await corpo.slice(0, 4).arrayBuffer());
+      const ehXlsx = /\.xlsx$/i.test(nome) || /spreadsheetml/.test(r.headers.get("x-tipo") || "") || (cabeca[0] === 0x50 && cabeca[1] === 0x4b && cabeca[2] === 3 && cabeca[3] === 4);
+      if (!ehXlsx) { toast("Recebi " + nome + ", mas só leio o extrato da B3 em Excel (.xlsx)."); return; }
+      await importarArquivoB3(new File([corpo], /\.xlsx$/i.test(nome) ? nome : nome + ".xlsx"));
+    } catch (e) { toast("Não consegui abrir o arquivo compartilhado: " + e.message); }
+    finally { lendoCompartilhado = false; }
+  }
+
   async function importarArquivoB3(arq) {
     {
       try {
@@ -1134,16 +1160,31 @@
           (ignoradas.length ? " " + ignoradas.length + " linhas de opções, futuros ou termo ficam de fora." : "") +
           " O extrato não traz corretagem; as que já estiverem no Koiward não entram de novo.";
         const insts = [...new Set(lancamentos.map((l) => l.instituicao).filter(Boolean))];
+        // Prévia: as operações mais novas, como vão entrar, e quem é novo na carteira.
+        const esc = window.TW.esc;
+        const fmtQ = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 6 });
+        const fmtR = (v) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+        const recentes = lancamentos.slice().sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+        const novos = [...new Set(lancamentos.map((l) => l.ativo))].filter((t) => !POS[t]);
+        const html = '<table class="cmp money" style="margin:0 0 6px"><thead><tr><th>Operação</th><th>Data</th><th>Qtd.</th><th>Preço</th></tr></thead><tbody>' +
+          recentes.slice(0, 6).map((l) => "<tr><td>" + (l.tipo === "compra" ? "Compra" : "Venda") + " <b>" + esc(l.ativo) + "</b></td><td>" + esc(dataBr(l.data)) + "</td><td>" + esc(fmtQ(l.quantidade)) + "</td><td>" + esc(fmtR(l.preco)) + "</td></tr>").join("") +
+          "</tbody></table>" + (recentes.length > 6 ? '<p class="note" style="margin:0 0 10px">E mais ' + (recentes.length - 6) + " operações, até " + esc(dataBr(datas[0])) + ".</p>" : "") +
+          (novos.length ? '<p class="note" style="margin:0 0 14px">Entram na carteira: ' + esc(novos.slice(0, 8).join(", ")) + (novos.length > 8 ? " e mais " + (novos.length - 8) : "") + ".</p>" : '<p class="note" style="margin:0 0 14px">Nenhum ativo novo: todos já estão na carteira.</p>');
         // Uma pergunta só: importar e, se houver várias corretoras, como separar.
         const resp = await window.KW.confirmar(insts.length > 1
-          ? { titulo: "Importar " + lancamentos.length + " operações?", texto: resumo + "\n\nO extrato tem " + insts.length + " corretoras: " + insts.join(", ") + ".", botao: "Uma carteira por corretora", outro: "Tudo em " + nomeDaCarteira(carteiraDeLancar()) }
-          : { titulo: "Importar " + lancamentos.length + " operações?", texto: resumo, botao: "Importar " + lancamentos.length });
+          ? { titulo: "Importar " + lancamentos.length + " operações?", texto: resumo + "\n\nO extrato tem " + insts.length + " corretoras: " + insts.join(", ") + ".", html, botao: "Uma carteira por corretora", outro: "Tudo em " + nomeDaCarteira(carteiraDeLancar()) }
+          : { titulo: "Importar " + lancamentos.length + " operações?", texto: resumo, html, botao: "Importar " + lancamentos.length });
         if (!resp) return;
         const porInstituicao = insts.length > 1 && resp === "ok";
         const r = await api("POST", "/api/lancamentos/lote", { lancamentos, origem: "b3", carteira: carteiraDeLancar(), porInstituicao });
-        toast(r.importados + " operações importadas" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
+        const ids = r.ids || [];
         lancamentosDe.clear();
-        carregar();
+        // Carrega antes do aviso: um aviso do carregar (ex.: venda maior que as compras) não cobre o Desfazer.
+        try { await carregar(); } catch { /* o aviso sai mesmo assim */ }
+        toast(r.importados + (r.importados === 1 ? " operação importada" : " operações importadas") + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".", ids.length ? async () => {
+          try { const d = await api("POST", "/api/lancamentos/desfazer-lote", { ids }); toast("Importação desfeita: " + d.apagados + (d.apagados === 1 ? " operação saiu." : " operações saíram.")); lancamentosDe.clear(); carregar(); }
+          catch (e) { toast("Não consegui desfazer: " + e.message); }
+        } : null);
       } catch (e) { toast("Não consegui importar: " + e.message); }
     }
   }
@@ -1903,6 +1944,246 @@
     if (chegou && foco) anunciar(r && r.erro ? "Falhou o resumo." : "Resumo pronto.");
   }
 
+  // ---------- números da empresa e fatos relevantes (dados abertos da CVM) ----------
+  // Base pública (app/fundamentos.json e app/fatos.json, montadas por scripts/montar-fundamentos.mjs).
+  // Não pede login nem chave: é o que a empresa declarou à CVM. P/L e P/VP usam a cotação da tela.
+  let fundBase = null, fatosBase = null, euaBase = null; // null | "carregando" | objeto | { erro }
+  function lerBaseFund(qual) {
+    const atual = qual === "fatos" ? fatosBase : qual === "eua" ? euaBase : fundBase;
+    if (atual) return;
+    const marcar = (v) => { if (qual === "fatos") fatosBase = v; else if (qual === "eua") euaBase = v; else fundBase = v; };
+    marcar("carregando");
+    fetch(qual === "fatos" ? "/fatos.json" : qual === "eua" ? "/fundamentos-eua.json" : "/fundamentos.json")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("status " + r.status))))
+      .then((j) => marcar(j))
+      .catch((e) => marcar({ erro: e.message || "falha" }))
+      .finally(() => {
+        const c = document.getElementById("tw-fund");
+        if (c) preencherFund(c);
+        const f = document.getElementById("tw-filtro");
+        if (f && qual === "fund") preencherFiltro(f);
+        const se = document.getElementById("tw-setor");
+        if (se && qual === "fund") preencherSetor(se);
+        const ci = document.getElementById("tw-comp-ind");
+        if (ci && qual !== "fatos") preencherIndComp(ci);
+      });
+  }
+  function quadroFund() {
+    if (!ST.real || !String(ST.r || "").startsWith("ativo-")) return;
+    const caixa = document.getElementById("tw-fund");
+    if (!caixa || caixa.dataset.pronto) return;
+    caixa.dataset.pronto = "1";
+    preencherFund(caixa);
+  }
+  // Só links do sistema da CVM e do arquivo de relatórios da SEC viram link; qualquer outro endereço fica como texto.
+  const ehLinkCvm = (url) => /^https:\/\/www\.rad\.cvm\.gov\.br\//.test(String(url || "")) || /^https:\/\/www\.sec\.gov\/cgi-bin\/browse-edgar\?action=getcompany&CIK=\d{1,10}&type=10-K$/.test(String(url || ""));
+  const linkCvm = (url, texto, rotulo) => (ehLinkCvm(url) ? elem("a", { href: url, target: "_blank", rel: "noopener noreferrer", texto, "aria-label": rotulo }) : elem("span", { texto }));
+  function preencherFund(caixa) {
+    // Redesenhar troca os nós: guarda o que tinha foco para devolver ao equivalente (ou à caixa).
+    const ativo = caixa.contains(document.activeElement) ? document.activeElement : null;
+    const foco = ativo ? { tag: ativo.tagName, texto: ativo.textContent } : null;
+    desenharFund(caixa);
+    if (foco) {
+      const igual = [...caixa.querySelectorAll(foco.tag)].find((x) => x.textContent === foco.texto);
+      (igual || caixa.querySelector("a,button") || caixa).focus({ preventScroll: true });
+    }
+  }
+  function desenharFund(caixa) {
+    const t = caixa.dataset.t;
+    const K = window.KoiwardFund;
+    if (!K) { caixa.replaceChildren(elem("p", { classe: "sub small", texto: "Os números da empresa não carregaram. Recarregue a página." })); return; }
+    const eua = A[t] && A[t].m === "EUA";
+    if (A[t] && A[t].m && A[t].m !== "B3" && !eua) { caixa.closest("[data-fund]")?.setAttribute("hidden", ""); caixa.replaceChildren(); return; }
+    const orgao = eua ? "SEC" : "CVM";
+    if (eua) lerBaseFund("eua"); else { lerBaseFund("fund"); lerBaseFund("fatos"); }
+    const base = eua ? euaBase : fundBase;
+    if (base === "carregando") { caixa.replaceChildren(elem("p", { classe: "sub small", role: "status", texto: "Carregando os números que a empresa declarou à " + orgao + "…" })); return; }
+    if (base.erro) {
+      caixa.replaceChildren(elem("p", { classe: "sub small", texto: "Não consegui abrir os números das empresas agora. " }), botao("Tentar de novo", () => { if (eua) euaBase = null; else { fundBase = null; if (fatosBase && fatosBase.erro) fatosBase = null; } preencherFund(caixa); }));
+      return;
+    }
+    const cnpj = eua ? null : fundBase.t?.[t];
+    const e = eua ? K.daEua(euaBase, t) : cnpj && fundBase.e[cnpj];
+    if (!e) {
+      caixa.replaceChildren(elem("p", { classe: "sub small", texto: eua
+        ? "Sem números de " + t + " nos dados da SEC. ETFs, fundos e empresas de fora que entregam outro formulário não entram."
+        : "Sem números de " + t + " na base da CVM. Fundos imobiliários, ETFs e BDRs não entregam esses demonstrativos." }));
+      return;
+    }
+    const moeda = eua ? "USD" : "BRL";
+    const G = (v) => K.grande(v, moeda);
+    const a = A[t];
+    const preco = a && a.real && a.p > 0 && (a.moedaCot || (eua ? "USD" : "BRL")) === moeda ? a.p : null;
+    const i = K.indicadores(e, preco, t);
+    const partes = [];
+    partes.push(elem("p", { classe: "sub small", texto: e.n + (e.s ? " · " + e.s : "") }));
+    partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:12px", texto: "Resultado, " + K.periodo(e) }));
+    partes.push(numeros([
+      ["Receita", G(e.rec), null, ""],
+      ["Lucro", G(e.luc), e.luc != null && e.luc < 0 ? "prejuízo" : null, ""],
+      ["Margem líquida", K.pct(i.margem), null, ""],
+      e.fin ? null : ["Margem operacional", K.pct(i.margemEbit), "antes de juros e impostos", ""],
+      ["ROE", K.pct(i.roe), "lucro sobre o patrimônio", ""],
+    ]));
+    partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: e.ref ? "Balanço em " + dataBr(e.ref) : "Balanço" }));
+    partes.push(numeros([
+      ["Patrimônio", G(e.pl), "dos donos da empresa", ""],
+      e.fin || e.div == null ? null : ["Dívida líquida", G(i.divLiq), "empréstimos menos caixa", ""],
+      e.fin || e.div == null ? null : ["Dívida líquida / patrimônio", i.divLiqPl == null ? "sem dado" : K.vezes(i.divLiqPl), null, ""],
+      ["Ativo total", G(e.at), null, ""],
+    ]));
+    if (K.ehUnit(t)) partes.push(nota(t + " é uma unit (junta ações de classes diferentes num papel só), então LPA, P/L e P/VP por papel não valem aqui."));
+    else if (i.lpa != null) {
+      partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Por ação" }));
+      partes.push(numeros([
+        ["LPA", i.lpa.toLocaleString("pt-BR", { style: "currency", currency: moeda }), "lucro por ação", ""],
+        ["VPA", i.vpa == null ? "sem dado" : i.vpa.toLocaleString("pt-BR", { style: "currency", currency: moeda }), "patrimônio por ação", ""],
+        ["P/L", i.pl != null ? K.vezes(i.pl) : i.plNegativo ? "lucro negativo" : "sem cotação", preco ? "preço " + preco.toLocaleString("pt-BR", { style: "currency", currency: moeda }) : null, ""],
+        ["P/VP", i.pvp != null ? K.vezes(i.pvp) : preco ? "sem dado" : "sem cotação", null, ""],
+      ]));
+      partes.push(nota(eua ? "Por ação divide o total pela média de " + e.acoes.toLocaleString("pt-BR") + " ações do ano (" + (e.acoesDiluidas ? "diluída, " : "") + "todas as classes juntas)." : "Por ação divide o total pelas " + e.acoes.toLocaleString("pt-BR") + " ações da empresa (sem as da tesouraria), todas as classes juntas."));
+    }
+    if (e.cresc && (e.cresc.rec != null || e.cresc.luc != null)) {
+      partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Crescimento, " + K.periodoCresc(e.cresc) }));
+      partes.push(numeros([
+        ["Receita", K.pctSinal(e.cresc.rec), null, ""],
+        ["Lucro", K.crescLucroTexto(e.cresc), e.cresc.luc == null && !e.cresc.lucSinal ? "sem dado de um dos períodos" : null, ""],
+      ]));
+    }
+    const comLink = e.doc && ehLinkCvm(e.doc.url);
+    const fonte = elem("p", { classe: "note", estilo: "margin-top:12px" },
+      "Números que a empresa declarou à " + orgao + (eua ? "" : e.doc ? " (" + (e.doc.tipo === "ITR" ? "formulário trimestral" : "demonstrações anuais") + " entregue em " + dataBr(e.doc.data) + ")" : "") + ". ",
+      comLink ? linkCvm(e.doc.url, eua ? "Ver os relatórios anuais na SEC" : "Ver o documento na CVM", (eua ? "Ver os relatórios anuais de " : "Ver o documento de ") + e.n + " no site da " + orgao) : null, comLink ? ". " : null,
+      (eua ? "Dados da SEC, domínio público." : "Base de dados aberta da CVM, licença ODbL.") + " Não é recomendação de compra ou venda.");
+    partes.push(fonte);
+    if (eua) { caixa.replaceChildren(...partes); return; }
+    // Fatos relevantes
+    const fs = fatosBase && fatosBase.f ? fatosBase.f[cnpj] || [] : null;
+    const fatos = elem("div", { id: "tw-fatos", estilo: "margin-top:18px" }, elem("h3", { classe: "lbl", texto: "Fatos relevantes" }));
+    if (fatosBase === "carregando") fatos.append(elem("p", { classe: "sub small", role: "status", texto: "Carregando…" }));
+    else if (!fs) fatos.append(elem("p", { classe: "sub small", texto: "Não consegui abrir os fatos relevantes agora. " }), botao("Tentar de novo", () => { fatosBase = null; preencherFund(caixa); }, "btn sm q"));
+    else if (!fs.length) fatos.append(elem("p", { classe: "sub small", texto: "Nenhum fato relevante desde " + dataBr(fatosBase.desde) + "." }));
+    else {
+      const todos = caixa.dataset.fatosTodos === "1";
+      const lista = elem("ul", { estilo: "list-style:none;padding:0;margin:6px 0 0" },
+        fs.slice(0, todos ? fs.length : 4).map(([d, assunto, url]) => elem("li", { estilo: "padding:8px 0;border-bottom:1px solid var(--line)" },
+          elem("div", { classe: "sub small", texto: dataBr(d) }),
+          linkCvm(url, assunto, assunto + ", " + dataBr(d) + ", abre o documento na CVM"))));
+      fatos.append(lista);
+      if (fs.length > 4 && !todos) fatos.append(botao("Ver os " + fs.length + " desde " + dataBr(fatosBase.desde), () => { caixa.dataset.fatosTodos = "1"; preencherFund(caixa); caixa.querySelector("#tw-fatos li:nth-child(5) a")?.focus(); }, "btn sm q"));
+      fatos.append(nota("Cada link abre o documento original no sistema da CVM. Lista atualizada em " + dataBr(fatosBase.gerado) + "."));
+    }
+    partes.push(fatos);
+    caixa.replaceChildren(...partes);
+  }
+
+  // ---------- filtro de empresas por números (Listas) ----------
+  // Os campos são montados uma vez; digitar só troca a lista, a contagem e o "Limpar" (redesenhar
+  // tudo fecharia o teclado do celular e apagaria um "-" ou "0," ainda pela metade).
+  const FILTRO_PADRAO = { roe: "", margem: "", crescLuc: "", divLiqPl: "", setor: "", ordem: "receita", lucroPositivo: false };
+  let filtroCrit = (() => { try { return { ...FILTRO_PADRAO, ...JSON.parse(localStorage.getItem("kw-filtro") || "{}") }; } catch { return { ...FILTRO_PADRAO }; } })();
+  let filtroMostrar = 20;
+  /** Código para abrir a empresa: o primeiro que não é unit (a unit desliga os números por ação). */
+  const codigoDaEmpresa = (e) => e.c.find((c) => !/11$/.test(c)) || e.c[0];
+  function quadroFiltro() {
+    if (!ST.real || ST.r !== "listas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-filtro")) return;
+    const caixa = elem("section", { id: "tw-filtro", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-filtro-t", tabindex: "-1" });
+    main.append(caixa);
+    preencherFiltro(caixa);
+  }
+  function preencherFiltro(caixa) {
+    const K = window.KoiwardFund;
+    lerBaseFund("fund");
+    const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-filtro-t", texto: "Filtrar empresas da B3 por números" }));
+    const tinhaFoco = caixa.contains(document.activeElement);
+    if (!K || fundBase === "carregando" || !fundBase) { delete caixa.dataset.montado; caixa.replaceChildren(titulo, elem("p", { classe: "sub small", role: "status", texto: "Carregando a base da CVM…" })); if (tinhaFoco) caixa.focus(); return; }
+    if (fundBase.erro) {
+      delete caixa.dataset.montado;
+      caixa.replaceChildren(titulo, elem("p", { classe: "sub small", texto: "Não consegui abrir a base agora. " }), botao("Tentar de novo", () => { fundBase = null; preencherFiltro(caixa); }));
+      if (tinhaFoco) caixa.querySelector("button")?.focus();
+      return;
+    }
+    if (caixa.dataset.montado) { atualizarFiltro(caixa); return; }
+    caixa.dataset.montado = "1";
+    const salvar = () => { try { localStorage.setItem("kw-filtro", JSON.stringify(filtroCrit)); } catch { /* sem espaço: segue só na sessão */ } };
+    let espera = null;
+    const mudou = () => { salvar(); filtroMostrar = 20; clearTimeout(espera); espera = setTimeout(() => atualizarFiltro(caixa), 250); };
+    const campos = {};
+    const campo = (k, rotulo, dica, passo) => {
+      const id = "tw-filtro-" + k;
+      const inp = elem("input", { id, type: "text", inputmode: "decimal", value: filtroCrit[k], placeholder: "qualquer", autocomplete: "off", estilo: "width:100%", "aria-describedby": dica ? id + "-d" : null });
+      inp.addEventListener("input", () => {
+        // Aceita vírgula ou ponto; o que ainda não é número ("-", "0,") fica no campo e não filtra.
+        const v = inp.value.trim().replace(",", ".");
+        filtroCrit[k] = v === "" || isNaN(+v) ? "" : String(+v);
+        mudou();
+      });
+      campos[k] = inp;
+      return elem("label", { for: id, estilo: "display:grid;gap:4px;align-content:start" }, elem("span", { classe: "small", texto: rotulo }), inp, dica ? elem("span", { id: id + "-d", classe: "sub small", texto: dica }) : null);
+    };
+    const setor = elem("select", { id: "tw-filtro-setor", estilo: "width:100%" },
+      elem("option", { value: "", texto: "Todos os setores" }), ...K.setores(fundBase).map((s) => elem("option", { value: s, texto: s, selected: filtroCrit.setor === s ? "" : null })));
+    setor.addEventListener("change", () => { filtroCrit.setor = setor.value; salvar(); filtroMostrar = 20; atualizarFiltro(caixa); });
+    const ordem = elem("select", { id: "tw-filtro-ordem", estilo: "width:100%" },
+      [["receita", "Maior receita"], ["roe", "Maior ROE"], ["margem", "Maior margem líquida"], ["crescLuc", "Lucro que mais cresceu"], ["divLiqPl", "Menor dívida líquida / patrimônio"]]
+        .map(([v, n]) => elem("option", { value: v, texto: n, selected: filtroCrit.ordem === v ? "" : null })));
+    ordem.addEventListener("change", () => { filtroCrit.ordem = ordem.value; salvar(); atualizarFiltro(caixa); });
+    const lucroPos = elem("input", { id: "tw-filtro-lucro", type: "checkbox", checked: filtroCrit.lucroPositivo ? "" : null });
+    lucroPos.addEventListener("change", () => { filtroCrit.lucroPositivo = lucroPos.checked; salvar(); filtroMostrar = 20; atualizarFiltro(caixa); });
+    const grade = elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px;align-items:start" },
+      campo("roe", "ROE mínimo (%)"), campo("margem", "Margem líquida mínima (%)"), campo("crescLuc", "Lucro cresceu ao menos (%)", "quem saiu do prejuízo entra"), campo("divLiqPl", "Dívida líquida / patrimônio até", "ex.: 1 = dívida igual ao patrimônio"),
+      elem("label", { for: "tw-filtro-setor", estilo: "display:grid;gap:4px" }, elem("span", { classe: "small", texto: "Setor" }), setor),
+      elem("label", { for: "tw-filtro-ordem", estilo: "display:grid;gap:4px" }, elem("span", { classe: "small", texto: "Ordenar por" }), ordem));
+    const contagem = elem("p", { classe: "sub small", role: "status", "aria-live": "polite", estilo: "margin:0" });
+    const limpar = botao("Limpar filtros", () => {
+      filtroCrit = { ...FILTRO_PADRAO, ordem: filtroCrit.ordem }; salvar(); filtroMostrar = 20;
+      for (const inp of Object.values(campos)) inp.value = "";
+      setor.value = ""; lucroPos.checked = false;
+      atualizarFiltro(caixa); campos.roe.focus();
+    }, "btn sm q");
+    const lista = elem("ul", { "aria-label": "Empresas que atendem ao filtro", estilo: "list-style:none;padding:0;margin:6px 0 0" });
+    const mais = elem("div");
+    caixa._filtro = { contagem, limpar, lista, mais };
+    caixa.replaceChildren(titulo,
+      elem("p", { classe: "sub small", texto: "Só com o que as empresas declararam à CVM (na lista, receita dos últimos 12 meses ou do último ano). Sem preço: P/L e P/VP ficam na página de cada ativo, com a sua cotação." }),
+      grade,
+      elem("label", { for: "tw-filtro-lucro", classe: "row", estilo: "gap:8px;margin-top:10px" }, lucroPos, elem("span", { classe: "small", texto: "Só empresas com lucro" })),
+      elem("div", { classe: "row", estilo: "justify-content:space-between;align-items:center;margin-top:10px;min-height:32px" }, contagem, limpar),
+      lista, mais,
+      nota("Os números servem para comparar, não dizem o que comprar. Base aberta da CVM (licença ODbL), atualizada em " + dataBr(fundBase.gerado) + "."));
+    atualizarFiltro(caixa);
+    if (tinhaFoco) campos.roe.focus();
+  }
+  function atualizarFiltro(caixa) {
+    const K = window.KoiwardFund, f = caixa._filtro;
+    if (!f || !K || !fundBase || !fundBase.e) return;
+    const res = K.filtrar(fundBase, filtroCrit);
+    const algum = ["roe", "margem", "crescLuc", "divLiqPl", "setor"].some((k) => filtroCrit[k] !== "") || filtroCrit.lucroPositivo;
+    f.contagem.textContent = res.length + (res.length === 1 ? " empresa" : " empresas") + (algum ? (res.length === 1 ? " atende" : " atendem") : " na base");
+    f.limpar.hidden = !algum;
+    f.lista.replaceChildren(...res.slice(0, filtroMostrar).map(({ e, i }) => {
+      const cod = codigoDaEmpresa(e);
+      const det = ["ROE " + K.pct(i.roe), "margem " + K.pct(i.margem), "lucro " + K.crescLucroTexto(e.cresc), e.fin ? null : "dív./patr. " + (i.divLiqPl == null ? "sem dado" : K.vezes(i.divLiqPl))].filter(Boolean).join(" · ");
+      return elem("li", {}, elem("button", { type: "button", estilo: "display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;cursor:pointer;padding:10px 0",
+        "aria-label": "Abrir " + cod + ", " + e.n + ". " + det,
+        onclick: () => {
+          const a = garantirAtivo(cod, "BRL");
+          if (e.n && (!a.n || a.n === cod)) a.n = e.n;
+          cotar([cod]).then(() => render());
+          location.hash = "ativo-" + cod.toLowerCase();
+        } },
+        elem("span", { classe: "tk", texto: e.c.join(" · ") }), elem("span", { estilo: "font-weight:600;text-align:right", texto: K.grande(e.rec) }),
+        elem("span", { classe: "sub small", estilo: "grid-column:1/-1", texto: e.n }),
+        elem("span", { classe: "sub small", estilo: "grid-column:1/-1", texto: det })));
+    }));
+    f.mais.replaceChildren(res.length > filtroMostrar ? botao("Mostrar mais " + Math.min(20, res.length - filtroMostrar), () => {
+      const de = filtroMostrar; filtroMostrar += 20; atualizarFiltro(caixa);
+      f.lista.querySelectorAll("li > button")[de]?.focus();
+    }, "btn sm q") : "");
+  }
+
   // ---------- comparar ativos na página do ativo ----------
   // Até 3 linhas (o ativo da página e mais 2), em % desde o primeiro dia que todas têm, cada uma na própria moeda.
   // Cores: as 3 primeiras do conjunto categórico validado (azul, laranja, verde-água), sempre nessa ordem;
@@ -1948,6 +2229,7 @@
     const ativo = caixa.dataset.t;
     const outros = (comparaCom[ativo] || []).filter((x) => x !== ativo).slice(0, 2);
     const focado = caixa.contains(document.activeElement) ? document.activeElement : null;
+    if (!focoDepois && focado && !focado.id && focado.closest("#tw-comp-ind")) focoDepois = "#tw-comp-ind";
     if (!focoDepois && focado) focoDepois = focado.id ? "#" + focado.id : focado.dataset?.cper ? '[data-cper="' + focado.dataset.cper + '"]' : focado.dataset?.ctira ? '[data-ctira="' + focado.dataset.ctira + '"]' : focado.tagName === "svg" ? "svg" : null;
     const partes = [];
     // Quem entra na comparação: chips com o botão de tirar, e o campo para pôr mais um.
@@ -2012,9 +2294,60 @@
         avisos.some((a) => /Ajustes|chave/.test(a)) ? elem("a", { href: "#dados", classe: "btn sm q", estilo: "margin-top:8px;display:inline-flex", texto: "Abrir Ajustes" }) : null,
         respostas.some((r) => r && r.erro) ? botao("Tentar de novo", () => { for (const t of todos) { const k = chavePrecos(t, periodoComp).k; const r = precosCache.get(k); if (r && r.erro) precosCache.delete(k); } preencherComparar(caixa, '[data-cper="' + periodoComp + '"]'); }, "btn sm") : null);
     }
+    // Números das empresas lado a lado (CVM e SEC), independentes do gráfico e das chaves.
+    const ind = elem("div", { id: "tw-comp-ind", "data-todos": todos.join(","), tabindex: "-1", estilo: "margin-top:18px;outline:none" });
+    partes.push(ind);
     caixa.replaceChildren(...partes.filter(Boolean));
+    preencherIndComp(ind);
     if (focoDepois) (caixa.querySelector(focoDepois) || caixa.querySelector('[data-cper="' + periodoComp + '"]') || caixa.querySelector("#tw-comp-campo"))?.focus();
     if (chegou && focado && !respostas.some((r) => r === "carregando")) anunciar("Comparação de " + nomePeriodo + " pronta.");
+  }
+  const SO_LEITOR = "position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap"; // só para leitor de tela
+  /** Tabela "lado a lado" do comparador, com os números que cada empresa declarou à CVM ou à SEC. */
+  function preencherIndComp(caixa) {
+    const K = window.KoiwardFund;
+    const todos = (caixa.dataset.todos || "").split(",").filter(Boolean);
+    if (!K || todos.length < 2) { caixa.replaceChildren(); return; }
+    const mercadoDe = (t) => (A[t] && A[t].m) || mercado(t); // reconhece cripto e câmbio antes de supor EUA
+    const precisa = new Set(todos.map((t) => (mercadoDe(t) === "B3" ? "fund" : mercadoDe(t) === "EUA" ? "eua" : null)).filter(Boolean));
+    for (const q of precisa) lerBaseFund(q);
+    const titulo = elem("h3", { classe: "lbl", texto: "Números das empresas, lado a lado" });
+    const bases = [...precisa].map((q) => (q === "eua" ? euaBase : fundBase));
+    if (bases.some((b) => b === "carregando" || !b)) { caixa.replaceChildren(titulo, elem("p", { classe: "sub small", role: "status", texto: "Carregando os números das empresas…" })); return; }
+    if (bases.some((b) => b.erro)) {
+      caixa.replaceChildren(titulo, elem("p", { classe: "sub small", texto: "Não consegui abrir os números das empresas agora. " }),
+        elem("button", { type: "button", id: "tw-comp-ind-tentar", classe: "btn sm q", texto: "Tentar de novo", onclick: () => { if (fundBase && fundBase.erro) fundBase = null; if (euaBase && euaBase.erro) euaBase = null; preencherIndComp(caixa); caixa.focus(); } }));
+      return;
+    }
+    const entradas = todos.map((t) => {
+      const m = mercadoDe(t), a = A[t];
+      let e = null;
+      if (m === "B3" && fundBase && fundBase.e) { const c = fundBase.t[t]; e = c ? fundBase.e[c] : null; }
+      if (m === "EUA" && euaBase && euaBase.l) e = K.daEua(euaBase, t);
+      const moeda = m === "EUA" ? "USD" : "BRL";
+      const preco = a && a.real && a.p > 0 && (a.moedaCot || moeda) === moeda ? a.p : null;
+      return { t, e, preco };
+    });
+    if (entradas.filter((x) => x.e).length < 2) {
+      caixa.replaceChildren(titulo, elem("p", { classe: "sub small", texto: "Os números lado a lado precisam de pelo menos duas empresas com demonstrativos na CVM ou na SEC. Cripto, ETFs, fundos e BDRs não entregam." }));
+      return;
+    }
+    // Só entra coluna de quem tem demonstrativos (cabe melhor no celular); os outros ficam numa nota.
+    const comNum = entradas.map((x, i) => ({ ...x, i })).filter((x) => x.e);
+    const semNum = entradas.filter((x) => !x.e).map((x) => x.t);
+    const linhas = K.linhasComparacao(comNum);
+    const tabela = elem("table", { classe: "small", estilo: "width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums" },
+      elem("caption", { estilo: SO_LEITOR, texto: "Números das empresas comparadas, cada coluna um ativo" }),
+      elem("thead", {}, elem("tr", {}, elem("th", { scope: "col", estilo: "text-align:left;padding:6px 8px 6px 0" }, elem("span", { estilo: SO_LEITOR, texto: "Indicador" })),
+        ...comNum.map(({ t, i }) => elem("th", { scope: "col", estilo: "text-align:right;padding:6px 0 6px 8px;white-space:nowrap" },
+          elem("span", { "aria-hidden": "true", estilo: "display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:" + COR_COMP[i] }), t)))),
+      elem("tbody", {}, linhas.map((l) => elem("tr", { estilo: "border-top:1px solid var(--line)" },
+        elem("th", { scope: "row", estilo: "text-align:left;font-weight:400;padding:6px 8px 6px 0", classe: "sub" }, l.rotulo),
+        ...l.valores.map((v) => elem("td", { estilo: "text-align:right;padding:6px 0 6px 8px", texto: v }))))));
+    const fontes = [...precisa].map((q) => (q === "eua" ? "SEC (domínio público)" : "CVM (licença ODbL)")).join(" e ");
+    caixa.replaceChildren(titulo, elem("div", { estilo: "overflow-x:auto" }, tabela),
+      semNum.length ? elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: semNum.join(" e ") + (semNum.length > 1 ? " não têm" : " não tem") + " demonstrativos de empresa (cripto, ETF, fundo ou BDR)." }) : "",
+      nota("O que cada empresa declarou à " + fontes + "; P/L e P/VP com a cotação das suas chaves. Os períodos podem ser diferentes, como mostra a primeira linha. Não é recomendação de compra ou venda."));
   }
   function vigiarLarguraComp(caixa) {
     if (caixa.vigia || typeof ResizeObserver !== "function") return;
@@ -2495,6 +2828,53 @@
     }
     filhos.push(nota("Os ETFs da B3 de índices de fora mais conhecidos (como IVVB11 e HASH11) entram; outros ETFs desse tipo e fundos cambiais também andam com o dólar e ficam de fora, porque o Koiward ainda não sabe quais são. Mostra quanto da carteira depende do câmbio; não é recomendação."));
     caixa.replaceChildren(...filhos);
+  }
+
+  // ---------- onde está o dinheiro: por país e por setor ----------
+  // Setor das ações da B3 pelo cadastro da CVM (app/fundamentos.json); o resto diz que não tem setor.
+  function quadroSetor() {
+    if (!usuario || !ST.real || ST.r !== "carteira") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-setor")) return;
+    const caixa = elem("section", { id: "tw-setor", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-setor-t", hidden: true });
+    main.append(caixa);
+    preencherSetor(caixa);
+  }
+  let abaSetor = "setor";
+  function preencherSetor(caixa) {
+    const K = window.KoiwardFund;
+    if (!K) return;
+    const T = window.TW.totais();
+    const linhas = T.r.filter((x) => !x.ign).map((x) => ({ t: x.t, v: x.v, m: A[x.t]?.m }));
+    if (linhas.some((x) => x.m === "B3")) lerBaseFund("fund");
+    const baseOk = fundBase && fundBase.e ? fundBase : null;
+    const r = K.alocacao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0 }, baseOk, !baseOk);
+    if (!(r.total > 0)) { caixa.hidden = true; return; }
+    caixa.hidden = false;
+    const focoAba = caixa.contains(document.activeElement) && document.activeElement.dataset?.aba;
+    const pct = (v) => (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: v < 0.1 ? 1 : 0 }) + "%";
+    const grupos = abaSetor === "pais" ? r.pais : r.setor;
+    const abas = elem("div", { classe: "seg", role: "group", "aria-label": "Ver por", estilo: "margin-top:8px" },
+      [["setor", "Setor"], ["pais", "País"]].map(([id, rot]) => elem("button", { type: "button", "data-aba": id, "aria-pressed": String(id === abaSetor), texto: rot,
+        onclick: () => { if (abaSetor === id) return; abaSetor = id; preencherSetor(caixa); } })));
+    const lista = elem("div", { estilo: "margin-top:10px" }, grupos.slice(0, 12).map((g) => {
+      const p = g.valor / r.total;
+      const nomes = g.ativos.slice(0, 4).join(", ") + (g.ativos.length > 4 ? " e mais " + (g.ativos.length - 4) : "");
+      return elem("div", { estilo: "padding:8px 0;border-bottom:1px solid var(--line)" },
+        elem("div", { classe: "lg", estilo: "grid-template-columns:minmax(0,1fr) auto;padding:0" },
+          elem("span", {}, g.nome, nomes ? elem("span", { classe: "sub small", estilo: "display:block", texto: nomes }) : null),
+          elem("span", { estilo: "text-align:right" }, elem("b", { estilo: "font-variant-numeric:tabular-nums", texto: pct(p) }),
+            elem("span", { classe: "sub small money", estilo: "display:block", texto: brl(g.valor) }))),
+        elem("div", { classe: "bar", "aria-hidden": "true", estilo: "margin-top:6px;height:4px;background:var(--s3);overflow:hidden" },
+          elem("i", { estilo: "width:" + Math.max(1, p * 100).toFixed(1) + "%;background:light-dark(#257de0,#338ced)" })));
+    }));
+    const resto = grupos.length > 12 ? elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: "E mais " + (grupos.length - 12) + " grupos pequenos." }) : null;
+    const carregando = abaSetor !== "setor" || baseOk || !linhas.some((x) => x.m === "B3") ? null
+      : fundBase && fundBase.erro ? elem("p", { classe: "sub small" }, "Não consegui abrir os setores da CVM agora. ", botao("Tentar de novo", () => { fundBase = null; preencherSetor(caixa); caixa.querySelector('[data-aba="setor"]')?.focus(); }, "btn sm q"))
+      : elem("p", { classe: "sub small", role: "status", texto: "Carregando os setores da CVM…" });
+    caixa.replaceChildren(...[elem("div", { classe: "hd" }, elem("h2", { id: "tw-setor-t", texto: "Onde está o seu dinheiro" })), abas, carregando, lista, resto,
+      nota((abaSetor === "setor" ? "Setor das ações da B3 como a empresa informa à CVM. Ações dos EUA, ETFs e fundos ainda não têm setor aqui. " : "País de onde vem o que está por baixo do ativo: BDR e ETF da B3 de índice de fora contam como exterior. ") + (window.KoiwardRF == null ? "A renda fixa ainda não carregou e não entrou. " : "Inclui caixa e renda fixa. ") + "Mostra a divisão; não é recomendação.")].filter(Boolean));
+    if (focoAba) caixa.querySelector('[data-aba="' + focoAba + '"]')?.focus();
   }
 
   // ---------- raio-x de taxas ----------
@@ -3146,6 +3526,7 @@
     if (antes !== window.KoiwardRF.valor) {
       window.TW.redesenharAporte?.();
       const d = document.getElementById("tw-dolar"); if (d) preencherDolar(d);
+      const se = document.getElementById("tw-setor"); if (se && !se.contains(document.activeElement)) preencherSetor(se);
       // O teste de estresse soma a renda fixa no total: refaz, sem tirar o foco de quem estiver digitando.
       const e = document.getElementById("tw-estresse");
       if (e && !e.contains(document.activeElement)) preencherEstresse(e);
@@ -3823,6 +4204,7 @@
         }
       }
       try { localStorage.clear(); } catch { /* segue */ }
+      try { if ("caches" in window) await caches.delete("koiward-compartilhado"); } catch { /* segue */ }
       if (!semLogin) { try { await auth.mod.signOut(auth.instancia); } catch { /* segue */ } }
       // Folha do app no lugar do alerta do navegador; qualquer saída leva ao início.
       if (window.KW) await window.KW.confirmar(semLogin
@@ -3881,7 +4263,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroResumo(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroSetor(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroFund(); quadroFiltro(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroResumo(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
@@ -3938,6 +4320,8 @@
     mod.onAuthStateChanged(instancia, (u) => {
       // Outra pessoa entrou (em outra aba, sem recarregar): começa do zero, nada da anterior segue na memória.
       if (usuario && u && u.uid !== usuario.uid) { location.reload(); return; }
+      // Quem estava dentro saiu (por aqui ou por fora): um arquivo compartilhado à espera não fica para o próximo.
+      if (usuario && !u) { try { if ("caches" in window) caches.delete("koiward-compartilhado"); } catch { /* segue */ } }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
       else { for (const k of Object.keys(resumoCache)) delete resumoCache[k]; simuladas = null; geracaoSim++; cotandoSim.clear(); conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
@@ -3966,6 +4350,7 @@
       // As listas ficam guardadas na conta; o aparelho não guarda as de quem saiu.
       if (listasPedidas === listasNaConta) { ls.tirar(LS_LISTAS); ls.tirar(LS_DONO); ls.tirar(LS_PENDENTE); }
       ST.cfg.alvos = null; ST.cfg.tol = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta
+      try { if ("caches" in window) await caches.delete("koiward-compartilhado"); } catch { /* segue */ }
 
       await auth.mod.signOut(auth.instancia); location.reload(); return;
     }
