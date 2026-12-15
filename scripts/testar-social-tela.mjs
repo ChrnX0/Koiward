@@ -51,6 +51,14 @@ await chamar("u-dani", "POST", "/perfil", { nome: "Dani", maior18: true });
 const cd = await chamar("u-dani", "POST", "/convites", {});
 { const i = d.getElementById("kw-conv"); i.value = "oi, entra aqui: https://koiward.com/?convite=" + cd.codigo; i.dispatchEvent(new w.Event("input", { bubbles: true }));
   ok(i.value === `KW-${cd.codigo.slice(0, 4)}-${cd.codigo.slice(4)}` && !d.getElementById("kw-conv-ok").disabled, "link colado vira KW-XXXX-XXXX e liga o Entrar"); }
+{ const i = d.getElementById("kw-conv"); const tecla = (v) => { i.value = v; i.setSelectionRange(v.length, v.length); i.dispatchEvent(new w.Event("input", { bubbles: true })); };
+  i.value = ""; for (const ch of "abcd2345") tecla(i.value + ch);
+  ok(i.value === "KW-ABCD-2345" && !d.getElementById("kw-conv-ok").disabled, "digitado tecla a tecla vira KW-ABCD-2345 (era KW-KWKW-…)");
+  tecla(i.value.slice(0, -1));
+  ok(i.value === "KW-ABCD-234" && d.getElementById("kw-conv-ok").disabled, "apagar uma letra tira só ela");
+  tecla("KW-ABCD-2340");
+  ok(d.getElementById("kw-conv-ok").disabled && d.getElementById("kw-conv-por").textContent.includes("0, O, 1 nem I"), "zero no código: avisa e não deixa entrar");
+  tecla("oi, entra aqui: https://koiward.com/?convite=" + cd.codigo); }
 await clicar('[data-kws="usar-convite"]'); await espera(60);
 ok((await chamar("u-paulo", "GET", "/")).amigos.some((a) => a.nome === "Dani"), "convite pelo campo: virou amigo da Dani");
 await clicar('[data-kws="sugestao"][data-n="Família"]');

@@ -20,10 +20,15 @@
   const SUGESTOES = ["Família", "Amigos da faculdade", "Trabalho", "Clube de investimento"];
 
   // Código de convite: aceita "KW-ABCD-1234", "abcd1234" ou o link inteiro que a pessoa recebeu.
+  // Os códigos usam só A-Z e 2-9, sem 0, O, 1 e I (fáceis de confundir ao ler).
+  const LETRA_OK = /[A-HJ-NP-Z2-9]/;
   function lerCodigo(txt) {
     let c = String(txt || "").trim();
     const m = c.match(/[?&]convite=([A-Za-z0-9-]{6,14})/);
     if (m) c = m[1];
+    // Texto colado da conversa ("entra aqui: KW-ABCD-2345"): pega só o código.
+    else if (/\s/.test(c)) { const k = c.match(/(?:KW-?)?([A-HJ-NP-Z2-9]{4})-?([A-HJ-NP-Z2-9]{4})(?![A-Z0-9])/i); if (k) c = k[1] + k[2]; }
+    c = c.replace(/^KW-/i, ""); // o prefixo que o próprio campo mostra
     c = c.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (c.length === 10 && c.startsWith("KW")) c = c.slice(2);
     return c.slice(0, 8);
@@ -41,8 +46,14 @@
       confirmarResolver = res;
       TW.abrir(`<div class="hd"><h2 id="sht">${esc(titulo)}</h2>${close}</div>${corpo ? `<p class="sub small" style="margin-bottom:16px">${esc(corpo)}</p>` : ""}
         <div class="row" style="gap:8px;justify-content:flex-end"><button class="btn" data-kws="confirmar-nao">Cancelar</button><button class="btn" style="background:var(--dnbg);color:var(--dn);border-color:transparent" data-kws="confirmar-sim">${esc(botao)}</button></div>`);
+      // O foco vai para Cancelar: Enter não repete a ação que abriu a folha.
+      document.querySelector('[data-kws="confirmar-nao"]')?.focus();
     });
   }
+  // Fechou a folha pelo X, por Esc ou tocando fora: conta como Cancelar.
+  const cancelarConfirmacao = () => { if (confirmarResolver) { const r = confirmarResolver; confirmarResolver = null; r(false); } };
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-close]") || e.target.classList?.contains("sheet")) cancelarConfirmacao(); }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") cancelarConfirmacao(); }, true);
 
   // ---------- convite que chegou pelo link (koiward.com/?convite=XXXX) ----------
   try {
@@ -89,17 +100,18 @@
     const c = {};
     for (const [k, v] of Object.entries(T.byc)) if (v > 0) { const n = CLASSES_SERVIDOR.includes(k) ? k : "Outros"; c[n] = (c[n] || 0) + v / T.v * 100; }
     for (const k of Object.keys(c)) { c[k] = Math.round(c[k]); if (!c[k]) delete c[k]; }
-    return Object.keys(c).length ? c : null;
+    const soma = Object.values(c).reduce((x, v) => x + v, 0);
+    return soma >= 90 && soma <= 110 ? c : null; // fora disso o retrato não sai, e a prévia também não mostra
+
   }
   async function mandarRetrato() {
     let T;
     try { T = TW.totals(); } catch { return; }
     if (!T || !(T.v > 0) || !ST.real || ST.state === "empty") return;
-    const classes = {}, ativos = {};
-    for (const [k, v] of Object.entries(T.byc)) if (v > 0) classes[CLASSES_SERVIDOR.includes(k) ? k : "Outros"] = (classes[k] || 0) + v / T.v * 100;
+    const ativos = {};
     for (const x of T.r.filter((x) => !x.ign && x.v > 0)) ativos[x.t] = x.v / T.v * 100;
     const arred = (o) => { const r = {}; for (const [k, v] of Object.entries(o)) { const n = Math.round(v); if (n > 0) r[k] = n; } return r; };
-    const corpo = { classes: arred(classes), ativos: arred(ativos) };
+    const corpo = { classes: classesLocais() || {}, ativos: arred(ativos) };
     const soma = Object.values(corpo.classes).reduce((s, v) => s + v, 0);
     if (soma < 90 || soma > 110) return;
     if (Object.values(corpo.ativos).reduce((s, v) => s + v, 0) < 90) corpo.ativos = {}; // muito ativo pequeno: só classes
@@ -221,12 +233,12 @@
       ["Placar de quem pensa bem,", "não de quem ganhou mais: teses revistas em 90 dias, palpites com chance, pactos cumpridos."],
     ];
     return `<h1 style="margin-top:12px">Círculos</h1>
-    ${convite ? `<div class="surf" style="margin-top:14px"><b>Você recebeu um convite.</b> <span class="sub small">Crie o perfil e você entra direto no círculo de quem te chamou.</span></div>` : ""}
+    ${convite ? `<div class="surf" style="margin-top:14px"><b>Você recebeu um convite.</b> <span class="sub small">Crie o perfil e o convite é usado na hora.</span></div>` : ""}
     <div class="grid g2" style="align-items:start;margin-top:14px">
       <div class="surf"><h2>Crie o seu perfil</h2><p class="sub small" style="margin-top:4px">Só quem você convidar vê você.</p>
         <label class="field" style="margin-top:14px"><span>Nome que os amigos veem</span><input id="kw-nome" maxlength="40" value="${nome}" autocomplete="name"></label>
         <label class="sw" style="padding:0 0 12px"><span class="t">Tenho 18 anos ou mais</span><input type="checkbox" class="tog" id="kw-18" aria-label="Tenho 18 anos ou mais"></label>
-        <button class="btn pri wide" data-kws="criar-perfil" id="kw-criar" disabled>${convite ? "Criar perfil e entrar" : "Criar perfil"}</button>
+        <button class="btn pri wide" data-kws="criar-perfil" id="kw-criar" disabled>${convite ? "Criar perfil e usar o convite" : "Criar perfil"}</button>
         <p class="note" id="kw-criar-por" style="margin-top:8px" aria-live="polite">${porqueNaoCria(nome, false)}</p>
         <details style="margin-top:12px"><summary class="note" style="cursor:pointer">Regras da casa e privacidade</summary>
           <p class="note" style="margin-top:6px">Nada de combinar compra ou venda em grupo, repassar informação não pública, links, apostas ou cobrar por dica. Quem fizer sai do círculo. Dá para apagar tudo da parte social a qualquer momento, em Você. Como os dados são tratados: <a href="/privacidade" target="_blank" rel="noopener">privacidade</a>.</p></details></div>
@@ -279,7 +291,8 @@
         <p class="small" style="margin-top:10px">${difs.length ? difs.map(([k, d]) => `${d > 0 ? d + " pontos a mais" : -d + " pontos a menos"} em ${esc(k)}`).join("; ").replace(/^./, (c) => c.toUpperCase()) + " que a mediana." : "Você está perto da mediana em todas as classes."}</p>
         <p class="note" style="margin-top:6px">É um retrato, não uma meta. Carteiras diferentes servem a vidas diferentes.</p></div>`;
     } else {
-      comparacao = `<div class="surf"><h2>Você e a mediana</h2><p class="sub small" style="margin-top:6px">A mediana aparece quando 3 pessoas do círculo tiverem retrato. Hoje: ${C.retratos}.</p></div>`;
+      comparacao = C.mediana ? `<div class="surf"><h2>A mediana do círculo</h2><p class="sub small" style="margin:6px 0 8px">Classes de ${C.retratos} pessoas.</p>${cbar(C.mediana)}${legenda(C.mediana)}
+        <p class="note" style="margin-top:8px">${E.perfil.partilha.classes ? "Seu retrato aparece ao lado quando a carteira tiver posições com cotação." : "Você não mostra o seu retrato, então não aparece a comparação."}</p></div>` : "";
     }
     const obs = C.observacao.length ? C.observacao.map((o) => {
       const a = A[o.ativo];
@@ -290,19 +303,20 @@
     const semRetrato = (p) => p.eu
       ? (E.perfil.partilha.classes ? "Seu retrato aparece quando a carteira tiver posições com cotação." : `Você não mostra o seu retrato. <button class="btn sm q" style="padding:0;min-height:0" data-kws="aba" data-k="voce">Mudar em Você</button>`)
       : "Não mostra o retrato.";
-    // Até 3 pessoas o círculo ainda não mostra mediana nem ativos em comum: diz quanto falta.
-    const progresso = n < 3 || !C.mediana ? `<div style="margin-top:12px"><div class="row" style="gap:6px" role="img" aria-label="${Math.min(n, 3)} de 3 pessoas">${[1, 2, 3].map((k) => `<i style="flex:1;height:6px;border-radius:3px;background:${k <= Math.min(n, 3) ? "var(--ink)" : "var(--s3)"}"></i>`).join("")}</div>
-      <p class="note" style="margin-top:6px">${n < 3 ? `Com 3 pessoas aparecem a mediana do círculo e os ativos em comum. ${n === 1 ? "Por enquanto, só você." : "Falta 1."}` : `A mediana aparece com 3 retratos. Hoje: ${C.retratos}.`}</p></div>` : "";
+    // A mediana precisa de 3 retratos: a barra mostra quanto falta (pessoas, e depois retratos).
+    const conta = n < 3 ? n : C.retratos;
+    const progresso = !C.mediana ? `<div style="margin-top:12px"><div class="row" style="gap:6px" role="img" aria-label="${Math.min(conta, 3)} de 3 ${n < 3 ? "pessoas" : "retratos"}">${[1, 2, 3].map((k) => `<i style="flex:1;height:6px;border-radius:3px;background:${k <= Math.min(conta, 3) ? "var(--ink)" : "var(--s3)"}"></i>`).join("")}</div>
+      <p class="note" style="margin-top:6px">${n < 3 ? `Com 3 pessoas mostrando o retrato aparece a mediana do círculo. ${n === 1 ? "Por enquanto, só você aparece aqui." : "Falta 1 pessoa."}` : `A mediana aparece com 3 retratos. Hoje: ${C.retratos}.`}</p></div>` : "";
     const feed = C.itens.length ? C.itens.map(itemHtml).join("") : '<p class="sub small">Nada ainda. Compartilhe uma tese, um palpite ou faça uma pergunta ao círculo.</p>';
     return `<div class="chips" style="margin:0 0 12px" role="group" aria-label="Círculos">${meusCirculos().map((c) => `<button class="chip" aria-pressed="${c.id === C.id}" data-kws="circulo" data-id="${c.id}">${esc(c.nome)}</button>`).join("")}<button class="chip" data-kws="novo-circulo">${ic("plus")}Novo</button></div>
     <div class="grid g3" style="align-items:start">
       <div class="surf"><div class="hd"><h2>${esc(C.nome)}</h2><span class="sub small">${C.pessoas.length} pessoa${C.pessoas.length === 1 ? "" : "s"}</span></div>
-        <div class="list">${C.pessoas.map((p) => `<div class="it" style="grid-template-columns:auto minmax(0,1fr) auto">${av(p)}<div><div class="tk">${esc(p.nome)}${p.eu ? ' <span class="note">você</span>' : ""}${p.dono ? ' <span class="tag">criou</span>' : ""}</div>${p.retrato?.classes ? cbar(p.retrato.classes) : `<p class="note">${semRetrato(p)}</p>`}${p.constancia && Object.keys(p.constancia.ultimos || {}).length ? `<div class="row" style="gap:8px;margin-top:6px">${pontos(p.constancia.ultimos)}<span class="note">${p.constancia.meses} ${p.constancia.meses === 1 ? "mês" : "meses"} seguidos</span></div>` : ""}</div>${!p.eu && C.dono ? `<button class="ib" aria-label="Tirar ${esc(p.nome)} do círculo" data-kws="tirar" data-pid="${p.pid}">${ic("x")}</button>` : "<span></span>"}</div>`).join("")}</div>
+        <div class="list">${C.pessoas.map((p) => `<div class="it" style="grid-template-columns:auto minmax(0,1fr) auto">${av(p)}<div><div class="tk">${esc(p.nome)}${p.eu ? ' <span class="note">você</span>' : ""}${p.dono ? ' <span class="tag">criou</span>' : ""}</div>${p.retrato?.classes ? cbar(p.retrato.classes) : `<p class="note">${semRetrato(p)}</p>`}${p.constancia && Object.keys(p.constancia.ultimos || {}).length ? `<div class="row" style="gap:8px;margin-top:6px">${pontos(p.constancia.ultimos)}<span class="note">${p.constancia.meses} ${p.constancia.meses === 1 ? "mês" : "meses"} seguidos</span></div>` : ""}</div>${!p.eu && C.dono ? `<button class="ib" aria-label="Tirar ${esc(p.nome)} do círculo" data-kws="tirar" data-c="${C.id}" data-pid="${p.pid}">${ic("x")}</button>` : "<span></span>"}</div>`).join("")}</div>
         ${progresso}${!comRetrato ? "" : `<div class="row wrap" style="gap:12px;margin-top:10px" aria-hidden="true">${CLASSES_SERVIDOR.filter((k) => C.pessoas.some((p) => p.retrato?.classes?.[k])).map((k) => `<span class="note row" style="gap:5px"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${cor(k)}"></i>${esc(k)}</span>`).join("")}</div>`}
-        <p class="note" style="margin-top:8px">${n === 1 ? "Ninguém além de você vê este círculo." : "Ordem por nome. Não há ranking de quem ganhou mais. As bolinhas são meses com aporte; um mês perdido a cada 12 não quebra a sequência."}</p>
+        <p class="note" style="margin-top:8px">${n === 1 ? "O que você escrever aqui chega a quem você convidar, às 18h." : "Ordem por nome. Não há ranking de quem ganhou mais. As bolinhas são meses com aporte; um mês perdido a cada 12 não quebra a sequência."}</p>
         <div class="row wrap" style="gap:8px;margin-top:12px"><button class="btn ${n < 3 ? "" : "sm "}pri" data-kws="convidar" data-id="${C.id}">${ic("plus")}${n === 1 ? "Convidar a primeira pessoa" : "Convidar"}</button><button class="btn sm q" data-kws="sair" data-id="${C.id}">Sair do círculo</button></div></div>
       <div class="surf" style="grid-row:span 2"><div class="hd"><h2>Do círculo</h2><button class="btn sm pri" data-kws="escrever">${ic("plus")}Escrever</button></div><p class="note" style="margin:-4px 0 6px">Chega às 18h. É opinião de cada um, não recomendação.</p><div class="list">${feed}</div></div>
-      <div class="grid">${mesDoCirculo(C)}${C.mediana ? comparacao : ""}
+      <div class="grid">${mesDoCirculo(C)}${comparacao}
         <div class="surf"><div class="hd"><h2>Lista do círculo</h2><button class="btn sm" data-kws="observar">${ic("plus")}Ativo</button></div><div class="list">${obs}</div></div></div>
     </div>`;
   }
@@ -362,7 +376,7 @@
       return `<h1 style="margin-top:12px">Círculos</h1><div class="surf" style="max-width:560px;margin-top:14px">${masc(fora ? "dormindo" : "pensando")}
         <h2>${fora ? "Sem internet agora" : "Os Círculos não abriram agora"}</h2>
         <p class="sub small" style="margin:6px 0 4px">${fora ? "Eu tento de novo sozinho quando a conexão voltar." : `Tente de novo daqui a pouco. Detalhe técnico: ${esc(erroCarga)}.`}</p>
-        <p class="note" style="margin-bottom:14px">Nada se perde: o que você e os amigos escreveram fica guardado.</p>
+        <p class="note" style="margin-bottom:14px">Seus círculos continuam guardados no servidor; é só esta tela que não abriu.</p>
         <button class="btn pri" data-kws="recarregar">Tentar de novo</button></div>`;
     }
     if (!E.perfil) return semPerfil();
@@ -485,12 +499,21 @@
       const w = document.getElementById("kw-criar-por"); if (w) w.textContent = porqueNaoCria(val("kw-nome"), document.getElementById("kw-18")?.checked);
     }
     if (t.id === "kw-ncirc") { const b = document.getElementById("kw-ncirc-ok"); if (b) b.disabled = t.value.trim().length < 2; }
-    if (t.id === "kw-conv") {
+    if (t.id === "kw-conv" && !e.isComposing) {
       const c = lerCodigo(t.value);
-      // Formata enquanto digita; um link colado vira só o código.
-      if (!/[?&]convite=/.test(t.value) || c.length === 8) t.value = mostrarCodigo(c);
-      const b = document.getElementById("kw-conv-ok"); if (b) b.disabled = c.length !== 8;
-      const w = document.getElementById("kw-conv-por"); if (w) w.textContent = c.length && c.length < 8 ? `Faltam ${8 - c.length} letras ou números.` : "";
+      const novo = mostrarCodigo(c);
+      // Formata enquanto digita (KW-XXXX-XXXX) sem jogar o cursor para o fim.
+      if (novo !== t.value && (!/[?&]convite=|\s/.test(t.value) || c.length === 8)) {
+        const antes = lerCodigo(t.value.slice(0, t.selectionStart ?? t.value.length)).length;
+        t.value = novo;
+        let pos = 3, vistos = 0;
+        while (pos < novo.length && vistos < antes) { if (novo[pos] !== "-") vistos++; pos++; }
+        try { t.setSelectionRange(pos, pos); } catch { /* campo sem seleção */ }
+      }
+      const ruins = [...c].filter((x) => !LETRA_OK.test(x));
+      const b = document.getElementById("kw-conv-ok"); if (b) b.disabled = c.length !== 8 || ruins.length > 0;
+      const w = document.getElementById("kw-conv-por");
+      if (w) w.textContent = ruins.length ? "O código não tem 0, O, 1 nem I. Confira as letras." : c.length && c.length < 8 ? `Faltam ${8 - c.length} letras ou números.` : "";
     }
     if (t.dataset?.kwr) { const b = document.querySelector(`[data-kwv="${t.dataset.kwr}"]`); if (b) b.textContent = t.value + "%"; }
   });
@@ -518,7 +541,7 @@
       if (!document.getElementById("kw-18")?.checked) { toast("A parte social é só para maiores de 18 anos."); return; }
       el.disabled = true;
       const r = await agir(() => api("POST", "/perfil", { nome, maior18: true }), "Perfil criado. Agora crie um círculo ou use um convite.");
-      if (r) { await depoisDeCarregar(); desenhar(); }
+      if (r) { await depoisDeCarregar(); desenhar(); } else el.disabled = false;
     }
     if (a === "editar-nome") folhaNome();
     if (a === "salvar-nome") { const n = val("kw-novonome"); if (await agir(() => api("POST", "/perfil", { nome: n }), "Nome trocado.")) TW.fechar(); }
@@ -530,9 +553,8 @@
     if (a === "criar-circulo") {
       const n = val("kw-ncirc"); if (n.length < 2) return;
       el.disabled = true;
-      TW.fechar();
       const r = await agir(() => api("POST", "/circulos", { nome: n }), "Círculo criado. Agora convide quem você quiser.");
-      if (r) { circSel = r.id; aba = "circ"; desenhar(); folhaConvite(r.id); } else el.disabled = false;
+      if (r) { TW.fechar(); circSel = r.id; aba = "circ"; desenhar(); folhaConvite(r.id); } else el.disabled = false;
     }
     if (a === "tenho-convite") folhaUsarConvite();
     if (a === "usar-convite") {
@@ -553,7 +575,7 @@
       if (await agir(() => api("DELETE", `/circulos/${d.id}/membros/eu`), "Você saiu do círculo.")) circSel = null;
       desenhar();
     }
-    if (a === "tirar" && await confirmar("Tirar esta pessoa do círculo? Ela não é avisada, e pode voltar só com um convite novo.", "Tirar do círculo")) agir(() => api("DELETE", `/circulos/${circuloAtual().id}/membros/${d.pid}`), "Pessoa tirada do círculo.");
+    if (a === "tirar" && await confirmar("Tirar esta pessoa do círculo? Ela não é avisada, e pode voltar só com um convite novo.", "Tirar do círculo")) agir(() => api("DELETE", `/circulos/${d.c}/membros/${d.pid}`), "Pessoa tirada do círculo.");
     if (a === "desfazer" && await confirmar("Desfazer a amizade? Vocês continuam nos círculos em comum até alguém sair.", "Desfazer")) agir(() => api("DELETE", `/amigos/${d.pid}`), "Amizade desfeita.");
     if (a === "bloquear" && await confirmar("Bloquear? A pessoa some para você, sai dos círculos que você criou e não consegue usar convites seus. Ela não é avisada.", "Bloquear")) agir(() => api("POST", "/bloquear", { pid: d.pid }), "Pessoa bloqueada.");
     if (a === "apagar-tudo" && await confirmar("Apagar toda a sua parte social? Perfil, círculos que você criou, tudo o que escreveu e amizades. Não dá para desfazer.", "Apagar tudo")) {
