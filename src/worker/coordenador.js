@@ -20,6 +20,7 @@ import { criarServidorMcp, PedidosPendentes, ESCRITA } from "../mcp/servidor.js"
 import { CATALOGO, mercadoDoAtivo } from "./catalogo.js";
 import { apurarIR, CLASSES } from "../motor/ir.js";
 import { simular, acumulada, mesesAte } from "../motor/metas.js";
+import { risco } from "../motor/risco.js";
 import { eventosDaBrapi, agenda as agendaDoAtivo } from "../motor/agenda-proventos.js";
 import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao } from "../motor/declaracao.js";
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
@@ -980,9 +981,11 @@ export class Coordenador {
     const recebidos = this.sql.exec("SELECT ativo, data, valor, moeda FROM proventos WHERE data <= ?", hoje).toArray()
       .map((x) => ({ ativo: x.ativo, tipo: "venda", quantidade: 1, preco: x.valor, taxas: 0, data: x.data, moeda: x.moeda }));
     const { fluxos, avisos } = fluxosDosLancamentos([...lancamentos, ...recebidos], ptaxDe(ind.dolar ?? {}));
+    const indiceTwr = twr(fotos, fluxos);
     return {
       fotos,
-      twr: twr(fotos, fluxos),
+      twr: indiceTwr,
+      risco: (() => { const s = indiceTwr.filter((x) => x.indice > 0); return risco(s, cdiAnualEntre(ind.cdi ?? {}, s[0]?.data, s.at(-1)?.data)); })(),
       periodos: periodos(fotos, fluxos, hoje),
       comparacao: comparar(fluxos, ind, hoje),
       avisos: [...avisos, ...(ind.avisos ?? []).map((a) => "Índice indisponível agora (" + mascarar(a) + ")")],
@@ -1312,4 +1315,18 @@ async function lerJson(request) {
   if (texto.length > 100_000) throw erro(413, "pedido grande demais");
   if (!texto) return {};
   try { return JSON.parse(texto); } catch { throw erro(400, "JSON inválido"); }
+}
+
+/** CDI composto entre duas datas, anualizado por dias corridos (null se faltar a série). */
+function cdiAnualEntre(cdi, de, ate) {
+  if (!de || !ate || ate <= de) return null;
+  const datas = Object.keys(cdi).filter((d) => d >= de && d < ate);
+  if (datas.length < 10) return null;
+  const f = datas.reduce((x, d) => x * (1 + cdi[d] / 100), 1);
+  // Conta só até o último CDI publicado, para não diluir o índice nos dias que ainda não saíram.
+  // A taxa de sexta rende até segunda: o fim é o próximo dia útil depois do último CDI.
+  let prox = Date.parse(datas.sort().at(-1)) + DIA;
+  while ([0, 6].includes(new Date(prox).getUTCDay())) prox += DIA;
+  const fim = Math.min(Date.parse(ate), prox);
+  return f ** (365 / ((fim - Date.parse(de)) / DIA)) - 1;
 }
