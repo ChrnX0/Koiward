@@ -1572,5 +1572,42 @@
 "codigoNovo": null
 },
 "chamada": "(()=>{usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
+},
+{
+"nome": "estresse",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"estresse": {
+"sel": "tudo10",
+"choques": null
+}
+},
+"chamada": "(()=>{window.A={\"PETR4\": {\"m\": \"B3\", \"moedaCot\": \"BRL\"}, \"ITSA4\": {\"m\": \"B3\", \"moedaCot\": \"BRL\"}, \"AAPL34\": {\"m\": \"B3\", \"moedaCot\": \"BRL\"}, \"VOO\": {\"m\": \"EUA\", \"moedaCot\": \"USD\"}, \"BTC\": {\"m\": \"Cripto\", \"moedaCot\": \"USD\"}};window.TW={totais:()=>({r:[{\"t\": \"PETR4\", \"v\": 38000, \"ign\": 0}, {\"t\": \"ITSA4\", \"v\": 10320, \"ign\": 0}, {\"t\": \"AAPL34\", \"v\": 6400, \"ign\": 0}, {\"t\": \"VOO\", \"v\": 42500, \"ign\": 0}, {\"t\": \"BTC\", \"v\": 18900, \"ign\": 0}],byc:{Caixa:5000}})};window.KoiwardRF={valor:25000};const c=document.createElement('section');preencherEstresse(c);return c})()"
+},
+{
+"nome": "estresse-fora",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"estresse": {
+"sel": "fora",
+"choques": {
+"br": -20,
+"eua": -25,
+"cripto": -40,
+"dolar": 10
+}
+}
+},
+"chamada": "(()=>{window.A={\"PETR4\": {\"m\": \"B3\", \"moedaCot\": \"BRL\"}, \"ITSA4\": {\"m\": \"B3\", \"moedaCot\": \"BRL\"}, \"AAPL34\": {\"m\": \"B3\", \"moedaCot\": \"BRL\"}, \"VOO\": {\"m\": \"EUA\", \"moedaCot\": \"USD\"}, \"BTC\": {\"m\": \"Cripto\", \"moedaCot\": \"USD\"}};window.TW={totais:()=>({r:[{\"t\": \"PETR4\", \"v\": 38000, \"ign\": 0}, {\"t\": \"ITSA4\", \"v\": 10320, \"ign\": 0}, {\"t\": \"AAPL34\", \"v\": 6400, \"ign\": 0}, {\"t\": \"VOO\", \"v\": 42500, \"ign\": 0}, {\"t\": \"BTC\", \"v\": 18900, \"ign\": 0}],byc:{Caixa:5000}})};window.KoiwardRF={valor:25000};const c=document.createElement('section');preencherEstresse(c);return c})()"
 }
 ]

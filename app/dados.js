@@ -1797,6 +1797,82 @@
   const focar = (caixa, seletor) => (caixa.querySelector(seletor) || caixa.querySelector("h2"))?.focus({ preventScroll: true });
   const diaMes = (iso) => iso ? +iso.slice(8, 10) + " " + NOME_MES[+iso.slice(5, 7) - 1] + (iso.slice(0, 4) !== String(new Date().getFullYear()) ? " " + iso.slice(0, 4) : "") : "sem data";
 
+  // ---------- teste de estresse ----------
+  // "E se o mercado cair?": choques que a pessoa escolhe sobre a carteira de hoje (conta em /estresse.js).
+  // Não usa preço de mercado; os cenários prontos são hipotéticos e dizem os números que usam.
+  let estresse = { sel: "tudo10", choques: null };
+  const CHOQUES = [["br", "Bolsa no Brasil"], ["eua", "Bolsa lá fora, em dólar"], ["cripto", "Cripto, em dólar"], ["dolar", "Dólar"]];
+  function quadroEstresse() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas" || !window.KoiwardEstresse) return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-estresse")) return;
+    const caixa = elem("section", { id: "tw-estresse", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-estresse-t" });
+    main.append(caixa);
+    preencherEstresse(caixa);
+  }
+  function dadosEstresse() {
+    const T = window.TW.totais();
+    return { linhas: T.r.filter((x) => !x.ign).map((x) => ({ t: x.t, v: x.v, m: A[x.t]?.m, moeda: A[x.t]?.moedaCot })), caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0 };
+  }
+  function preencherEstresse(caixa) {
+    const E = window.KoiwardEstresse;
+    if (!estresse.choques) estresse.choques = { ...E.PRONTOS[0].choques };
+    const base = dadosEstresse();
+    if (!base.linhas.some((x) => x.v > 0)) { caixa.hidden = true; return; }
+    caixa.hidden = false;
+    const resultado = elem("div", { role: "status", "aria-live": "polite" });
+    const campos = {};
+    const pctSinal = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
+    const brlSinal = (v) => (v > 0.005 ? "+" : v < -0.005 ? "−" : "") + brl(Math.abs(v));
+    const desenhar = () => {
+      const r = E.cenario({ ...dadosEstresse(), choques: estresse.choques });
+      const cls = r.diferenca < -0.005 ? " dn" : r.diferenca > 0.005 ? " up" : "";
+      const filhos = [
+        elem("p", { classe: "sub small", estilo: "margin-top:14px", texto: "A carteira iria de " + brl(r.antes) + " para" }),
+        elem("p", { classe: "mid money", estilo: "margin:2px 0 0", texto: brl(r.depois) }),
+        elem("p", { classe: "small money" + cls, estilo: "margin-bottom:10px", texto: brlSinal(r.diferenca) + " (" + pctSinal(r.pct) + ")" }),
+      ];
+      for (const g of r.grupos) filhos.push(elem("div", { classe: "lg", estilo: "grid-template-columns:minmax(0,1fr) auto" },
+        elem("span", {}, g.nome, elem("span", { classe: "sub small money", estilo: "display:block", texto: brl(g.antes) + " vira " + brl(g.depois) })),
+        elem("b", { classe: "money" + (g.diferenca < -0.005 ? " dn" : g.diferenca > 0.005 ? " up" : ""), estilo: "font-variant-numeric:tabular-nums", texto: Math.abs(g.diferenca) < 0.005 ? "igual" : brlSinal(g.diferenca) })));
+      if (r.maiores.length && r.diferenca !== 0) filhos.push(elem("p", { classe: "small money", estilo: "margin-top:10px", texto: "Pesa mais: " + r.maiores.map((a) => a.t + " " + brlSinal(a.diferenca)).join(", ") + "." }));
+      if (r.fora.length) filhos.push(nota(r.fora.join(", ") + " não é de nenhuma destas partes e ficou como está."));
+      resultado.replaceChildren(...filhos);
+    };
+    const chips = elem("div", { classe: "seg", role: "group", "aria-label": "Cenário", estilo: "margin-top:12px;flex-wrap:wrap" });
+    const marcar = () => { for (const b of chips.children) b.setAttribute("aria-pressed", String(b.dataset.cen === estresse.sel)); };
+    for (const p of [...E.PRONTOS, { id: "seu", nome: "Do seu jeito" }]) {
+      const b = elem("button", { type: "button", "data-cen": p.id, texto: p.nome });
+      b.addEventListener("click", () => {
+        estresse.sel = p.id;
+        if (p.choques) { estresse.choques = { ...p.choques }; for (const [k] of CHOQUES) campos[k].value = String(p.choques[k]).replace(".", ","); }
+        else campos.br.focus();
+        marcar(); desenhar();
+      });
+      chips.append(b);
+    }
+    const grade = elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px" });
+    for (const [k, rotulo] of CHOQUES) {
+      const input = elem("input", { id: "tw-estresse-" + k, autocomplete: "off", value: String(estresse.choques[k]).replace(".", ","), "aria-describedby": "tw-estresse-ajuda" });
+      input.addEventListener("input", () => {
+        const v = input.value.trim().replace("−", "-");
+        estresse.choques[k] = v === "" || v === "-" ? 0 : num(v);
+        if (!Number.isFinite(estresse.choques[k])) estresse.choques[k] = 0;
+        estresse.sel = "seu"; marcar(); desenhar();
+      });
+      campos[k] = input;
+      grade.append(elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: rotulo + " (%)" }), input));
+    }
+    caixa.replaceChildren(
+      elem("div", { classe: "hd" }, elem("h2", { id: "tw-estresse-t", texto: "E se o mercado cair?" }), elem("span", { classe: "lbl", texto: "cenário hipotético" })),
+      elem("p", { classe: "sub small", estilo: "margin-top:2px", texto: "Escolha quanto cada parte sobe ou cai e veja o que acontece com a sua carteira de hoje." }),
+      chips, grade,
+      elem("p", { id: "tw-estresse-ajuda", classe: "sub small", estilo: "margin-top:6px", texto: "Use número negativo para queda: −30 é uma queda de 30%. A bolsa lá fora e a cripto caem em dólar, e a variação do dólar entra por cima." }),
+      resultado,
+      nota("Renda fixa e caixa ficam como estão. Os cenários prontos usam números redondos e não repetem nenhuma crise de verdade. Não é previsão nem recomendação; se um dia acontecer, as razões que você anotou estão na página de cada ativo."));
+    marcar(); desenhar();
+  }
+
   // ---------- exposição real ao dólar ----------
   // Quanto do patrimônio sobe e desce com o dólar: ações nos EUA, BDRs, cripto (cotada em dólar)
   // e stablecoins. Conta no aparelho, com os valores da Carteira (conta em /dolar.js).
@@ -3135,7 +3211,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
