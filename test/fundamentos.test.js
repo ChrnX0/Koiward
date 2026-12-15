@@ -203,3 +203,12 @@ test("EUA: linha compacta da SEC vira o mesmo formato da B3, em dólar, com link
   // Código digitado com ponto acha a classe certa.
   assert.equal(K.daEua(base, "brk.b").n, "Berkshire Hathaway");
 });
+
+test("comparador: linhas lado a lado, com traço para quem não tem demonstrativos e unit sem P/L", () => {
+  const l = K.linhasComparacao([{ t: "EXMP3", e: empresa, preco: 30 }, { t: "BTC", e: null }, { t: "EXMP11", e: empresa, preco: 90 }]);
+  const linha = (r) => [...l.find((x) => x.rotulo === r).valores];
+  assert.deepEqual(linha("Período"), ["12 m até set/2026", "—", "12 m até set/2026"]);
+  assert.deepEqual(linha("P/L"), ["20,0x", "—", "unit"]);
+  assert.deepEqual(linha("ROE"), ["15,0%", "—", "15,0%"]);
+  assert.deepEqual(linha("Dívida líq. / patrimônio"), ["0,5x", "—", "0,5x"]);
+});

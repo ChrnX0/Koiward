@@ -1921,6 +1921,8 @@
         if (c) preencherFund(c);
         const f = document.getElementById("tw-filtro");
         if (f && qual === "fund") preencherFiltro(f);
+        const ci = document.getElementById("tw-comp-ind");
+        if (ci && qual !== "fatos") preencherIndComp(ci);
       });
   }
   function quadroFund() {
@@ -2248,9 +2250,56 @@
         avisos.some((a) => /Ajustes|chave/.test(a)) ? elem("a", { href: "#dados", classe: "btn sm q", estilo: "margin-top:8px;display:inline-flex", texto: "Abrir Ajustes" }) : null,
         respostas.some((r) => r && r.erro) ? botao("Tentar de novo", () => { for (const t of todos) { const k = chavePrecos(t, periodoComp).k; const r = precosCache.get(k); if (r && r.erro) precosCache.delete(k); } preencherComparar(caixa, '[data-cper="' + periodoComp + '"]'); }, "btn sm") : null);
     }
+    // Números das empresas lado a lado (CVM e SEC), independentes do gráfico e das chaves.
+    const ind = elem("div", { id: "tw-comp-ind", "data-todos": todos.join(","), estilo: "margin-top:18px" });
+    partes.push(ind);
     caixa.replaceChildren(...partes.filter(Boolean));
+    preencherIndComp(ind);
     if (focoDepois) (caixa.querySelector(focoDepois) || caixa.querySelector('[data-cper="' + periodoComp + '"]') || caixa.querySelector("#tw-comp-campo"))?.focus();
     if (chegou && focado && !respostas.some((r) => r === "carregando")) anunciar("Comparação de " + nomePeriodo + " pronta.");
+  }
+  const SO_LEITOR = "position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap"; // só para leitor de tela
+  /** Tabela "lado a lado" do comparador, com os números que cada empresa declarou à CVM ou à SEC. */
+  function preencherIndComp(caixa) {
+    const K = window.KoiwardFund;
+    const todos = (caixa.dataset.todos || "").split(",").filter(Boolean);
+    if (!K || todos.length < 2) { caixa.replaceChildren(); return; }
+    const mercadoDe = (t) => (A[t] && A[t].m) || (/^[A-Z]{4}\d{1,2}$/.test(t) ? "B3" : "EUA");
+    const precisa = new Set(todos.map((t) => (mercadoDe(t) === "B3" ? "fund" : mercadoDe(t) === "EUA" ? "eua" : null)).filter(Boolean));
+    for (const q of precisa) lerBaseFund(q);
+    const titulo = elem("h3", { classe: "lbl", texto: "Números das empresas, lado a lado" });
+    const bases = [...precisa].map((q) => (q === "eua" ? euaBase : fundBase));
+    if (bases.some((b) => b === "carregando" || !b)) { caixa.replaceChildren(titulo, elem("p", { classe: "sub small", role: "status", texto: "Carregando os números das empresas…" })); return; }
+    if (bases.some((b) => b.erro)) {
+      caixa.replaceChildren(titulo, elem("p", { classe: "sub small", texto: "Não consegui abrir os números das empresas agora. " }),
+        botao("Tentar de novo", () => { if (fundBase && fundBase.erro) fundBase = null; if (euaBase && euaBase.erro) euaBase = null; preencherIndComp(caixa); caixa.querySelector("button,p")?.focus(); }, "btn sm q"));
+      return;
+    }
+    const entradas = todos.map((t) => {
+      const m = mercadoDe(t), a = A[t];
+      let e = null;
+      if (m === "B3" && fundBase && fundBase.e) { const c = fundBase.t[t]; e = c ? fundBase.e[c] : null; }
+      if (m === "EUA" && euaBase && euaBase.l) e = K.daEua(euaBase, t);
+      const moeda = m === "EUA" ? "USD" : "BRL";
+      const preco = a && a.real && a.p > 0 && (a.moedaCot || moeda) === moeda ? a.p : null;
+      return { t, e, preco };
+    });
+    if (entradas.filter((x) => x.e).length < 2) {
+      caixa.replaceChildren(titulo, elem("p", { classe: "sub small", texto: "Os números lado a lado precisam de pelo menos duas empresas com demonstrativos na CVM ou na SEC. Cripto, ETFs, fundos e BDRs não entregam." }));
+      return;
+    }
+    const linhas = K.linhasComparacao(entradas);
+    const tabela = elem("table", { classe: "small", estilo: "width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums" },
+      elem("caption", { estilo: SO_LEITOR, texto: "Números das empresas comparadas, cada coluna um ativo" }),
+      elem("thead", {}, elem("tr", {}, elem("th", { scope: "col", estilo: "text-align:left;padding:6px 8px 6px 0" }, elem("span", { estilo: SO_LEITOR, texto: "Indicador" })),
+        ...todos.map((t, i) => elem("th", { scope: "col", estilo: "text-align:right;padding:6px 0 6px 8px;white-space:nowrap" },
+          elem("span", { "aria-hidden": "true", estilo: "display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:" + COR_COMP[i] }), t)))),
+      elem("tbody", {}, linhas.map((l) => elem("tr", { estilo: "border-top:1px solid var(--line)" },
+        elem("th", { scope: "row", estilo: "text-align:left;font-weight:400;padding:6px 8px 6px 0", classe: "sub" }, l.rotulo),
+        ...l.valores.map((v) => elem("td", { estilo: "text-align:right;padding:6px 0 6px 8px", texto: v }))))));
+    const fontes = [...precisa].map((q) => (q === "eua" ? "SEC (domínio público)" : "CVM (licença ODbL)")).join(" e ");
+    caixa.replaceChildren(titulo, elem("div", { estilo: "overflow-x:auto" }, tabela),
+      nota("O que cada empresa declarou à " + fontes + "; P/L e P/VP com a cotação das suas chaves. Os períodos podem ser diferentes, como mostra a primeira linha. Não é recomendação de compra ou venda."));
   }
   function vigiarLarguraComp(caixa) {
     if (caixa.vigia || typeof ResizeObserver !== "function") return;

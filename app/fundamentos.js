@@ -123,7 +123,28 @@
   /** Setores que aparecem na base, em ordem alfabética. */
   const setores = (base) => [...new Set(Object.values(base.e || {}).map((e) => e.s).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
 
-  const api = { daEua, crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
+
+  /**
+   * Linhas da tabela "lado a lado" do comparador. `entradas`: [{ t, e, preco }] (e pode ser null:
+   * cripto, ETF ou fundo, que não têm demonstrativos). Cada linha: { rotulo, valores: [texto] }.
+   */
+  function linhasComparacao(entradas) {
+    const cel = (f) => entradas.map(({ t, e, preco }) => (e ? f(e, indicadores(e, preco, t), t) : "—"));
+    const G = (e, v) => grande(v, e.moeda);
+    return [
+      { rotulo: "Período", valores: cel((e) => periodo(e).replace("12 meses até ", "12 m até ").replace("ano fiscal até ", "ano até ")) },
+      { rotulo: "Receita", valores: cel((e) => G(e, e.rec)) },
+      { rotulo: "Lucro", valores: cel((e) => G(e, e.luc)) },
+      { rotulo: "Margem líquida", valores: cel((e, i) => pct(i.margem)) },
+      { rotulo: "ROE", valores: cel((e, i) => pct(i.roe)) },
+      { rotulo: "Dívida líq. / patrimônio", valores: cel((e, i) => (e.div == null ? "sem dado" : i.divLiqPl == null ? "sem dado" : vezes(i.divLiqPl))) },
+      { rotulo: "Lucro cresceu", valores: cel((e) => crescLucroTexto(e.cresc)) },
+      { rotulo: "P/L", valores: cel((e, i, t) => (ehUnit(t) ? "unit" : i.pl != null ? vezes(i.pl) : i.plNegativo ? "lucro negativo" : "sem cotação")) },
+      { rotulo: "P/VP", valores: cel((e, i, t) => (ehUnit(t) ? "unit" : i.pvp != null ? vezes(i.pvp) : "sem cotação")) },
+    ];
+  }
+
+  const api = { linhasComparacao, daEua, crescLucroTexto, indicadores, periodo, periodoCresc, grande, pct, pctSinal, vezes, filtrar, setores, ehUnit, mesAno };
   if (typeof module === "object" && module.exports) module.exports = api;
   else raiz.KoiwardFund = api;
 })(typeof window !== "undefined" ? window : globalThis);
