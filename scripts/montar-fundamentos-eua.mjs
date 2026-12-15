@@ -87,7 +87,7 @@ const pctCresc = (a, b) => (a == null || b == null || b <= 0 ? null : Math.round
 const sinal = (a, b) => (a == null || b == null ? null : a < 0 && b > 0 ? "prejuizo" : a > 0 && b <= 0 ? "lucro" : null);
 // Linha compacta: [nome, códigos, início, fim, receita, lucro, resultado operacional, patrimônio, ativo,
 //  ações, crescimento da receita %, crescimento do lucro %, sinal do lucro, início e fim do ano anterior, cik,
-//  data do balanço, ações diluídas (1) ou básicas (0)]
+//  data do balanço, ações diluídas (1) ou básicas (0), código SIC do setor]
 const linhas = [];
 const M = (v) => (v == null ? null : Math.round(v / 1e3) * 1e3); // arredonda ao milhar: o arquivo fica menor e nada muda na tela
 for (const [cik, emp] of porCik) {
@@ -109,10 +109,29 @@ for (const [cik, emp] of porCik) {
     La ? La.start : null, La ? La.end : null, cik, Pok ? Pok.end : null,
     S && S.end === L.end && S.val > 0 ? (S.conceito.includes("Diluted") ? 1 : 0) : null]);
 }
+// Setor: o código SIC que a SEC dá a cada empresa (data.sec.gov/submissions). Um pedido por empresa,
+// então guarda só o código num cache próprio (o arquivo inteiro de cada empresa tem a lista de entregas).
+const cacheSic = join(pasta, "sic-cache.json");
+const sics = existsSync(cacheSic) ? JSON.parse(readFileSync(cacheSic, "utf8")) : {};
+let novos = 0;
+for (const l of linhas) {
+  const cik = String(l[15]);
+  if (!(cik in sics)) {
+    await espera(150); // abaixo dos 10 pedidos por segundo que a SEC pede
+    const r = await fetch(`https://data.sec.gov/submissions/CIK${cik.padStart(10, "0")}.json`, { headers: { "user-agent": UA } });
+    if (r.ok) { const j = await r.json(); sics[cik] = /^\d{3,4}$/.test(String(j.sic || "")) ? Number(j.sic) : null; }
+    else if (r.status === 404) sics[cik] = null;
+    else throw new Error(`submissions ${cik}: ${r.status}`);
+    if (++novos % 200 === 0) { writeFileSync(cacheSic, JSON.stringify(sics)); console.log(`SIC: ${novos} empresas`); }
+  }
+  l.push(sics[cik] ?? null);
+}
+writeFileSync(cacheSic, JSON.stringify(sics));
+
 writeFileSync(new URL("../app/fundamentos-eua.json", import.meta.url), JSON.stringify({
   v: 2, gerado: hoje.toISOString().slice(0, 10), ano: ANO,
-  fontes: ["SEC, dados XBRL das empresas (data.sec.gov, API frames) e lista de códigos (sec.gov), domínio público"],
-  campos: ["n", "c", "ini", "fim", "rec", "luc", "ebit", "pl", "at", "acoes", "crescRec", "crescLuc", "lucSinal", "iniAnt", "fimAnt", "cik", "ref", "diluida"],
+  fontes: ["SEC, dados XBRL das empresas (data.sec.gov, API frames), código SIC do setor (data.sec.gov/submissions) e lista de códigos (sec.gov), domínio público"],
+  campos: ["n", "c", "ini", "fim", "rec", "luc", "ebit", "pl", "at", "acoes", "crescRec", "crescLuc", "lucSinal", "iniAnt", "fimAnt", "cik", "ref", "diluida", "sic"],
   l: linhas,
 }).replace(/\],\[/g, "],\n["));
 console.log(`app/fundamentos-eua.json: ${linhas.length} empresas (ano CY${ANO})`);

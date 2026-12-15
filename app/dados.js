@@ -1963,7 +1963,7 @@
         const f = document.getElementById("tw-filtro");
         if (f && qual === "fund") preencherFiltro(f);
         const se = document.getElementById("tw-setor");
-        if (se && qual === "fund") preencherSetor(se);
+        if (se && qual !== "fatos" && !se.contains(document.activeElement)) preencherSetor(se);
         const ci = document.getElementById("tw-comp-ind");
         if (ci && qual !== "fatos") preencherIndComp(ci);
         const cal = document.getElementById("tw-cal");
@@ -2867,8 +2867,11 @@
     const T = window.TW.totais();
     const linhas = T.r.filter((x) => !x.ign).map((x) => ({ t: x.t, v: x.v, m: A[x.t]?.m }));
     if (linhas.some((x) => x.m === "B3")) lerBaseFund("fund");
+    const temEua = linhas.some((x) => x.m === "EUA");
+    if (temEua) lerBaseFund("eua");
     const baseOk = fundBase && fundBase.e ? fundBase : null;
-    const r = K.alocacao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0, bens: carteiraAtual === "todas" ? window.KoiwardBens?.valor || 0 : 0 }, baseOk, !baseOk);
+    const euaOk = euaBase && euaBase.l ? euaBase : null;
+    const r = K.alocacao({ linhas, caixa: T.byc?.Caixa || 0, rendaFixa: window.KoiwardRF?.valor || 0, bens: carteiraAtual === "todas" ? window.KoiwardBens?.valor || 0 : 0 }, baseOk, !baseOk, euaOk);
     if (!(r.total > 0)) { caixa.hidden = true; return; }
     caixa.hidden = false;
     const focoAba = caixa.contains(document.activeElement) && document.activeElement.dataset?.aba;
@@ -2889,11 +2892,14 @@
           elem("i", { estilo: "width:" + Math.max(1, p * 100).toFixed(1) + "%;background:light-dark(#257de0,#338ced)" })));
     }));
     const resto = grupos.length > 12 ? elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: "E mais " + (grupos.length - 12) + " grupos pequenos." }) : null;
-    const carregando = abaSetor !== "setor" || baseOk || !linhas.some((x) => x.m === "B3") ? null
-      : fundBase && fundBase.erro ? elem("p", { classe: "sub small" }, "Não consegui abrir os setores da CVM agora. ", botao("Tentar de novo", () => { fundBase = null; preencherSetor(caixa); caixa.querySelector('[data-aba="setor"]')?.focus(); }, "btn sm q"))
-      : elem("p", { classe: "sub small", role: "status", texto: "Carregando os setores da CVM…" });
+    const faltaB3 = linhas.some((x) => x.m === "B3") && !baseOk, faltaEua = temEua && !euaOk;
+    const erroB3 = faltaB3 && fundBase && fundBase.erro, erroEua = faltaEua && euaBase && euaBase.erro;
+    const orgaos = [faltaB3 ? "da CVM" : null, faltaEua ? "da SEC" : null].filter(Boolean).join(" e ");
+    const carregando = abaSetor !== "setor" || !orgaos ? null
+      : erroB3 || erroEua ? elem("p", { classe: "sub small" }, "Não consegui abrir os setores " + orgaos + " agora. ", botao("Tentar de novo", () => { if (erroB3) fundBase = null; if (erroEua) euaBase = null; preencherSetor(caixa); caixa.querySelector('[data-aba="setor"]')?.focus(); }, "btn sm q"))
+      : elem("p", { classe: "sub small", role: "status", texto: "Carregando os setores " + orgaos + "…" });
     caixa.replaceChildren(...[elem("div", { classe: "hd" }, elem("h2", { id: "tw-setor-t", texto: "Onde está o seu dinheiro" })), abas, carregando, lista, resto,
-      nota((abaSetor === "setor" ? "Setor das ações da B3 como a empresa informa à CVM. Ações dos EUA, ETFs e fundos ainda não têm setor aqui. " : "País de onde vem o que está por baixo do ativo: BDR e ETF da B3 de índice de fora contam como exterior. ") + (window.KoiwardRF == null ? "A renda fixa ainda não carregou e não entrou. " : "Inclui caixa e renda fixa. ") + (carteiraAtual === "todas" && window.KoiwardBens?.valor ? "Inclui os bens fora da bolsa (sem descontar dívidas). " : "") + "Mostra a divisão; não é recomendação.")].filter(Boolean));
+      nota((abaSetor === "setor" ? "Setor das ações da B3 como a empresa informa à CVM e das ações dos EUA pelo código que a SEC dá a cada empresa. ETFs e fundos não têm setor aqui. " : "País de onde vem o que está por baixo do ativo: BDR e ETF da B3 de índice de fora contam como exterior. ") + (window.KoiwardRF == null ? "A renda fixa ainda não carregou e não entrou. " : "Inclui caixa e renda fixa. ") + (carteiraAtual === "todas" && window.KoiwardBens?.valor ? "Inclui os bens fora da bolsa (sem descontar dívidas). " : "") + "Mostra a divisão; não é recomendação.")].filter(Boolean));
     if (focoAba) caixa.querySelector('[data-aba="' + focoAba + '"]')?.focus();
   }
 
