@@ -138,3 +138,19 @@ test("nota: especificação que não se acha fica marcada, sem inventar código"
   assert.equal(r.operacoes[0].ativo, "");
   assert.deepEqual(r.naoAchei, ["EMPRESA QUE NAO EXISTE ON NM"]);
 });
+
+test("revisão: 1.000 é mil na B3; palavras comuns não viram código; V e C soltos; metade inteira; dia N", () => {
+  const ind = B.indexar([["PETR4", "PETROBRAS", "PN"], ["PARA", "Para Co", "EUA"], ["SO", "Southern Co", "EUA"], ["V", "Visa Inc.", "EUA"], ["AAPL", "Apple Inc.", "EUA"], ["NVDA", "NVIDIA CORP", "EUA"], ["BTC", "Bitcoin", "CRIPTO"], ["VALE3", "VALE", "ON"]]);
+  const aj = { indice: ind, hoje, posicao: (t) => ({ VALE3: 101 })[t] || 0 };
+  assert.equal(B.lerFrase("comprei 1.000 petr4 a 38", aj).quantidade, 1000);
+  assert.equal(B.lerFrase("comprei 0.5 btc a 60000", aj).quantidade, 0.5);
+  assert.equal(B.lerFrase("comprei 10 apple para aposentadoria", aj).ativo, "AAPL");
+  assert.equal(B.lerFrase("comprei so 5 nvidia", aj).ativo, "NVDA");
+  const v = B.lerFrase("comprei 10 V a 300", aj);
+  assert.deepEqual([v.tipo, v.ativo], ["compra", "V"]);
+  assert.equal(B.lerFrase("v 10 petr4 a 40", aj).tipo, "venda");
+  assert.equal(B.lerFrase("vendi metade de vale3", aj).quantidade, 50);
+  assert.equal(B.lerData("dia 31", new Date(2026, 3, 15)).iso, "2026-03-31");
+  assert.equal(B.lerData("dia 30", new Date(2026, 2, 1)).iso, "2026-01-30");
+  assert.equal(B.lerData("dia 40", hoje), null);
+});

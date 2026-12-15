@@ -99,7 +99,7 @@
       try {
         const r = await api().api("GET", "/api/busca?q=" + encodeURIComponent(q));
         remoto.set(k, (r.resultados || []).filter((x) => /^[A-Z0-9.\-^=_]{1,24}$/.test(x.ativo)).map((x) => ({
-          t: x.ativo, n: x.nome || x.ativo, tipo: x.mercado === "Cripto" ? "CRIPTO" : x.mercado === "B3" ? "" : x.mercado === "EUA" ? "EUA" : "", fech: x.fechamento,
+          t: x.ativo, n: limpo(x.nome || x.ativo), tipo: x.mercado === "Cripto" ? "CRIPTO" : x.mercado === "B3" ? "" : x.mercado === "EUA" ? "EUA" : "", fech: x.fechamento,
         })));
         redesenharBuscas();
       } catch { remoto.delete(k); }
@@ -116,10 +116,19 @@
   }
 
   /** Busca e põe cada achado em A (o desenho precisa de A[t] para mostrar nome e ícone). */
+  const memo = new Map();
+  let versaoBusca = 0;
   function achar(q, n = 8, mercado) {
     catalogo();
     pedirRemoto(q || "");
-    let r = KB.buscar(indice, q || "", { ...opcoesBusca(q, mercado), limite: n });
+    const chave = [versaoBusca, Object.keys(POS).length, recentes().join(","), q, n, mercado].join("|");
+    let r = memo.get(chave);
+    if (!r) {
+      r = KB.buscar(indice, q || "", { ...opcoesBusca(q, mercado), limite: n });
+      memo.set(chave, r);
+      if (memo.size > 60) memo.delete(memo.keys().next().value);
+    }
+    r = r.slice();
     if (!String(q || "").trim() && r.length < n && indice) {
       // sem texto: carteira e recentes, e completa com os mais negociados (para o primeiro uso não abrir vazio)
       const mais = [...KB.LIQUIDOS].map((t) => indice.porCodigo.get(t)).filter((it) => it && (!mercado || it.m === mercado) && !r.some((x) => x.t === it.t));
@@ -128,7 +137,9 @@
     for (const x of r) garantir(x);
     return r;
   }
+  const limpo = (n) => String(n ?? "").replace(/[<>&"`]/g, "").slice(0, 80);
   function garantir(x) {
+    if (x.n) x = { ...x, n: limpo(x.n) };
     if (!A[x.t]) A[x.t] = { n: x.n || x.t, m: x.m || KB.mercadoPeloCodigo(x.t), k: x.k || "Ação", p: 0, d: 0, w: 0, s: 2, nd: 1 };
     else if ((!A[x.t].n || A[x.t].n === x.t) && x.n) A[x.t].n = x.n;
     return A[x.t];
@@ -140,6 +151,7 @@
 
   // Quando o catálogo ou a busca remota chegam, as listas abertas se redesenham.
   function redesenharBuscas() {
+    versaoBusca++;
     for (const id of ["cq", "aq", "obq"]) {
       const el = document.getElementById(id);
       if (el && document.contains(el)) el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -171,12 +183,16 @@
     input.setAttribute("autocorrect", "off");
     input.setAttribute("spellcheck", "false");
     if (!input.getAttribute("enterkeyhint")) input.setAttribute("enterkeyhint", "next");
-    let itens = [], ativo = -1, calado = false;
+    let itens = [], ativo = -1, calado = false, ativoT = null;
+    const parar = new AbortController();
     const ac = {
       aberto: false,
       desenhar() {
         const q = input.value;
         itens = achar(q, opcoes.limite || 7, opcoes.mercado);
+        // a lista pode ter mudado (catálogo ou busca remota chegaram): a marca segue o mesmo ativo
+        ativo = ativoT ? itens.findIndex((x) => x.t === ativoT) : -1;
+        if (ativo < 0) { ativoT = null; input.removeAttribute("aria-activedescendant"); }
         const qn = KB.norm(q);
         const marca = (txt) => {
           const s = String(txt);
@@ -212,8 +228,9 @@
       abrir() {
         if (ac.aberto) return;
         ac.aberto = true; lista.hidden = false; input.setAttribute("aria-expanded", "true");
-        ativo = -1; ac.desenhar();
+        ativo = -1; ativoT = null; ac.desenhar();
       },
+      aoDigitar() { if (calado) return; ativo = -1; ativoT = null; input.removeAttribute("aria-activedescendant"); if (!ac.aberto) ac.abrir(); else ac.desenhar(); },
       fechar() {
         if (!ac.aberto) return;
         ac.aberto = false; lista.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant");
@@ -232,6 +249,7 @@
         const n = lista.querySelectorAll(".kw-op").length;
         if (!n) return;
         ativo = (i + n) % n;
+        ativoT = itens[ativo] ? itens[ativo].t : null;
         lista.querySelectorAll(".kw-op").forEach((o, j) => o.setAttribute("aria-selected", String(j === ativo)));
         const op = lista.querySelectorAll(".kw-op")[ativo];
         input.setAttribute("aria-activedescendant", op.id);
@@ -259,7 +277,7 @@
     combos.add(ac);
     input.addEventListener("focus", () => ac.abrir());
     input.addEventListener("click", () => ac.abrir());
-    input.addEventListener("input", () => { if (calado) return; ativo = -1; if (!ac.aberto) ac.abrir(); else ac.desenhar(); });
+    input.addEventListener("input", () => ac.aoDigitar());
     input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) ac.fechar(); }, 150));
     input.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
@@ -284,10 +302,10 @@
     });
     lista.addEventListener("pointerdown", (e) => { e.preventDefault(); }); // não tira o foco do campo
     lista.addEventListener("click", (e) => { const op = e.target.closest(".kw-op"); if (op) ac.escolher([...lista.querySelectorAll(".kw-op")].indexOf(op)); });
-    window.addEventListener("resize", () => ac.aberto && ac.posicionar());
-    document.addEventListener("scroll", () => ac.aberto && ac.posicionar(), true);
-    // campo removido da página (folha fechou): some junto
-    const vigia = new MutationObserver(() => { if (!document.contains(input)) { ac.fechar(); lista.remove(); combos.delete(ac); vigia.disconnect(); } });
+    window.addEventListener("resize", () => ac.aberto && ac.posicionar(), { signal: parar.signal });
+    document.addEventListener("scroll", () => ac.aberto && ac.posicionar(), { capture: true, signal: parar.signal });
+    // campo removido da página (folha fechou): some junto, com os ouvintes
+    const vigia = new MutationObserver(() => { if (!document.contains(input)) { ac.fechar(); lista.remove(); combos.delete(ac); parar.abort(); vigia.disconnect(); } });
     vigia.observe(document.body, { childList: true, subtree: true });
     return ac;
   }
@@ -374,10 +392,11 @@
     const fp = document.getElementById("fp");
     if (fp) fp.dataset.kwAuto = r.preco == null ? "1" : "0";
     if (r.ativo && r.preco == null) setTimeout(() => preencherPreco(r.ativo, true), 0);
+    const qTxt = r.quantidade != null ? fmtNum(r.quantidade) : r.total != null && r.ativo ? moedaTxt(r.ativo) + fmtPreco(r.total) : "";
     return {
-      v: r.tipo === "venda", t: r.ativo, q: r.quantidade != null ? fmtNum(r.quantidade) : "", p: r.preco != null ? fmtPreco(r.preco) : "",
+      v: r.tipo === "venda", t: r.ativo, q: qTxt, p: r.preco != null ? fmtPreco(r.preco) : "",
       d: r.data ? (r.data === hoje ? "hoje" : r.data === ontem ? "ontem" : dataBr(r.data)) : "", iso: r.data || "",
-      falta: r.faltou.filter((f) => !(f === "preço" && r.ativo)), // o preço o app tenta pôr sozinho
+      falta: r.faltou.filter((f) => !(f === "preço" && r.ativo) && !(f === "quantidade" && r.total != null)), // o preço o app tenta pôr sozinho
     };
   };
 
@@ -385,6 +404,7 @@
   function mostrarLote(lote, origem) {
     const nl = document.getElementById("nl");
     let box = document.getElementById("kw-lote");
+    if (!nl) { loteAtual = null; return; } // Ctrl+K: lê, mas o lote só aparece na folha de lançar
     if (!lote || !lote.operacoes || !lote.operacoes.length) { loteAtual = null; if (box) box.remove(); return; }
     loteAtual = { ...lote, origem };
     if (!box) { box = document.createElement("div"); box.id = "kw-lote"; box.className = "kw-lote preview"; (document.getElementById("nlok") || nl).after(box); }
@@ -423,10 +443,13 @@
   }
 
   // ---------- folha "Lançar operação" ----------
-  let pedidoT = null, pedidoNl = null;
+  let pedidoT = null, pedidoNl = null, pedidoAlerta = null;
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-open]");
-    if (b) { pedidoT = b.dataset.open === "lanc" ? (b.dataset.t || null) : pedidoT; pedidoNl = b.dataset.nl || null; }
+    if (b) {
+      if (b.dataset.open === "lanc") { pedidoT = b.dataset.t || null; pedidoNl = b.dataset.nl || null; }
+      if (b.dataset.open === "newalert") pedidoAlerta = b.dataset.t || null;
+    }
     const l = e.target.closest("[data-kw-lancar-lote]");
     if (l) { e.preventDefault(); lancarLote(l); }
   }, true);
@@ -438,7 +461,13 @@
     if (!auto && !forcar) return;
     const tipo = (document.querySelector("[data-tp][aria-pressed=true]") || { dataset: {} }).dataset.tp || "c";
     if (!["c", "v"].includes(tipo)) return; // opção, termo etc. têm preço próprio
-    const por = (p, txt) => { if (document.getElementById("ftk")?.value.toUpperCase() !== t) return; fp.value = fmtPreco(p); fp.dataset.kwAuto = "1"; dica(fp, txt); TW.prevLanc(); };
+    const por = (p, txt) => {
+      if (document.getElementById("ftk")?.value.toUpperCase() !== t) return;
+      fp.value = fmtPreco(p); fp.dataset.kwAuto = "1"; dica(fp, txt);
+      const fq = document.getElementById("fq");
+      if (fq && /^(r\$|us\$)/i.test(fq.value.trim())) fq.dispatchEvent(new Event("change")); // valor total esperando o preço
+      TW.prevLanc();
+    };
     const a = A[t];
     const u = ultimos()[t];
     if (a && a.real && a.p > 0) por(a.p, "Cotação de agora. Troque se pagou outro preço.");
@@ -471,8 +500,10 @@
     for (const el of [fq, fp, taxa]) if (el) { el.setAttribute("inputmode", "decimal"); el.setAttribute("enterkeyhint", "next"); el.setAttribute("autocomplete", "off"); }
     fp.setAttribute("enterkeyhint", "done");
     dica(fq, "Ou o valor total, como R$ 1.000: o app calcula a quantidade.");
-    if (ftk.value && ST.real) preencherPreco(ftk.value.toUpperCase(), true);
-    autocompletar(ftk, { aoEscolher: (it) => { preencherPreco(it.t, true); TW.prevLanc(); proximoQuadro(() => fq.focus()); } });
+    if (ftk.value && ST.real && !pedidoNl) preencherPreco(ftk.value.toUpperCase(), true);
+    let escolhido = ftk.value.toUpperCase();
+    // trocar de ativo troca o preço; escolher de novo o mesmo não mexe no que a pessoa escreveu
+    autocompletar(ftk, { aoEscolher: (it) => { preencherPreco(it.t, it.t !== escolhido); escolhido = it.t; TW.prevLanc(); proximoQuadro(() => fq.focus()); } });
     fp.addEventListener("input", () => { fp.dataset.kwAuto = "0"; dica(fp, ""); });
     // quantidade escrita como valor ("R$ 1000", "1000 reais"): vira quantidade pelo preço
     const converter = () => {
@@ -569,7 +600,7 @@
       }
       TW.alPrev();
     };
-    if (ST.real && alt.value && !pedidoT) { alt.value = ""; if (alv) alv.value = ""; TW.alPrev(); }
+    if (ST.real && !pedidoAlerta) { alt.value = ""; if (alv) alv.value = ""; TW.alPrev(); }
     autocompletar(alt, { aoEscolher: (it) => { sugerir(it.t); proximoQuadro(() => alv && alv.focus()); } });
     if (ST.real && alt.value) sugerir(alt.value.toUpperCase());
   }
@@ -610,7 +641,7 @@
     if (el.id === "fp" || el.id === "ftaxa") prox = null; // preço preenchido: Enter salva (data, taxas e conta já vêm prontas)
     e.preventDefault();
     if (prox) { prox.focus(); if (prox.select && prox.type !== "date") prox.select(); return; }
-    const pri = P.querySelector("button.btn.pri:not([disabled]):not([data-kw-lancar-lote])") || P.querySelector("button.btn.pri:not([disabled])");
+    const pri = [...P.querySelectorAll("button.btn.pri:not([disabled]):not([data-kw-lancar-lote])")].find((x) => !x.closest(".kw-erro"));
     if (pri) pri.click();
   });
 
@@ -624,7 +655,8 @@
     const pvt = $("#pvt"); if (pvt) autocompletar(pvt, {});
     // teclado certo no celular para todo número
     folha.querySelectorAll("input[inputmode=decimal], input[inputmode=numeric]").forEach((i) => { if (!i.getAttribute("enterkeyhint")) i.setAttribute("enterkeyhint", "next"); });
-    if (!$("#ftk") && !$("#alt")) pedidoT = null;
+    if (!$("#ftk")) { pedidoT = null; pedidoNl = null; }
+    if (!$("#alt")) pedidoAlerta = null;
   }).observe(folha, { childList: true });
 
   // Primeiro uso: a busca de ativos também usa a lista completa.
@@ -636,8 +668,8 @@
       if (velha && velha.getAttribute("role") === "list") velha.hidden = true;
       b.placeholder = "Buscar ativo: código, nome ou apelido (PETR4, Itaú, magalu)";
       const ac = autocompletar(b, { aoEscolher: (it) => { b.value = ""; location.hash = "ativo-" + it.t.toLowerCase(); } });
-      b.addEventListener("input", (e) => { if (velha) velha.hidden = true; e.stopImmediatePropagation(); }, true);
-      void ac;
+      // corta a busca antiga do dados.js; como isso também corta o ouvinte do autocompletar, ele é chamado aqui
+      b.addEventListener("input", (e) => { if (velha) velha.hidden = true; e.stopImmediatePropagation(); ac.aoDigitar(); }, true);
     }
     const obq = document.getElementById("obq");
     if (obq && !obq.dataset.kwNav) { obq.dataset.kwNav = "1"; obq.setAttribute("autocapitalize", "off"); obq.setAttribute("autocorrect", "off"); obq.setAttribute("spellcheck", "false"); catalogo(); }
@@ -660,7 +692,7 @@
     }
     if (e.key === "/") { e.preventDefault(); TW.sheet("cmd"); }
     else if (k === "n") { e.preventDefault(); pedidoT = null; pedidoNl = null; TW.sheet("lanc"); }
-    else if (k === "a") { e.preventDefault(); pedidoT = null; TW.sheet("newalert"); }
+    else if (k === "a") { e.preventDefault(); pedidoAlerta = null; TW.sheet("newalert"); }
     else if (k === "g") { esperaG = Date.now(); }
     else if (e.key === "?") { e.preventDefault(); TW.abrir(`<div class="hd"><h2 id="sht">Atalhos de teclado</h2><button class="ib" data-close aria-label="Fechar">✕</button></div><div class="kw-atalhos">${ATALHOS.map(([a, b]) => `<span>${a.split(" ").map((x) => `<kbd>${esc(x)}</kbd>`).join(" ")}</span><span>${esc(b)}</span>`).join("")}</div>`); }
   });

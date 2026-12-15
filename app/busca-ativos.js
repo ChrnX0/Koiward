@@ -248,14 +248,23 @@
       return { iso: iso(menos(n)), texto: m[0] };
     }
     if ((m = q.match(/\bdia (\d{1,2})\b/))) {
-      const d = new Date(h.getFullYear(), h.getMonth(), +m[1]);
-      if (d > h) d.setMonth(d.getMonth() - 1);
-      return { iso: iso(d), texto: m[0] };
+      const n = +m[1];
+      if (n < 1 || n > 31) return null;
+      // o dia N mais recente que existe e não está no futuro (em 15/04, "dia 31" é 31/03)
+      for (let k = 0; k < 3; k++) {
+        const d = new Date(h.getFullYear(), h.getMonth() - k, n);
+        if (d.getDate() === n && d <= h) return { iso: iso(d), texto: m[0] };
+      }
+      return null;
     }
     return null;
   }
 
   // ---------- frase livre ----------
+  // Palavras que sobram na frase e nunca são o ativo (várias existem como código nos EUA: PARA, SO, MAS, VAI, DIA).
+  const COMUNS = new Set(("de da do das dos em no na nos nas as os o a e um uma uns umas reais r us u acoes acao cotas cota minhas meus minha meu " +
+    "unidades unidade ao aos preco valor eu hj pra para pro so mas vai dia com sem que mais bem ja ate por pela pelo hoje agora tambem " +
+    "aposentadoria reserva carteira conta corretora filho filha filhos mes ano semana passada passado ai la aqui isso esse essa").split(" "));
   const NUM = String.raw`\d[\d.,]*(?:\s*(?:mil|k|mi|milh(?:ao|oes)|bi)\b)?`;
 
   /**
@@ -274,8 +283,8 @@
     if (!q) return null;
     const r = { tipo: "compra", ativo: "", quantidade: null, preco: null, total: null, data: null, parte: null, ativoTexto: "", entendi: [], faltou: [] };
     let m;
-    if ((m = q.match(/\b(vendi|vender|venda|vendo|vende|v)\b/))) { r.tipo = "venda"; q = q.replace(m[0], " "); }
-    else if ((m = q.match(/\b(comprei|comprar|compra|compro|compre|c|aportei|aporte)\b/))) { q = q.replace(m[0], " "); }
+    if ((m = q.match(/\b(vendi|vender|venda|vendo|vende)\b/) || q.match(/^v(?= )/))) { r.tipo = "venda"; q = q.replace(m[0], " "); }
+    else if ((m = q.match(/\b(comprei|comprar|compra|compro|compre|aportei|aporte)\b/) || q.match(/^c(?= )/))) { q = q.replace(m[0], " "); }
     const d = lerData(q, hoje);
     if (d) { r.data = d.iso; q = q.replace(d.texto, " "); }
     // preço: "a 38,20", "por 38", "@ 38" (o @ some no norm: tratamos "a"), "preco 38", "cada"
@@ -292,25 +301,29 @@
     }
     // quantidade: primeiro número que sobrou, com "acoes de", "cotas de", "unidades de"
     if ((m = q.match(new RegExp(String.raw`(?:^|\s)(${NUM})(?:\s+(?:acoes|acao|cotas|cota|unidades|unidade|papeis|papel|lotes?))?(?:\s+(?:de|da|do))?(?=\s|$)`)))) {
-      r.quantidade = lerNumero(m[1], { fracao: true }); q = q.replace(m[0], " ");
+      r.qBruta = m[1]; q = q.replace(m[0], " ");
     }
     // preço sem palavra antes: o número que sobrou depois do ativo ("c 100 petr4 38,2")
     const sobra = q.split(" ").filter(Boolean);
     const numsSobra = sobra.filter((w) => /^\d[\d.,]*$/.test(w));
-    if (r.preco == null && numsSobra.length === 1 && r.quantidade != null) { r.preco = lerNumero(numsSobra[0]); }
-    const resto = sobra.filter((w) => !/^\d[\d.,]*$/.test(w) && !/^(de|da|do|em|no|na|as|os|o|a|e|reais|r|us|acoes|acao|cotas|cota|minhas|meus|unidades|ao|preco|valor|eu|hj)$/.test(w));
+    if (r.preco == null && numsSobra.length === 1 && r.qBruta != null) { r.preco = lerNumero(numsSobra[0]); }
+    const resto = sobra.filter((w) => !/^\d[\d.,]*$/.test(w) && !COMUNS.has(w));
     // ativo: um código no texto, ou o nome resolvido pela busca
-    const codigo = resto.find((w) => /^[a-z][a-z0-9]{3}\d{1,2}f?$/.test(w)) || resto.find((w) => /^[a-z]{1,5}$/.test(w) && ajuda.indice?.porCodigo.has(w.toUpperCase()) && w.length >= 2);
+    const maiusculas = new Set(String(texto).split(/[^A-Za-z0-9.-]+/).filter((w) => w.length >= 1 && w === w.toUpperCase() && /[A-Z]/.test(w)).map((w) => w.toLowerCase()));
+    const codigo = resto.find((w) => /^[a-z][a-z0-9]{3}\d{1,2}f?$/.test(w)) ||
+      resto.find((w) => /^[a-z]{1,5}$/.test(w) && ajuda.indice?.porCodigo.has(w.toUpperCase()) && (maiusculas.has(w) || (resto.length === 1 && w.length >= 2)));
     if (codigo) { r.ativo = codigo.toUpperCase().replace(/F$/, ""); r.ativoTexto = codigo; }
     else if (resto.length) {
       r.ativoTexto = resto.join(" ");
       const achados = buscar(ajuda.indice, r.ativoTexto, { ...ajuda, limite: 1 });
       if (achados[0] && achados[0].nota >= 400) r.ativo = achados[0].t;
     }
+    if (r.qBruta != null) r.quantidade = lerNumero(r.qBruta, { fracao: mercadoPeloCodigo(r.ativo || "") === "Cripto" });
+    delete r.qBruta;
     if (!r.ativo && r.quantidade == null && r.preco == null && r.total == null && !r.parte) return null;
     if (r.parte && r.ativo && typeof ajuda.posicao === "function") {
       const tem = ajuda.posicao(r.ativo) || 0;
-      if (tem > 0) r.quantidade = r.parte === "metade" ? Math.floor(tem / 2 * 1e8) / 1e8 : tem;
+      if (tem > 0) r.quantidade = r.parte === "metade" ? arred(tem / 2, r.ativo) : tem;
     }
     if (r.total != null && r.preco > 0 && r.quantidade == null) r.quantidade = arred(r.total / r.preco, r.ativo);
     if (r.total != null && r.quantidade > 0 && r.preco == null) r.preco = Math.round(r.total / r.quantidade * 100) / 100;
