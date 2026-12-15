@@ -1560,6 +1560,8 @@
     ["perplexity", "Perplexity", "Cobra pelo uso, na sua conta da Perplexity."],
   ];
   const nomeIA = (id) => (PROVEDORES_IA.find((p) => p[0] === id) || [id, id])[1];
+  const curtoIA = (id) => nomeIA(id).replace(/\s*\(.*\)$/, ""); // "Gemini (Google)" -> "Gemini", para caber no celular
+  const paraIA = (id) => ({ gemini: "o Gemini", anthropic: "a Anthropic", openai: "a OpenAI", groq: "a Groq", xai: "a xAI", perplexity: "a Perplexity" })[id] || id;
   let estadoIA = null; // { ia, reserva } | "carregando" | "erro"
   function lerIA() {
     estadoIA = "carregando";
@@ -1701,7 +1703,7 @@
     const reserva = !ia && estadoIA && typeof estadoIA === "object" && estadoIA.reserva;
     const pensando = conversaHist.some((x) => x.pensando);
     const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-conversa-t", texto: "Pergunte sobre a sua carteira" }),
-      elem("span", { classe: "lbl", texto: ia ? nomeIA(ia.provedor) : reserva ? "IA de reserva" : estadoIA === "carregando" ? "" : "sem IA" }));
+      elem("span", { classe: "lbl", texto: ia ? curtoIA(ia.provedor) : reserva ? "IA de reserva" : estadoIA === "carregando" ? "" : "sem IA" }));
     const lista = elem("div", { estilo: "display:grid;gap:12px;margin-top:6px" }); // os anúncios vão por anunciar(), numa região fixa
     for (const x of conversaHist.slice(-6)) {
       const r = x.pensando ? elem("p", { classe: "sub small", texto: "Pensando…" })
@@ -1710,16 +1712,16 @@
           elem("p", { classe: "sub small", estilo: "margin-top:4px", texto: VIA(x.via) }));
       lista.append(elem("div", { estilo: "display:grid;gap:4px" }, elem("p", { estilo: "margin:0;font-weight:600", texto: x.pergunta }), r));
     }
-    const campo = elem("textarea", { id: "tw-conversa-campo", classe: "inp", rows: "1", maxlength: "2000", "aria-label": "Sua pergunta",
-      placeholder: ia ? "Pergunte o que quiser sobre a carteira" : "Por exemplo: quanto está PETR4?", estilo: "resize:none;min-height:46px" });
+    const campo = elem("input", { id: "tw-conversa-campo", type: "text", classe: "inp", maxlength: "2000", "aria-label": "Sua pergunta", enterkeyhint: "send", autocomplete: "off",
+      placeholder: ia ? "Pergunte sobre a carteira" : "Ex.: quanto está PETR4?" });
     campo.value = rascunhoPergunta;
     campo.addEventListener("input", () => { rascunhoPergunta = campo.value; });
 
     const enviar = botao(pensando ? "Pensando…" : "Perguntar", () => perguntar(caixa, campo.value), "btn sm pri");
     enviar.disabled = pensando;
     enviar.dataset.acao = "perguntar";
-    campo.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); if (!pensando) enviar.click(); } });
-    const linhaCampo = elem("div", { estilo: "display:flex;gap:8px;align-items:flex-end;margin-top:12px" }, elem("div", { estilo: "flex:1;min-width:0" }, campo), enviar);
+    campo.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); if (!pensando) enviar.click(); } });
+    const linhaCampo = elem("div", { estilo: "display:flex;gap:8px;align-items:center;margin-top:12px" }, elem("div", { estilo: "flex:1;min-width:0" }, campo), enviar);
     const partes = [titulo, lista];
     if (!conversaHist.length) {
       const primeiro = Object.keys(POS)[0];
@@ -1727,7 +1729,7 @@
       partes.push(elem("div", { classe: "chips w", estilo: "margin-top:6px" }, ideias.map((t) => elem("button", { type: "button", classe: "chip", texto: t, onclick: () => perguntar(caixa, t) }))));
     }
     partes.push(linhaCampo, elem("p", { classe: "note", estilo: "margin-top:10px" }, ia
-      ? "Cada número vem com a fonte e a hora. O Koiward não recomenda comprar nem vender. A pergunta e os dados que ela usa vão para a " + nomeIA(ia.provedor) + "."
+      ? "Cada número vem com a fonte e a hora. O Koiward não recomenda comprar nem vender. A pergunta e os dados que ela usa vão para " + paraIA(ia.provedor) + "."
       : reserva ? "Perguntas simples são respondidas sem IA. As livres vão, com os dados que usam, para uma IA de reserva da Cloudflare, com poucas por dia. Para ter a sua, ligue em "
       : "Sem IA, entendo perguntas simples. Para perguntas livres, ligue uma IA em ", ia ? null : elem("a", { href: "#dados", texto: "Ajustes" }), ia ? null : "."));
     caixa.replaceChildren(...partes);
