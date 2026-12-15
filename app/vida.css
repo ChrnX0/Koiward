@@ -384,3 +384,10 @@ html[data-estado=loading] .carregando{opacity:1}
 }
 /* lista vazia: o koi pensando, em vez de só uma frase */
 .vazio .masc-m{width:96px;margin:0 0 6px -6px}
+/* rede de segurança: campo de texto que uma tela nova criou sem classe ganha o mesmo desenho dos outros
+   (antes aparecia o cinza padrão do navegador, ex.: filtro de empresas da B3) */
+main :is(input:not([type]),input[type=text],input[type=number],input[type=search],input[type=date],input[type=email]):not([class]),main select:not([class]):not(.field select){
+ font:inherit;font-size:16px;color:var(--ink);padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);min-height:46px;-webkit-appearance:none;appearance:none}
+main select:not([class]):not(.field select){appearance:auto}
+main :is(input:not([type]),input[type=text],input[type=number],input[type=search],input[type=date],input[type=email]):not([class]):focus,main select:not([class]):focus{outline:2px solid var(--acc,var(--c2));outline-offset:0;border-color:transparent}
+main :is(input:not([type]),input[type=text],input[type=number],input[type=search],input[type=email]):not([class])::placeholder{color:var(--faint)}

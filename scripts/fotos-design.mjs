@@ -116,7 +116,7 @@ const CENAS = [
   ["08-social", async () => { await vai("social"); }],
   ["09-dados", async () => { await vai("dados"); }],
   ["10-lancar", async () => { await abrirFolha("lanc"); }],
-  ["12-carregando", async () => {}, { url: "/?s=loading#inicio" }],
+  ["12-carregando", async () => { await p.js("TW.ST.state='loading';TW.render();await new Promise(r=>setTimeout(r,900))"); }],
   ["13-lista-vazia", async () => { await vai("listas"); }],
 ];
 const TAMANHOS = [["pc", { largura: 1280, altura: 900 }], ["cel", { largura: 390, altura: 844, celular: true }]];
