@@ -466,9 +466,13 @@
     if (window.TW.save) window.TW.save();
   }
   async function lerAlvos() {
+    // O dono é lido antes de lerListas(), que o regrava. Sem dono (primeiro login aqui) os alvos do
+    // aparelho sobem, como as listas; de outra pessoa, saem.
+    const dono = ls.ler(LS_DONO), meus = !!usuario && (!dono || dono === usuario.uid);
+    ST.carteiraToda = carteiraAtual === "todas";
     let r;
-    try { r = await api("GET", "/api/alvos"); } catch { return; } // sem resposta, fica o que havia
-    if (!r.classes && !Object.keys(r.ativos || {}).length && ST.cfg.alvos && usuario && ls.ler(LS_DONO) === usuario.uid) {
+    try { r = await api("GET", "/api/alvos"); } catch { if (!meus) aplicarAlvos(null); return; }
+    if (!r.classes && !Object.keys(r.ativos || {}).length && ST.cfg.alvos && meus) {
       const corpo = { classes: Object.fromEntries(Object.keys(window.TW.CLS).map((c) => [c, Number(ST.cfg.alvos[c]) || 0])), ativos: ST.cfg.tol || {} };
       try { r = await api("PUT", "/api/alvos", corpo); } catch { return; }
     }
@@ -484,8 +488,9 @@
     }
     const soma = Object.values(classes).reduce((a, b) => a + b, 0);
     if (Math.abs(soma - 100) > 0.01) return { erro: ["", "A soma dos alvos por classe precisa dar 100%. Está em " + soma.toLocaleString("pt-BR") + "%."] };
-    const ativos = {};
-    let somaA = 0;
+    // Começa do que a conta tem: ativos fora desta carteira (ou sem campo na folha) não perdem o alvo.
+    const ativos = ST.cfg.tol ? JSON.parse(JSON.stringify(ST.cfg.tol)) : {};
+    for (const i of document.querySelectorAll("[data-tola]")) if (!i.closest("[data-so-exemplo]")) delete ativos[i.dataset.tola];
     for (const i of document.querySelectorAll("[data-tola]")) {
       if (i.closest("[data-so-exemplo]")) continue;
       const t = i.dataset.tola, b = document.querySelector('[data-tolb="' + t + '"]');
@@ -494,8 +499,8 @@
       if (!(alvo > 0 && alvo <= 100)) return { erro: [i, "Use um % entre 0 e 100."] };
       if (tol != null && !(tol >= 0 && tol <= 50)) return { erro: [b, "A faixa vai de 0 a 50 pontos."] };
       ativos[t] = { alvo, tol: tol ?? 2 };
-      somaA += alvo;
     }
+    const somaA = Object.values(ativos).reduce((a, x) => a + x.alvo, 0);
     if (somaA > 100.01) return { erro: ["", "Os alvos por ativo somam " + somaA.toLocaleString("pt-BR") + "%: passam de 100%."] };
     return { classes, ativos };
   }
@@ -3873,6 +3878,8 @@
       ev.stopImmediatePropagation();
       // As listas ficam guardadas na conta; o aparelho não guarda as de quem saiu.
       if (listasPedidas === listasNaConta) { ls.tirar(LS_LISTAS); ls.tirar(LS_DONO); ls.tirar(LS_PENDENTE); }
+      ST.cfg.alvos = null; ST.cfg.tol = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta
+
       await auth.mod.signOut(auth.instancia); location.reload(); return;
     }
     if (!usuario) return; // sem login, o protótipo segue sozinho, só neste aparelho
@@ -3987,7 +3994,7 @@
       if (!r) return;
       await depoisDeMudar(t);
       const fmtQ = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 6 });
-      const nAl = (ST.rAl || []).filter((x) => x.ativo === t && x.armado !== false && (x.lado === "abaixo" || x.lado === "acima")).length + (zonas[t] ? 1 : 0);
+      const nAl = (ST.rAl || []).filter((x) => x.ativo === t && x.armado !== false && (x.lado === "abaixo" || x.lado === "acima") && String(x.id) !== String((zonas[t] || {}).alerta)).length + (zonas[t] ? 1 : 0);
       const aviso = nAl ? " Confira " + (nAl > 1 ? "os " + nAl + " alertas de preço" : "o alerta de preço") + " de " + t + ": " + (nAl > 1 ? "continuam" : "continua") + " no valor de antes." : "";
       toast(t + ": " + r.res.ajustados + (r.res.ajustados > 1 ? " lançamentos ajustados" : " lançamento ajustado") + ". Agora você tem " + fmtQ(r.res.quantidade) + "." + aviso, async () => {
         try { await api("DELETE", "/api/lancamentos/desdobramento/" + r.res.id); toast("Desfeito: " + t + " voltou como era."); depoisDeMudar(t); }

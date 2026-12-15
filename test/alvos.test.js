@@ -45,3 +45,10 @@ test("alvos recusam o que não fecha, sem mudar nada", async () => {
   for (const c of ruins) assert.equal((await pedir("PUT", "/api/alvos", c)).status, 400, JSON.stringify(c));
   assert.deepEqual((await pedir("GET", "/api/alvos")).json.classes, { "Ações BR": 40, EUA: 40, Cripto: 10, Caixa: 10 });
 });
+
+test("alvos: o mesmo código em caixa diferente é recusado antes de apagar o que havia", async () => {
+  const pedir = coordenador();
+  await pedir("PUT", "/api/alvos", { classes: { "Ações BR": 100 }, ativos: { VALE3: { alvo: 10 } } });
+  assert.equal((await pedir("PUT", "/api/alvos", { classes: { "Ações BR": 100 }, ativos: { petr4: { alvo: 5 }, PETR4: { alvo: 6 } } })).status, 400);
+  assert.deepEqual((await pedir("GET", "/api/alvos")).json.ativos, { VALE3: { alvo: 10, tol: 0 } });
+});

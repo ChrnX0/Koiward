@@ -1461,9 +1461,12 @@ desdobrar(corpo = {}) {
     const lista = Object.entries(ativos);
     if (lista.length > 200) throw erro(400, "no máximo 200 ativos com alvo");
     let somaAtivos = 0;
+    const vistos = new Set();
     for (const [k, v] of lista) {
       const t = String(k).toUpperCase();
       if (!ATIVO.test(t)) throw erro(400, "código de ativo inválido");
+      if (vistos.has(t)) throw erro(400, `${t} aparece duas vezes`);
+      vistos.add(t);
       const alvo = Number(v && v.alvo), tol = Number((v && v.tol) ?? 0);
       if (!(alvo > 0 && alvo <= 100)) throw erro(400, `o alvo de ${t} vai de 0 a 100`);
       if (!(tol >= 0 && tol <= 50)) throw erro(400, `a tolerância de ${t} vai de 0 a 50 pontos`);
