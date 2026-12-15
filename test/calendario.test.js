@@ -24,8 +24,8 @@ test("calendário: junta tudo na ordem, com o DARF atrasado no topo", () => {
   ]));
   assert.equal(r.eventos[0].atrasado, true);
   assert.match(r.eventos[0].titulo, /DARF 6015 de outubro de 2026/);
-  assert.match(r.eventos[3].detalhe, /Se você ainda tiver as 100 PETR4 na data-com/);
-  assert.equal(r.ate, "2027-04-14");
+  assert.match(r.eventos[3].detalhe, /Se você ainda tiver 100 PETR4 na data-com/);
+  assert.equal(r.ate, "2027-04-13");
   assert.match(r.notas[0], /ainda não publicou o prazo da declaração do IR 2027\. Em 2026, foi de 23\/03\/2026 a 29\/05\/2026/);
 });
 
@@ -70,6 +70,24 @@ test("motor: /api/calendario junta o DARF dos lançamentos e entrega o .ics; sem
   const darf = r.json.eventos.find((e) => e.tipo === "darf");
   assert.equal(darf.data, "2027-01-29");
   assert.ok(darf.valor > 1400);
-  assert.match(r.json.ics, /UID:darf-2026-12-6015@koiward\.com/);
+  assert.match(r.json.ics, /UID:darf-2026-12-6015-[0-9a-f]{8}@koiward\.com/);
   assert.ok(r.json.notas.some((n) => /chave grátis da brapi/.test(n)));
+});
+
+test("revisão: dois proventos no mesmo dia não fundem, data-com aparece uma vez, título vencendo hoje aparece, controle sai do .ics", () => {
+  const r = montarCalendario({ hoje, proventos: [
+    { ativo: "ITUB4", tipo: "jcp", dataCom: "2026-12-20", pagamento: "2027-01-02", quantidade: 1, liquido: 0.85, valorPorUnidade: 1, seMantiverAteADataCom: true },
+    { ativo: "ITUB4", tipo: "jcp", dataCom: "2026-12-20", pagamento: "2027-01-02", quantidade: 1, liquido: 0.42, valorPorUnidade: 0.5, seMantiverAteADataCom: true },
+    { ativo: "ITUB4", tipo: "dividendo", dataCom: "2026-12-20", pagamento: "2027-01-02", quantidade: 1, liquido: 0.42, valorPorUnidade: 0.5, seMantiverAteADataCom: true },
+  ], rendaFixa: [{ id: 9, nome: "CDB A\rB\u0007C", tipo: "cdb", vencimento: hoje, liquido: 1000, venceu: true }] });
+  assert.equal(r.eventos.filter((e) => e.tipo === "data-com").length, 1);
+  assert.match(r.eventos.find((e) => e.tipo === "data-com").detalhe, /^JCP e Dividendo anunciados/);
+  const chaves = r.eventos.map((e) => e.chave);
+  assert.equal(new Set(chaves).size, chaves.length);
+  assert.equal(r.eventos.filter((e) => e.tipo === "renda-fixa").length, 1);
+  const texto = ics(r.eventos, { sufixo: "abc12345" });
+  assert.ok(!/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(texto.replace(/\r\n/g, "")));
+  assert.match(texto, /SUMMARY:CDB A\\nBC vence/);
+  assert.match(texto, /UID:rf-9-2026-12-15-abc12345@koiward\.com/);
+  assert.match(texto, /BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H/);
 });

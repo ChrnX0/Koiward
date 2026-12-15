@@ -634,7 +634,13 @@ export class Coordenador {
    * para os ativos da B3 em reais. Só com a chave da brapi da pessoa (os dados ficam com ela);
    * cada ativo é buscado no máximo uma vez por dia.
    */
-  async agendaProventos() {
+  /** Agenda de proventos. Pedidos ao mesmo tempo (quadro da agenda e calendário) dividem a mesma busca. */
+  agendaProventos() {
+    if (!this.agendaEmCurso) this.agendaEmCurso = this.buscarAgendaProventos().finally(() => { this.agendaEmCurso = null; });
+    return this.agendaEmCurso;
+  }
+
+  async buscarAgendaProventos() {
     const lancamentos = this.listarLancamentos().filter((l) => l.moeda === "BRL");
     const posicoes = Object.fromEntries(this.listarPosicoes().map((p) => [p.ativo, p]));
     // Posições de hoje primeiro; depois as vendidas, mais recentes primeiro (o corte de 40 pega as que importam).
@@ -656,8 +662,11 @@ export class Coordenador {
     for (const ativo of ativos.slice(0, 40)) {
       const guardado = this.sql.exec("SELECT valor, buscado FROM cache_externo WHERE chave = ?", "div:" + ativo).toArray()[0];
       let eventos;
-      if (guardado && (this.agora() - guardado.buscado < DIA || parar)) eventos = JSON.parse(guardado.valor);
-      else if (parar) continue;
+      // Ativo que falhou há menos de 6 horas (404, erro da brapi): não gasta a cota de novo.
+      const falhou = this.sql.exec("SELECT buscado FROM cache_externo WHERE chave = ?", "divfalha:" + ativo).toArray()[0];
+      const esperar = falhou && this.agora() - falhou.buscado < 6 * 60 * 60 * SEG;
+      if (guardado && (this.agora() - guardado.buscado < DIA || parar || esperar)) eventos = JSON.parse(guardado.valor);
+      else if (parar || esperar) continue;
       else {
         try {
           const r = await this.fetchExterno(`https://brapi.dev/api/quote/${ativo}?dividends=true&token=${encodeURIComponent(chave)}`,
@@ -679,6 +688,7 @@ export class Coordenador {
               "div:" + ativo, JSON.stringify(eventos), this.agora());
           }
         } catch (e) {
+          this.sql.exec("INSERT INTO cache_externo (chave, valor, buscado) VALUES (?, '', ?) ON CONFLICT(chave) DO UPDATE SET buscado = excluded.buscado", "divfalha:" + ativo, this.agora());
           avisos.push(`${ativo}: a brapi não respondeu (${mascarar(e.message, [chave])}).`);
           if (!guardado) continue;
           eventos = JSON.parse(guardado.valor); // o de ontem serve
@@ -1103,16 +1113,25 @@ export class Coordenador {
   /** As datas que mexem com o dinheiro da pessoa nos próximos 120 dias, e o .ics para o celular. */
   async calendario() {
     const hoje = this.hojeBr(), notas = [];
-    const parte = async (nome, f) => { try { return await f(); } catch (e) { notas.push(`Não consegui ler ${nome} agora (${mascarar(e.message)}).`); return null; } };
+    const parte = async (nome, f) => { try { return await f(); } catch { notas.push(`Não consegui ler ${nome} agora; o resto do calendário está certo. Tente de novo mais tarde.`); return null; } };
+    // A agenda depende da brapi: espera no máximo 4 s; depois disso, os proventos entram na próxima abertura.
+    let atrasou = false;
+    const agendaComPrazo = () => {
+      let relogio;
+      const prazo = new Promise((r) => { relogio = setTimeout(() => { atrasou = true; r(null); }, 4000); });
+      return Promise.race([this.agendaProventos(), prazo]).finally(() => clearTimeout(relogio));
+    };
     const [ir, rf, ag] = await Promise.all([
       parte("o imposto", () => this.imposto()),
       parte("a renda fixa", () => this.rendaFixa()),
-      parte("os proventos", () => this.agendaProventos()),
+      parte("os proventos", agendaComPrazo),
     ]);
     const cal = montarCalendario({ hoje, darfs: ir?.darfs ?? [], rendaFixa: rf?.titulos ?? [], proventos: ag?.proximos ?? [] });
     if (ag?.semChave) notas.push("Com a sua chave grátis da brapi, as datas-com e os pagamentos de proventos das suas ações e FIIs entram aqui.");
-    for (const a of ag?.avisos ?? []) notas.push(a);
-    return { ...cal, notas: [...cal.notas, ...notas], ics: calendarioIcs(cal.eventos, { agora: new Date(this.agora()) }) };
+    if (atrasou) notas.push("Os proventos ainda estão chegando da brapi. Abra a Carteira de novo daqui a pouco para vê-los aqui.");
+    if (cal.eventos.some((e) => e.tipo === "renda-fixa")) for (const a of rf?.avisos ?? []) notas.push(a);
+    const sufixo = this.uid ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("koiward-cal:" + this.uid)))].slice(0, 4).map((b) => b.toString(16).padStart(2, "0")).join("") : "";
+    return { ...cal, notas: [...cal.notas, ...notas], ics: calendarioIcs(cal.eventos, { agora: new Date(this.agora()), sufixo }) };
   }
 
   /** O que muda no imposto se a pessoa vender hoje. Não grava nada. */

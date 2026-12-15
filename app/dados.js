@@ -773,7 +773,7 @@
       for (const d of darfs) {
         const pago = botao("Já paguei", async (ev) => {
           ev.target.disabled = true;
-          try { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; render(); toast("Marcado como pago."); }
+          try { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render(); toast("Marcado como pago."); }
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Marcar como pago o DARF " + d.codigo + " de " + mesNome(d.mes));
         const quando = d.vencido ? "venceu em " + dataBr(d.vence) : d.diasAte === 0 ? "vence hoje" : "vence em " + dataBr(d.vence) + (d.diasAte <= 7 ? " (" + d.diasAte + (d.diasAte > 1 ? " dias)" : " dia)") : "");
@@ -788,7 +788,7 @@
         vencidos.length > 1 ? elem("div", {}, botao("Já paguei os " + vencidos.length + " vencidos", async (ev) => {
           if (!window.confirm("Marcar como pagos os " + vencidos.length + " DARFs vencidos?")) return;
           ev.target.disabled = true;
-          try { for (const d of vencidos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; render(); toast("Marcados como pagos."); }
+          try { for (const d of vencidos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render(); toast("Marcados como pagos."); }
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
         }, "btn sm")) : null));
       if (darfs.some((d) => !d.vencido)) caixa.append(nota("Os que ainda vão vencer ganham aviso no celular 3 dias antes e no dia, às 10h, se os avisos estiverem ligados. O Koiward não emite nem paga DARF."));
@@ -812,7 +812,7 @@
     // 3. Classe que falta
     for (const ativo of ir.semClasse) {
       const escolher = (classe) => async () => {
-        try { await api("POST", "/api/ir/classe", { ativo, classe }); ir = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
+        try { await api("POST", "/api/ir/classe", { ativo, classe }); ir = null; calendario = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
       };
       caixa.append(elem("div", { classe: "banner sig", estilo: "flex-direction:column;align-items:stretch;margin-top:14px" },
         elem("span", { texto: ativo + " termina em 11 e pode ser FII, ETF ou unit. Sem saber, ele fica fora da conta. O que é?" }),
@@ -1128,7 +1128,8 @@
     if (!main || main.querySelector("#tw-cal")) return;
     const caixa = elem("section", { id: "tw-cal", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-cal-t" });
     main.append(caixa);
-    const desenhar = () => { if (caixa.isConnected) preencherCalendario(caixa); };
+    // A página pode ter sido redesenhada durante a busca: desenha na caixa que está na tela agora.
+    const desenhar = () => { const atual = document.getElementById("tw-cal"); if (atual) preencherCalendario(atual); };
     if (calendario === null) {
       calendario = "carregando";
       api("GET", "/api/calendario").then((j) => { calendario = j; desenhar(); }).catch((e) => { calendario = { erro: e.message }; desenhar(); });
@@ -1148,39 +1149,47 @@
     const filhos = [titulo];
     const ev = c.eventos || [];
     if (!ev.length) {
-      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada marcado até " + dataBr(c.ate) + ". Aqui aparecem os DARFs, os vencimentos da renda fixa, as datas-com e os pagamentos de proventos e o prazo da declaração." }));
+      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: "Nada marcado até " + dataBr(c.ate) + ". Aqui aparecem DARFs, vencimentos da renda fixa, datas-com, pagamentos de proventos e o prazo da declaração." }));
     } else {
       const limite = 8, mostrar = calendarioTodos ? ev : ev.slice(0, limite);
-      let mesAtual = null;
-      const lista = elem("div", { role: "list" });
+      // Uma lista por mês, com o mês como título (os atrasados vêm antes, numa lista própria).
+      const grupos = [];
       for (const e of mostrar) {
         const mes = e.atrasado ? "atrasado" : e.data.slice(0, 7);
-        if (mes !== mesAtual) {
-          mesAtual = mes;
-          lista.append(elem("div", { classe: "lbl", role: "presentation", estilo: "margin:14px 0 2px", texto: e.atrasado ? "Atrasado" : NOME_MES_LONGO[+mes.slice(5) - 1] + (mes.slice(0, 4) !== String(new Date().getFullYear()) ? " de " + mes.slice(0, 4) : "") }));
-        }
-        const d = new Date(e.data + "T12:00:00Z");
-        lista.append(elem("div", { classe: "hold", role: "listitem", estilo: "grid-template-columns:44px minmax(0,1fr) auto;padding:10px 0" },
-          elem("div", { estilo: "text-align:center;line-height:1.1", "aria-label": dataBr(e.data) },
-            elem("div", { estilo: "font-size:19px;font-weight:600;font-variant-numeric:tabular-nums" + (e.atrasado ? ";color:var(--dn)" : ""), texto: String(d.getUTCDate()) }),
-            elem("div", { classe: "sub small", texto: e.atrasado ? NOME_MES[d.getUTCMonth()] : SEMANA[d.getUTCDay()] })),
-          elem("div", {},
-            elem("div", { classe: "tk", texto: e.titulo }),
-            elem("div", { classe: "sub small" + temDinheiro(e.detalhe), texto: (e.atrasado ? "Venceu em " + dataBr(e.data) + ". " : "") + e.detalhe })),
-          elem("div", { estilo: "text-align:right" },
-            e.valor != null ? elem("div", { classe: "money" + (e.atrasado ? " dn" : ""), estilo: "font-weight:600;font-variant-numeric:tabular-nums", texto: brl(e.valor) }) : null,
-            elem("div", { classe: "sub small", texto: ROTULO_CAL[e.tipo] || "" }))));
+        if (!grupos.length || grupos.at(-1).mes !== mes) grupos.push({ mes, itens: [] });
+        grupos.at(-1).itens.push(e);
       }
-      filhos.push(lista);
+      for (const g of grupos) {
+        filhos.push(elem("h3", { classe: "lbl", estilo: "margin:14px 0 2px", texto: g.mes === "atrasado" ? "Atrasado" : NOME_MES_LONGO[+g.mes.slice(5) - 1] + (g.mes.slice(0, 4) !== String(new Date().getFullYear()) ? " de " + g.mes.slice(0, 4) : "") }));
+        filhos.push(elem("ul", { estilo: "list-style:none;margin:0;padding:0" }, g.itens.map((e) => {
+          const d = new Date(e.data + "T12:00:00Z");
+          return elem("li", { classe: "hold", estilo: "grid-template-columns:44px minmax(0,1fr) auto;padding:10px 0" },
+            elem("div", { estilo: "text-align:center;line-height:1.1", "aria-hidden": "true" },
+              elem("div", { estilo: "font-size:19px;font-weight:600;font-variant-numeric:tabular-nums" + (e.atrasado ? ";color:var(--dn)" : ""), texto: String(d.getUTCDate()) }),
+              elem("div", { classe: "sub small", texto: e.atrasado ? NOME_MES[d.getUTCMonth()] : SEMANA[d.getUTCDay()] })),
+            elem("div", {},
+              elem("div", { classe: "tk" }, elem("span", { estilo: "position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)", texto: dataBr(e.data) + ": " }), e.titulo),
+              elem("div", { classe: "sub small" + temDinheiro(e.detalhe), texto: (e.atrasado ? "Venceu em " + dataBr(e.data) + ". " : "") + e.detalhe })),
+            elem("div", { estilo: "text-align:right" },
+              e.valor != null ? elem("div", { classe: "money" + (e.atrasado ? " dn" : ""), estilo: "font-weight:600;font-variant-numeric:tabular-nums", texto: brl(e.valor) }) : null,
+              elem("div", { classe: "sub small", texto: ROTULO_CAL[e.tipo] || "" })));
+        })));
+      }
       if (ev.length > limite) filhos.push(botao(calendarioTodos ? "Mostrar menos" : "Ver todos (" + ev.length + ")", () => { calendarioTodos = !calendarioTodos; preencherCalendario(caixa); focar(caixa, "button.q"); }, "btn sm q"));
       filhos.push(elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" },
-        botao("Adicionar ao meu calendário", () => {
-          const url = URL.createObjectURL(new Blob([c.ics], { type: "text/calendar;charset=utf-8" }));
+        botao("Levar para o meu calendário", async () => {
+          // No celular, a folha de compartilhar entrega o arquivo ao app de calendário; no computador, baixa.
+          const arquivo = new File([c.ics], "koiward.ics", { type: "text/calendar" });
+          if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+            try { await navigator.share({ files: [arquivo], title: "Datas do Koiward" }); return; }
+            catch (e) { if (e && e.name === "AbortError") return; }
+          }
+          const url = URL.createObjectURL(arquivo);
           const a = elem("a", { href: url, download: "koiward.ics" });
           document.body.append(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 10000);
         }, "btn sm")));
-      filhos.push(nota("O arquivo leva estas datas para o calendário do celular ou do computador, que avisa no dia. Se algo mudar, baixe de novo: cada data tem o mesmo código e é atualizada, nos calendários que seguem esse padrão."));
+      filhos.push(nota("O arquivo .ics leva estas datas para o calendário do celular ou do computador, com aviso às 9h de cada dia. Se algo mudar, leve de novo: as datas que mudaram são atualizadas, mas as que saíram daqui (um DARF pago, por exemplo) você apaga no seu calendário. No Google Agenda, o arquivo é importado pelo computador."));
     }
     for (const n of c.notas || []) filhos.push(nota(n));
     caixa.replaceChildren(...filhos);

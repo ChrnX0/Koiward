@@ -127,3 +127,36 @@ test("motor: chave recusada para no primeiro ativo e não insiste por 6 horas; r
   assert.equal(conta(), 2); // e não insiste por 6 horas
   assert.ok(!JSON.stringify(r3).includes("brapi-da-ana"));
 });
+
+test("revisão do calendário: agenda e calendário juntos buscam cada ativo uma vez; ativo com erro espera 6 horas", async () => {
+  let agora = Date.UTC(2026, 11, 15, 12);
+  const pedidos = [];
+  const env = { SEGREDO_COFRE: "c".repeat(40), __relogio: () => agora,
+    __fetch: async (url) => {
+      const u = String(url); pedidos.push(u);
+      if (u.startsWith("https://brapi.dev/api/quote/PETR4?dividends=true")) return { ok: true, status: 200, json: async () => ({ results: [BRAPI] }) };
+      if (u.includes("dividends=true")) return { ok: false, status: 404, json: async () => ({}) };
+      return { ok: true, status: 200, text: async () => JSON.stringify({ value: [] }), json: async () => ({}) };
+    } };
+  const cofre = new Compartilhado({ storage: { sql: criarSqlDeTeste() } }, env);
+  env.COMPARTILHADO = { idFromName: (n) => n, get: () => cofre };
+  const co = new Coordenador({ storage: { sql: criarSqlDeTeste(), setAlarm: async () => {}, deleteAlarm: async () => {} } }, env);
+  const pedir = async (metodo, caminho, corpo) => {
+    const r = await co.fetch(new Request(`https://interno${caminho}`, { method: metodo,
+      headers: { "x-koiward-uid": "ana", "content-type": "application/json" }, body: corpo ? JSON.stringify(corpo) : undefined }));
+    return { status: r.status, json: await r.json() };
+  };
+  for (const l of L) await pedir("POST", "/api/lancamentos", { ...l, moeda: "BRL" });
+  await pedir("POST", "/api/lancamentos", { ativo: "OIBR3", tipo: "compra", quantidade: 10, preco: 1, data: "2026-01-05", moeda: "BRL" });
+  await pedir("POST", "/api/fontes", { catalogo: "brapi-cotacao", chave: "brapi-da-ana" });
+  const div = () => pedidos.filter((u) => u.includes("dividends=true"));
+  const antes = div().length;
+  await Promise.all([pedir("GET", "/api/proventos/agenda"), pedir("GET", "/api/calendario")]);
+  assert.equal(div().length - antes, 2); // PETR4 e OIBR3, uma vez cada
+  agora += 60 * 60 * 1000;
+  await pedir("GET", "/api/calendario");
+  assert.equal(div().length - antes, 2); // OIBR3 falhou há 1 hora: não busca de novo
+  agora += 6 * 60 * 60 * 1000;
+  await pedir("GET", "/api/calendario");
+  assert.equal(div().length - antes, 3); // passou das 6 horas: tenta OIBR3 de novo (PETR4 segue no cache do dia)
+});
