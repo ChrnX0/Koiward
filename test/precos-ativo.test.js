@@ -14,8 +14,9 @@ const BRAPI = { results: [{ symbol: "PETR4", historicalDataPrice: [
 const GECKO = { prices: [[1789603200000, 392346, 1], [1797292800000, 263789, 1], [1797298470000, 262934, 1], [null, 5]] };
 
 // Formato da documentação do Massive (barras diárias); ainda sem chamada real com chave.
-// t de 12/12 às 21h em Nova York (época nova, 02h UTC de 13/12) e de 14/12 à meia-noite de lá (época antiga, 05h UTC).
-const MASSIVE = { ticker: "AAPL", status: "OK", results: [{ o: 1, h: 1, l: 1, c: 251.2, v: 1, t: Date.UTC(2026, 11, 13, 2) }, { c: 249.9, t: Date.UTC(2026, 11, 14, 5) }, { c: -1, t: 1 }] };
+// Barras: sexta 11/12 na época nova (21h de quinta em Nova York = 02h UTC), segunda 14/12 na antiga (meia-noite = 05h UTC)
+// e 09/07 no horário de verão de lá (21h da véspera = 01h UTC).
+const MASSIVE = { ticker: "AAPL", status: "OK", results: [{ c: 210.5, t: Date.UTC(2026, 6, 9, 1) }, { o: 1, h: 1, l: 1, c: 251.2, v: 1, t: Date.UTC(2026, 11, 11, 2) }, { c: 249.9, t: Date.UTC(2026, 11, 14, 5) }, { c: -1, t: 1 }] };
 
 const PREV = { ticker: "AAPL", status: "OK", resultsCount: 1, results: [{ T: "AAPL", c: 249.9, o: 1, h: 1, l: 1, v: 1, t: Date.UTC(2026, 11, 14, 5) }] };
 
@@ -128,7 +129,7 @@ test("ações dos EUA pelo Massive: chave na consulta, dia do pregão certo nas 
   pedidos.length = 0;
   const r = (await pedir("GET", "/api/precos?ativo=AAPL&periodo=3m")).json;
   assert.equal(pedidos[0].url, "https://api.massive.com/v2/aggs/ticker/AAPL/range/1/day/2026-09-16/2026-12-15?adjusted=false&sort=asc&limit=5000&apiKey=massive-da-ana");
-  assert.deepEqual(r.pontos, [["2026-12-13", 251.2], ["2026-12-14", 249.9]]);
+  assert.deepEqual(r.pontos, [["2026-07-09", 210.5], ["2026-12-11", 251.2], ["2026-12-14", 249.9]]);
   assert.equal(r.moeda, "USD"); assert.equal(r.fonte, "massive");
   assert.equal((await pedir("GET", "/api/precos?ativo=AAPL&periodo=5a")).json.foraDoPlano, true);
   assert.equal(pedidos.length, 1);
@@ -143,4 +144,34 @@ test("cotação dos EUA pelo Massive: fechamento anterior em dólar, a mesma res
   assert.equal(pedidos[0].url, "https://api.massive.com/v2/aggs/ticker/AAPL/prev?adjusted=false&apiKey=massive-da-ana");
   await pedir("GET", "/api/cotacao/AAPL");
   assert.equal(pedidos.filter((p) => p.url.includes("/prev")).length, 1);
+});
+
+test("código que não é dos EUA não vai ao Massive; BRK.B vai, com o ponto", async () => {
+  const { pedir, pedidos } = coordenador();
+  await pedir("POST", "/api/fontes", { catalogo: "massive-eua", chave: "massive-da-ana" });
+  pedidos.length = 0;
+  for (const a of ["LTC", "LINK", "B3SA3", "USDBRL", "XYZ123"]) {
+    const r = await pedir("GET", "/api/precos?ativo=" + a + "&periodo=3m");
+    assert.notEqual(r.json.fonte, "massive", a);
+  }
+  assert.equal(pedidos.filter((p) => p.url.includes("massive")).length, 0);
+  const b = await pedir("GET", "/api/precos?ativo=BRK.B&periodo=3m");
+  assert.equal(b.status, 200); assert.equal(b.json.fonte, "massive");
+  assert.ok(pedidos.at(-1).url.startsWith("https://api.massive.com/v2/aggs/ticker/BRK.B/range/1/day/"));
+});
+
+test("a resposta de fim do dia guardada vale 1 hora e depois é buscada de novo", async () => {
+  let agora = Date.UTC(2026, 11, 15, 15);
+  const pedidos = [];
+  const env = { SEGREDO_COFRE: "c".repeat(40), __relogio: () => agora,
+    __fetch: async (url) => { pedidos.push(String(url)); return { ok: true, status: 200, json: async () => PREV }; } };
+  const co = new Coordenador({ storage: { sql: criarSqlDeTeste(), setAlarm: async () => {}, deleteAlarm: async () => {} } }, env);
+  const pedir = (c) => co.fetch(new Request("https://interno" + c, { headers: { "x-koiward-uid": "ana", "content-type": "application/json" },
+    method: c === "/api/fontes" ? "POST" : "GET", body: c === "/api/fontes" ? JSON.stringify({ catalogo: "massive-eua", chave: "massive-da-ana" }) : undefined }));
+  await pedir("/api/fontes");
+  await pedir("/api/cotacao/AAPL"); await pedir("/api/cotacao/AAPL");
+  assert.equal(pedidos.filter((u) => u.includes("/prev")).length, 1);
+  agora += 61 * 60 * 1000;
+  await pedir("/api/cotacao/AAPL");
+  assert.equal(pedidos.filter((u) => u.includes("/prev")).length, 2);
 });

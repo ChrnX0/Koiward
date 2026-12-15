@@ -17,7 +17,7 @@
   },
   "tipos": ["cotacao"],
   "mercados": ["EUA"],
-  "atrasoDeclaradoMs": 345600000,
+  "atrasoDeclaradoMs": 518400000,
   "licenca": { "redistribuir": false, "escopo": "usuario", "comercial": false },
   "cota": { "porMinuto": 5 },
   "canario": ["AAPL"]

@@ -1543,7 +1543,7 @@
       elem("tbody", {}, [...pts].reverse().map(([d, v]) => elem("tr", {}, elem("td", { texto: dataBr(d) }), elem("td", { estilo: "text-align:right", texto: din(v) })))));
     const numerosDet = elem("details", { estilo: "margin-top:10px" }, elem("summary", { classe: "sub small", texto: "Ver os " + n + " fechamentos" }),
       elem("div", { estilo: "max-height:240px;overflow:auto;overscroll-behavior:contain;margin-top:6px" }, tabela));
-    const origem = elem("p", { classe: "note", estilo: "margin-top:8px", texto: "Fechamentos diários " + ({ brapi: "da brapi, sem ajuste por proventos", massive: "do Massive, em dólar, sem ajuste por proventos" }[r.fonte] ?? "do CoinGecko, em dólar") +
+    const origem = elem("p", { classe: "note", estilo: "margin-top:8px", texto: "Fechamentos diários " + ({ brapi: "da brapi, sem ajuste por proventos e desdobramentos", massive: "do Massive, em dólar, sem ajuste por proventos e desdobramentos" }[r.fonte] ?? "do CoinGecko, em dólar") +
       ", pela sua chave. Atualiza a cada 6 horas." + (r.atribuicao ? " " + r.atribuicao + "." : "") });
     return [elem("div", { classe: "tw-precos-graf" }, leitura, svg, eixo, legendaMedio), numerosDet, origem];
   }

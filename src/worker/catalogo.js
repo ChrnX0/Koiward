@@ -30,5 +30,10 @@ export function mercadoDoAtivo(ativo) {
   for (const f of CATALOGO.values()) {
     if (f.ativos && Object.hasOwn(f.ativos, a)) return f.mercados[0];
   }
-  return /^[A-Z]{4}\d{1,2}F?$/.test(a) ? "B3" : "EUA";
+  // Mesmas regras do app (app/busca-ativos.js): cripto conhecida, câmbio, B3 (B3SA3 também), e só então EUA,
+  // e EUA só com cara de ticker de lá (BRK.B sim; LTC, IBOV com número estranho ou lixo, não). O resto fica sem fonte.
+  if (/^(BTC|ETH|SOL|ADA|XRP|DOGE|USDT|USDC|BNB|AVAX|DOT|LINK|LTC|TRX|MATIC|POL|SHIB|TON|XLM|BCH|UNI|ATOM)(-USD)?$/.test(a)) return "Cripto";
+  if (/^(USD|EUR)BRL$/.test(a)) return "Cambio";
+  if (/^[A-Z][A-Z0-9]{3}\d{1,2}F?$/.test(a)) return "B3";
+  return /^[A-Z]{1,5}(\.[A-Z]{1,2})?$/.test(a) ? "EUA" : "Outro";
 }

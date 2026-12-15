@@ -356,7 +356,7 @@ export class Coordenador {
         if (compartilhado) return this.doCompartilhado(compartilhado);
         // Fonte de fim do dia (atraso declarado de 1 dia ou mais): o número muda uma vez por dia,
         // então a mesma resposta vale por 1 hora. Poupa a cota da pessoa (Massive grátis: 5 por minuto).
-        const memo = fonte.atrasoDeclaradoMs >= DIA ? (this.memoFimDoDia ??= new Map()) : null;
+        const memo = fonte.atrasoDeclaradoMs >= DIA && fonte.licenca?.escopo === "usuario" && fonte.cota?.porMinuto ? (this.memoFimDoDia ??= new Map()) : null;
         const k = fonte.id + ":" + ativo, guardada = memo?.get(k);
         if (guardada && this.agora() - guardada.em < 60 * 60 * SEG) return guardada.r;
         const chave = await this.chave(fonte.id);
@@ -661,7 +661,7 @@ export class Coordenador {
     const periodo = String(periodoBruto ?? "3m");
     const moeda = moedaBruta === "USD" ? "USD" : "BRL";
     if (!PERIODOS_PRECO[periodo]) throw erro(400, "período inválido (1m, 3m, 1a ou 5a)");
-    if (!/^[A-Z0-9]{1,12}$/.test(ativo)) throw erro(400, "código de ativo inválido");
+    if (!/^[A-Z0-9.]{1,12}$/.test(ativo)) throw erro(400, "código de ativo inválido");
     const k = `precos:${ativo}:${periodo}:${moeda}`;
     this.precosEmCurso ??= new Map();
     if (!this.precosEmCurso.has(k)) this.precosEmCurso.set(k, this.buscarPrecos(ativo, periodo, moeda, k).finally(() => this.precosEmCurso.delete(k)));
@@ -671,7 +671,7 @@ export class Coordenador {
   async buscarPrecos(ativo, periodo, moeda, k) {
     const b3 = /^[A-Z]{4}\d{1,2}$/.test(ativo);
     const idGecko = CATALOGO.get("coingecko-usd")?.ativos?.[ativo + "-USD"];
-    const eua = !b3 && !idGecko && mercadoDoAtivo(ativo) === "EUA" && /^[A-Z][A-Z0-9.]{0,9}$/.test(ativo);
+    const eua = !b3 && !idGecko && mercadoDoAtivo(ativo) === "EUA";
     if (!b3 && !idGecko && !eua) return { ativo, periodo, pontos: [], semFonte: true };
     const fonte = b3 ? "brapi" : eua ? "massive" : "coingecko";
     const chave = await this.chave(b3 ? "brapi-cotacao" : eua ? "massive-eua" : "coingecko-usd").catch(() => undefined);
