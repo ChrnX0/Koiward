@@ -58,10 +58,22 @@ A tela de Fontes em Ajustes, que era a rodada 3, outra frente já tinha feito; n
 - **Zona de compra**: "Avisar quando chegar à zona" cria um alerta no motor para o topo da faixa e põe o ativo em Quero comprar, com Desfazer. Faixa acima do preço de agora é recusada com o motivo. "Comprar em partes", que prometia um aviso por nível e não guardava nada, some no modo real.
 - **Desdobramento e grupamento**: a folha pergunta "cada X virou Y" e a data ex; o motor (`POST /api/lancamentos/desdobramento`) ajusta os lançamentos antes da data (quantidade × Y/X, preço × X/Y, custo igual) e refaz a posição. Desfazer aplica o contrário.
 
-## Próximas rodadas (na ordem)
+## Rodada 6 (15/12, madrugada): primeiro uso com o extrato da B3
 
-9. Peso alvo por ativo guardado na conta (hoje escondido).
-10. Primeiro uso importando o extrato da B3 ali mesmo, sem ir à Carteira.
+- O primeiro passo do primeiro uso tem "Escolher o extrato": importa o arquivo da B3 ali mesmo, com o mesmo importador da Carteira.
+
+## Rodada 7 (15/12, madrugada): peso alvo na conta
+
+- Os alvos por classe saem do aparelho e vão para a conta (`GET/PUT /api/alvos`): o celular e o computador mostram os mesmos.
+- Por ativo, se a pessoa quiser: alvo e faixa (ex.: 10% ±2) para cada posição de verdade. Quem sai da faixa aparece em Precisa de você e na página do ativo, com o peso de hoje. Só mede com Todas as carteiras e só com cotação real.
+- Salvar tem Desfazer. Salvar dentro de uma carteira mantém o alvo dos ativos das outras. Logout limpa os alvos do aparelho.
+- Depois de um desdobramento, o aviso lembra que os alertas de preço do ativo continuam no valor de antes (não ajusto sozinho: o alerta pode ter sido criado já no valor novo).
+
+## Ainda falta
+
+- Teclado: Enter e ↑↓ nos resultados das buscas, "/" para buscar, atalho para lançar, `enterkeyhint` no celular (Anexo C).
+- Importação da B3 numa folha de prévia, e receber o arquivo pelo "compartilhar" do celular.
+- Ajustar alertas de preço depois de um desdobramento, com a pessoa confirmando cada um.
 
 
 ---
