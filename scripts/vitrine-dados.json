@@ -1354,5 +1354,163 @@
 ]
 },
 "chamada": "(()=>{globalThis.POS={MGLU3:[500,8],WEGE3:[100,40],ITSA4:[300,10],PETR4:[200,30]};window.A={MGLU3:{m:'B3',real:1,p:6.3,moedaPos:'BRL'},WEGE3:{m:'B3',real:1,p:52,moedaPos:'BRL'},ITSA4:{m:'B3',real:1,p:8.6,moedaPos:'BRL'},PETR4:{m:'B3',real:1,p:38,moedaPos:'BRL'}};ST.bias={pausa:1,disp:1,tese:1};document.querySelector('#main .surf').remove();quadroRever();return null})()"
+},
+{
+"nome": "guardiao",
+"trechos": [
+[
+"  // ---------- modo guardião",
+"  // ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"guardioes": [
+{
+"id": 3,
+"estado": "aceito",
+"nomeDono": "Ana Souza",
+"nome": "Bia (filha)",
+"email": "bia.souza@gmail.com",
+"criado": 1797213600000,
+"expira": 1797386400000,
+"aceito": 1797296400000,
+"liberado": null,
+"ultimoAcesso": null,
+"encerrado": null,
+"encerradoPor": null
+},
+{
+"id": 2,
+"estado": "liberado",
+"nomeDono": "Ana Souza",
+"nome": "Carlos",
+"email": "carlos@exemplo.com",
+"criado": 1796522400000,
+"expira": 1796695200000,
+"aceito": 1796608800000,
+"liberado": 1796608800000,
+"ultimoAcesso": 1797292800000,
+"encerrado": null,
+"encerradoPor": null
+},
+{
+"id": 1,
+"estado": "encerrado",
+"nomeDono": "Ana Souza",
+"nome": "Dora",
+"email": "dora@exemplo.com",
+"criado": 1795572000000,
+"expira": 1795744800000,
+"aceito": 1795658400000,
+"liberado": 1795658400000,
+"ultimoAcesso": null,
+"encerrado": 1796868000000,
+"encerradoPor": "guardiao"
+}
+],
+"acompanho": [
+{
+"id": 1,
+"nomeDono": "Mãe",
+"desde": 1794708000000,
+"estado": "liberado",
+"lidoEm": 1797300000000,
+"posicoes": [
+{
+"ativo": "ITSA4",
+"quantidade": 1200
+},
+{
+"ativo": "TAEE11",
+"quantidade": 300
+},
+{
+"ativo": "BTC",
+"quantidade": 0.0425
+},
+{
+"ativo": "VOO",
+"quantidade": 12.5
+}
+],
+"foto": {
+"data": "2026-12-12",
+"valor": 184320.55
+},
+"darfs": [
+{
+"mes": "2026-11",
+"valor": 312.4,
+"vence": "2026-12-31",
+"vencido": false,
+"oQue": "ações, FIIs e day trade"
+}
+],
+"rendaFixa": [
+{
+"nome": "CDB Banco X 110% do CDI",
+"vencimento": "2027-03-02"
+}
+],
+"avisos": []
+},
+{
+"id": 2,
+"nomeDono": "Pai",
+"desde": 1797213600000,
+"estado": "aguardando"
+}
+],
+"codigoNovo": null
+},
+"chamada": "(()=>{globalThis.usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
+},
+{
+"nome": "guardiao-codigo",
+"trechos": [
+[
+"  // ---------- modo guardião",
+"  // ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"guardioes": [
+{
+"id": 4,
+"estado": "convidado",
+"nomeDono": "Ana Souza",
+"nome": null,
+"email": null,
+"criado": 1797300000000,
+"expira": 1797472800000,
+"aceito": null,
+"liberado": null,
+"ultimoAcesso": null,
+"encerrado": null,
+"encerradoPor": null
+}
+],
+"acompanho": [],
+"codigoNovo": {
+"codigo": "KG-7HQM-R2XA",
+"expira": "2026-12-17T18:00:00.000Z"
+}
+},
+"chamada": "(()=>{globalThis.usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
+},
+{
+"nome": "guardiao-vazio",
+"trechos": [
+[
+"  // ---------- modo guardião",
+"  // ---------- apagar a conta inteira"
+]
+],
+"globais": {
+"guardioes": [],
+"acompanho": [],
+"codigoNovo": null
+},
+"chamada": "(()=>{globalThis.usuario={displayName:'Ana Souza Lima'};preencherGuardiao(document.querySelector('#main .surf'));return null})()"
 }
 ]
