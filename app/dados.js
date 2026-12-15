@@ -1361,8 +1361,10 @@
   // Arrastar o dedo ou o mouse (ou as setas do teclado) mostra o preço de cada dia; a tabela tem todos os números.
   const PERIODOS = [["1m", "1M", "1 mês"], ["3m", "3M", "3 meses"], ["1a", "1A", "1 ano"], ["5a", "5A", "5 anos"]];
   const precosCache = new Map(); // "ATIVO:periodo:moeda" -> resposta do motor | { erro } | "carregando"
-  const periodoPor = { brapi: "3m", coingecko: "3m" }; // por fonte: o 1A do CoinGecko não vira pedido recusado na brapi
-  const fonteDe = (ativo) => (mercado(ativo) === "B3" ? "brapi" : "coingecko");
+  const periodoPor = { brapi: "3m", coingecko: "3m", massive: "3m" }; // por fonte: o 1A do CoinGecko não vira pedido recusado na brapi
+  const fonteDe = (ativo) => ({ B3: "brapi", EUA: "massive" })[mercado(ativo)] ?? "coingecko";
+  const NOME_FONTE = { brapi: "brapi", coingecko: "CoinGecko", massive: "Massive" };
+  const TETO = { brapi: ["3m", "3 meses"], coingecko: ["1a", "1 ano"], massive: ["1a", "1 ano"] }; // maior período do plano grátis que o app oferece
   const moedaPos = {}; // ativo -> moeda dos lançamentos (para a linha do preço médio)
   function quadroPrecos() {
     if (!usuario || !ST.real || !String(ST.r || "").startsWith("ativo-")) return;
@@ -1402,7 +1404,7 @@
         onclick: () => { if (periodoPreco === id) return; periodoPor[fonteId] = id; preencherPrecos(caixa, '[data-per="' + id + '"]'); } })));
     const partes = [];
     const anterior = caixa.querySelector(".tw-precos-graf");
-    const fonte = mercado(ativo) === "B3" ? "brapi" : "CoinGecko";
+    const fonte = NOME_FONTE[fonteId];
     if (r === "carregando") {
       // Trocando de período: o gráfico de antes fica, apagado, até chegar o novo (sem pular a tela).
       if (anterior) { anterior.style.opacity = ".45"; anterior.setAttribute("aria-busy", "true"); partes.push(anterior); }
@@ -1417,15 +1419,17 @@
           botao("Tentar de novo", () => { precosCache.delete(k); preencherPrecos(caixa, '[data-per="' + periodoPreco + '"]'); }, "btn sm"),
           chave ? elem("a", { href: "#dados", classe: "btn sm q", texto: "Abrir Ajustes" }) : null));
     } else if (r.semFonte) {
-      partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "Ainda não há fonte grátis de histórico para " + ativo + " no Koiward. Ações e FIIs da B3 vêm pela brapi; cripto, pelo CoinGecko." }));
+      partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "Ainda não há fonte grátis de histórico para " + ativo + " no Koiward. Ações e FIIs da B3 vêm pela brapi; ações dos EUA, pelo Massive; cripto, pelo CoinGecko." }));
     } else if (r.semChave) {
-      partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: r.fonte === "brapi"
-        ? "Com a sua chave grátis da brapi, o gráfico mostra os fechamentos de até 3 meses."
-        : "Com a sua chave grátis do CoinGecko, o gráfico mostra os fechamentos de até 1 ano." }),
+      partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: {
+        brapi: "Com a sua chave grátis da brapi, o gráfico mostra os fechamentos de até 3 meses.",
+        massive: "Com a sua chave grátis do Massive, o gráfico mostra os fechamentos de até 2 anos.",
+        coingecko: "Com a sua chave grátis do CoinGecko, o gráfico mostra os fechamentos de até 1 ano." }[r.fonte] ?? "" }),
         elem("a", { href: "#dados", classe: "btn sm", estilo: "margin-top:8px;display:inline-flex", texto: "Pôr a chave em Ajustes" }));
     } else if (r.foraDoPlano) {
-      const ate = r.fonte === "brapi" ? ["3m", "3 meses"] : ["1a", "1 ano"];
-      partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "O plano grátis " + (r.fonte === "brapi" ? "da brapi" : "do CoinGecko") + " vai até " + ate[1] + " de histórico." }),
+      const ate = TETO[r.fonte] ?? TETO.coingecko;
+      partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: { brapi: "O plano grátis da brapi vai até 3 meses de histórico.",
+        massive: "O plano grátis do Massive vai até 2 anos de histórico.", coingecko: "O plano grátis do CoinGecko vai até 1 ano de histórico." }[r.fonte] }),
         botao("Ver " + ate[1], () => { periodoPor[fonteId] = ate[0]; preencherPrecos(caixa, '[data-per="' + ate[0] + '"]'); }, "btn sm"));
     } else if (!r.pontos || r.pontos.length < 2) {
       partes.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "A " + fonte + " não tem fechamentos de " + ativo + " em " + nomePeriodo + "." }));
@@ -1539,7 +1543,7 @@
       elem("tbody", {}, [...pts].reverse().map(([d, v]) => elem("tr", {}, elem("td", { texto: dataBr(d) }), elem("td", { estilo: "text-align:right", texto: din(v) })))));
     const numerosDet = elem("details", { estilo: "margin-top:10px" }, elem("summary", { classe: "sub small", texto: "Ver os " + n + " fechamentos" }),
       elem("div", { estilo: "max-height:240px;overflow:auto;overscroll-behavior:contain;margin-top:6px" }, tabela));
-    const origem = elem("p", { classe: "note", estilo: "margin-top:8px", texto: "Fechamentos diários " + (r.fonte === "brapi" ? "da brapi, sem ajuste por proventos" : "do CoinGecko, em dólar") +
+    const origem = elem("p", { classe: "note", estilo: "margin-top:8px", texto: "Fechamentos diários " + ({ brapi: "da brapi, sem ajuste por proventos e desdobramentos", massive: "do Massive, em dólar, sem ajuste por proventos e desdobramentos" }[r.fonte] ?? "do CoinGecko, em dólar") +
       ", pela sua chave. Atualiza a cada 6 horas." + (r.atribuicao ? " " + r.atribuicao + "." : "") });
     return [elem("div", { classe: "tw-precos-graf" }, leitura, svg, eixo, legendaMedio), numerosDet, origem];
   }
@@ -2318,6 +2322,9 @@
     { id: "coingecko-usd", nome: "CoinGecko", faz: "Cripto conferida no servidor, para os alertas chegarem com o Koiward fechado.",
       como: "Crie a sua de graça em coingecko.com, no plano Demo: 10 mil consultas por mês.", link: "https://www.coingecko.com/en/api/pricing",
       valida: /^[A-Za-z0-9_-]{10,80}$/, sem: "Sem chave, a cripto é cotada pelo seu aparelho, com o Koiward aberto." },
+    { id: "massive-eua", nome: "Massive (ex-Polygon)", faz: "Ações e ETFs dos EUA pelo fechamento do dia útil anterior, e o gráfico de até 2 anos. Sem tempo real no plano grátis.",
+      como: "Crie a sua de graça em massive.com, no plano Stocks Basic: 5 consultas por minuto, para uso individual. Os dados vêm só para você.", link: "https://massive.com/pricing",
+      valida: /^[A-Za-z0-9_-]{16,80}$/, sem: "Sem chave, as ações dos EUA ficam pelo preço de compra." },
   ];
   const FONTES_ABERTAS = [
     ["Banco Central e Ipeadata", "Dólar, CDI e IPCA. Abertas, sem chave."],
