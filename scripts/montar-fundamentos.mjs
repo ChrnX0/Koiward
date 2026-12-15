@@ -93,8 +93,8 @@ for (const [cnpj, cods] of tickers) {
   if (!doze || !bal) { semNumeros++; continue; }
   const cap = doc.c.cap.get(cnpj + "|" + doc.dt) || dfp.c.cap.get(cnpj + "|" + dfp.dt);
   const acoes = acoesCorrigidas(cap ? (+cap.QT_ACAO_TOTAL_CAP_INTEGR || 0) - (+cap.QT_ACAO_TOTAL_TESOURO || 0) : 0, anual, bal.pl);
-  // Documento mais novo com mais de 18 meses: a empresa parou de entregar (saiu da bolsa ou está irregular).
-  if (Date.now() - new Date(doc.dt + "T12:00:00Z") > 550 * 864e5) { semNumeros++; continue; }
+  // Documento mais novo com mais de 13 meses: a empresa parou de entregar (saiu da bolsa ou está irregular).
+  if (Date.now() - new Date(doc.dt + "T12:00:00Z") > 400 * 864e5) { semNumeros++; continue; }
   const link = doc.c.links.get(cnpj + "|" + doc.dt);
   // Crescimento: o acumulado do ano contra o mesmo período do ano anterior; sem ITR novo, ano contra ano.
   const [atual, antes] = ytd && ytdAnt ? [ytd, ytdAnt] : [anual, anualAnt];
