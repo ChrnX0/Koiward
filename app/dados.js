@@ -659,13 +659,21 @@
           catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Marcar como pago o DARF " + d.codigo + " de " + mesNome(d.mes));
         const quando = d.vencido ? "venceu em " + dataBr(d.vence) : d.diasAte === 0 ? "vence hoje" : "vence em " + dataBr(d.vence) + (d.diasAte <= 7 ? " (" + d.diasAte + (d.diasAte > 1 ? " dias)" : " dia)") : "");
-        const l = linha("DARF " + d.codigo + " · " + mesNome(d.mes), d.oQue + " · " + quando, brl(d.valor), null, pago);
+        const l = linha("DARF " + d.codigo + " · " + mesNome(d.mes), d.oQue + " · " + quando, brl(d.valor), d.diferenca ? "falta: o valor do mês subiu depois que você marcou como pago" : null, pago);
         if (d.vencido) l.querySelector(".sub")?.classList.add("dn");
         lista.append(l);
       }
       caixa.append(lista);
-      if (darfs.some((d) => d.vencido)) caixa.append(elem("div", { classe: "banner off", texto: "DARF pago depois do vencimento leva multa e juros. O Sicalc, no site da Receita, emite o DARF já com os acréscimos." }));
-      caixa.append(nota("Você recebe um aviso no celular 3 dias antes e no dia do vencimento, se os avisos estiverem ligados. O Koiward não emite nem paga DARF."));
+      const vencidos = darfs.filter((d) => d.vencido);
+      if (vencidos.length) caixa.append(elem("div", { classe: "banner off", estilo: "flex-direction:column;align-items:stretch" },
+        elem("span", { texto: "DARF pago depois do vencimento leva multa e juros. O Sicalc, no site da Receita, emite o DARF já com os acréscimos." }),
+        vencidos.length > 1 ? elem("div", {}, botao("Já paguei os " + vencidos.length + " vencidos", async (ev) => {
+          if (!window.confirm("Marcar como pagos os " + vencidos.length + " DARFs vencidos?")) return;
+          ev.target.disabled = true;
+          try { for (const d of vencidos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; render(); toast("Marcados como pagos."); }
+          catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
+        }, "btn sm")) : null));
+      if (darfs.some((d) => !d.vencido)) caixa.append(nota("Os que ainda vão vencer ganham aviso no celular 3 dias antes e no dia, às 10h, se os avisos estiverem ligados. O Koiward não emite nem paga DARF."));
     } else caixa.append(elem("p", { classe: "sub", texto: "Nenhum DARF a pagar pelos seus lançamentos." }));
     // 2. Isenção do mês
     const i = ir.isencaoDoMes;
@@ -713,7 +721,7 @@
     const pr = ir.prejuizos;
     if (pr.comum || pr.daytrade || pr.fii) caixa.append(elem("h3", { estilo: "margin-top:18px", texto: "Prejuízo para abater" }),
       numeros([pr.comum ? ["Operações comuns", brl(pr.comum)] : null, pr.daytrade ? ["Day trade", brl(pr.daytrade)] : null, pr.fii ? ["FII", brl(pr.fii)] : null]));
-    for (const e of ir.exterior) caixa.append(elem("p", { classe: "small", estilo: "margin-top:10px", texto: "Exterior em " + e.ano + ": ganho de " + brl(e.ganho) + ", cerca de " + brl(e.imposto15) + " de imposto na declaração anual (15%)." }));
+    for (const e of ir.exterior) caixa.append(elem("p", { classe: "small money", estilo: "margin-top:10px", texto: "Exterior em " + e.ano + ": ganho de " + brl(e.ganho) + ", cerca de " + brl(e.imposto15) + " de imposto na declaração anual (15%)." }));
     caixa.append(nota([...ir.avisos, ir.aviso, "Regras: Lei 11.033/2004, IN RFB 1.585/2015 e páginas de renda variável da Receita."].join(" ")));
   }
 
@@ -975,7 +983,7 @@
   const temDinheiro = (t) => (/R\$/.test(t || "") ? " money" : ""); // o modo privado borra o que tem .money
   const nota = (texto) => elem("p", { classe: "note", estilo: "margin-top:12px", texto });
   const linha = (esquerda, sub, direita, subDireita, acao) => elem("div", { classe: "hold", estilo: "grid-template-columns:minmax(0,1fr) auto" },
-    elem("div", {}, elem("div", { classe: "tk", texto: esquerda }), sub ? elem("div", { classe: "sub small", texto: sub }) : null),
+    elem("div", {}, elem("div", { classe: "tk", texto: esquerda }), sub ? elem("div", { classe: "sub small" + temDinheiro(sub), texto: sub }) : null),
     elem("div", { estilo: "text-align:right" }, elem("div", { classe: "money", estilo: "font-weight:600", texto: direita }), subDireita ? elem("div", { classe: "sub small" + temDinheiro(subDireita), texto: subDireita }) : null),
     acao ? elem("div", { estilo: "grid-column:1/-1;display:flex;gap:6px;margin-top:-4px" }, acao) : null);
   // Botão discreto (.btn.q) encostado na margem do texto: o padding fica para fora.

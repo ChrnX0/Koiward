@@ -69,7 +69,7 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS metas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, alvo REAL NOT NULL, prazo TEXT NOT NULL, aporte REAL NOT NULL, inicial REAL, criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS renda_fixa (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, tipo TEXT NOT NULL, emissor TEXT, indexador TEXT NOT NULL,
         taxa REAL NOT NULL, aplicado REAL NOT NULL, data TEXT NOT NULL, vencimento TEXT, isento INTEGER NOT NULL, carteira TEXT NOT NULL DEFAULT 'principal', criada INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS darf_pagos (chave TEXT PRIMARY KEY, pago_em INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS darf_pagos (chave TEXT PRIMARY KEY, valor REAL NOT NULL, pago_em INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS darf_lembretes (chave TEXT PRIMARY KEY, quando INTEGER NOT NULL, titulo TEXT NOT NULL, ate INTEGER NOT NULL, enviado INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS cache_externo (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, buscado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
@@ -201,7 +201,7 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/carteiras") return this.criarCarteira(corpo);
     if (metodo === "PATCH" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.renomearCarteira(m[1], corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/carteiras\/([a-z0-9-]{1,40})$/))) return this.apagarCarteira(m[1]);
-    if (metodo === "POST" && p === "/api/lancamentos") return this.lancar(corpo, "app");
+    if (metodo === "POST" && p === "/api/lancamentos") return this.eDepois(await this.lancar(corpo, "app"));
     if (metodo === "GET" && p === "/api/ir") return this.imposto();
     if (metodo === "POST" && p === "/api/darf/pago") return this.marcarDarf(corpo);
     if (metodo === "GET" && p === "/api/declaracao") return this.declaracao(url.searchParams.get("ano"));
@@ -212,11 +212,11 @@ export class Coordenador {
     if (metodo === "DELETE" && (m = p.match(/^\/api\/proventos\/(\d{1,12})$/))) return this.apagarProvento(Number(m[1]));
     if (metodo === "POST" && p === "/api/historico") return this.fotografar(corpo);
     if (metodo === "GET" && p === "/api/historico") return this.historico();
-    if (metodo === "POST" && p === "/api/ir/classe") return this.salvarClasse(corpo);
-    if (metodo === "POST" && p === "/api/lancamentos/lote") return this.importarLancamentos(corpo);
+    if (metodo === "POST" && p === "/api/ir/classe") return this.eDepois(await this.salvarClasse(corpo));
+    if (metodo === "POST" && p === "/api/lancamentos/lote") return this.eDepois(await this.importarLancamentos(corpo));
     if (metodo === "GET" && p === "/api/lancamentos") return { lancamentos: this.listarLancamentos(url.searchParams.get("ativo")) };
-    if (metodo === "DELETE" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.apagarLancamento(Number(m[1]));
-    if (metodo === "PATCH" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.corrigirLancamento(Number(m[1]), corpo);
+    if (metodo === "DELETE" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.eDepois(await this.apagarLancamento(Number(m[1])));
+    if (metodo === "PATCH" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.eDepois(await this.corrigirLancamento(Number(m[1]), corpo));
     if (metodo === "POST" && p === "/api/conversa") return this.conversa(corpo);
     if (metodo === "GET" && p === "/api/pedidos") return { pedidos: this.pedidos.pendentes(this.uid, this.agora()) };
     if (metodo === "POST" && (m = p.match(/^\/api\/pedidos\/([^/]+)$/))) return this.decidirPedido(decodeURIComponent(m[1]), corpo);
@@ -1011,17 +1011,31 @@ export class Coordenador {
       aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
   }
 
-  darfsPagos() { return new Set(this.sql.exec("SELECT chave FROM darf_pagos").toArray().map((l) => l.chave)); }
+  /** Depois de mudar lançamentos ou classes: refaz os DARFs e os lembretes, e só então responde. */
+  async eDepois(resposta) {
+    await this.atualizarDarfs();
+    return resposta;
+  }
+
+  darfsPagos() { return new Map(this.sql.exec("SELECT chave, valor FROM darf_pagos").toArray().map((l) => [l.chave, l.valor])); }
+
+  /** Refaz a apuração e os lembretes depois de qualquer mudança nos lançamentos ou nas classes. */
+  async atualizarDarfs() {
+    try { await this.imposto(); } catch { /* sem índice ou sem dólar: os lembretes ficam como estavam */ }
+  }
 
   /** A pessoa marca um DARF como pago (ou desfaz). O Koiward não paga nem emite DARF. */
   async marcarDarf({ mes, codigo, pago = true } = {}) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(mes)) || !["6015", "4600"].includes(String(codigo))) throw erro(400, "mês (AAAA-MM) ou código de DARF inválido");
     const chave = `${mes}|${codigo}`;
     if (pago === true) {
-      this.sql.exec("INSERT INTO darf_pagos (chave, pago_em) VALUES (?, ?) ON CONFLICT(chave) DO NOTHING", chave, this.agora());
-      this.sql.exec("DELETE FROM darf_lembretes WHERE chave LIKE ?", chave + "|%");
+      // Guarda o valor do DARF desse mês como está agora: se a apuração subir depois, a diferença volta.
+      const atual = (await this.imposto()).meses.find((m) => m.mes === mes);
+      const valor = codigo === "6015" ? atual?.darf6015?.valor : atual?.cripto?.darf4600?.valor;
+      if (!(valor > 0)) throw erro(400, "não há DARF a pagar nesse mês");
+      this.sql.exec("INSERT INTO darf_pagos (chave, valor, pago_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, pago_em = excluded.pago_em", chave, valor, this.agora());
     } else this.sql.exec("DELETE FROM darf_pagos WHERE chave = ?", chave);
-    await this.agendar();
+    await this.atualizarDarfs();
     return { ok: true };
   }
 
@@ -1029,7 +1043,8 @@ export class Coordenador {
   async guardarLembretes(darfs) {
     const novos = lembretesDarf(darfs).filter((l) => l.ate > this.agora());
     const chaves = new Set(novos.map((l) => l.chave));
-    for (const l of this.sql.exec("SELECT chave FROM darf_lembretes").toArray()) if (!chaves.has(l.chave)) this.sql.exec("DELETE FROM darf_lembretes WHERE chave = ?", l.chave);
+    // Os já enviados ficam até passar a hora, para não sair de novo se o DARF sumir e voltar.
+    for (const l of this.sql.exec("SELECT chave FROM darf_lembretes WHERE enviado = 0").toArray()) if (!chaves.has(l.chave)) this.sql.exec("DELETE FROM darf_lembretes WHERE chave = ?", l.chave);
     for (const l of novos) this.sql.exec("INSERT INTO darf_lembretes (chave, quando, titulo, ate) VALUES (?, ?, ?, ?) ON CONFLICT(chave) DO UPDATE SET quando = excluded.quando, titulo = excluded.titulo, ate = excluded.ate",
       l.chave, l.quando, l.titulo, l.ate);
     await this.agendar();
@@ -1038,6 +1053,8 @@ export class Coordenador {
   /** No alarme: manda os lembretes de DARF que chegaram na hora e ainda não foram enviados. */
   async lembrarDarfs() {
     const agora = this.agora();
+    if (!this.sql.exec("SELECT 1 FROM darf_lembretes WHERE enviado = 0 AND quando <= ? LIMIT 1", agora).toArray().length) return;
+    await this.atualizarDarfs(); // confere se o DARF ainda está pendente antes de avisar
     for (const l of this.sql.exec("SELECT chave, titulo, ate FROM darf_lembretes WHERE enviado = 0 AND quando <= ?", agora).toArray()) {
       this.sql.exec("UPDATE darf_lembretes SET enviado = 1 WHERE chave = ?", l.chave);
       if (l.ate < agora) continue; // passou da hora: não manda atrasado
@@ -1346,7 +1363,7 @@ export class Coordenador {
       this.sql.exec("INSERT INTO notas (ativo, texto, data, origem, criado_em) VALUES (?, ?, ?, ?, ?)", String(d.ativo).toUpperCase(), d.texto, d.data ?? null, `mcp:${p.origem}`, this.agora());
       return { ok: true, estado: "confirmado" };
     }
-    if (p.tipo === "lancar_operacao") return { ok: true, estado: "confirmado", ...this.lancar(d, `mcp:${p.origem}`) };
+    if (p.tipo === "lancar_operacao") return this.eDepois({ ok: true, estado: "confirmado", ...this.lancar(d, `mcp:${p.origem}`) });
     throw erro(400, "tipo de pedido desconhecido");
   }
 }

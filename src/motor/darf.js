@@ -6,8 +6,12 @@
 const HORA_DO_LEMBRETE = 13; // 10h em Brasília (UTC−3)
 const DIA = 86400000;
 
-/** DARFs com valor a pagar que a pessoa ainda não marcou como pagos. */
-export function pendentes(apuracao, pagos = new Set(), hoje) {
+/**
+ * DARFs com valor a pagar que a pessoa ainda não marcou como pagos.
+ * pagos: Map "AAAA-MM|código" → valor marcado como pago. Se a apuração do mês subir depois
+ * (lançamento novo), a diferença volta a aparecer.
+ */
+export function pendentes(apuracao, pagos = new Map(), hoje) {
   const lista = [];
   for (const m of apuracao?.meses ?? []) {
     const itens = [
@@ -15,8 +19,12 @@ export function pendentes(apuracao, pagos = new Set(), hoje) {
       { codigo: "4600", valor: m.cripto?.darf4600?.valor, vence: m.cripto?.darf4600?.vence, oQue: "cripto" },
     ];
     for (const d of itens) {
-      if (!(d.valor > 0) || pagos.has(m.mes + "|" + d.codigo)) continue;
-      lista.push({ mes: m.mes, codigo: d.codigo, valor: d.valor, vence: d.vence, oQue: d.oQue, vencido: d.vence < hoje, diasAte: Math.round((Date.parse(d.vence) - Date.parse(hoje)) / DIA) });
+      if (!(d.valor > 0)) continue;
+      const jaPago = pagos.get(m.mes + "|" + d.codigo);
+      const falta = jaPago == null ? d.valor : Math.round((d.valor - jaPago) * 100) / 100;
+      if (!(falta > 0.01)) continue;
+      lista.push({ mes: m.mes, codigo: d.codigo, valor: falta, total: d.valor, diferenca: jaPago != null, vence: d.vence, oQue: d.oQue,
+        vencido: d.vence < hoje, diasAte: Math.round((Date.parse(d.vence) - Date.parse(hoje)) / DIA) });
     }
   }
   return lista.sort((a, b) => a.vence.localeCompare(b.vence));
@@ -34,7 +42,8 @@ export function lembretes(lista) {
   for (const d of lista) {
     const dia = Date.parse(d.vence + "T00:00:00Z") + HORA_DO_LEMBRETE * 3600000;
     const valor = "R$ " + d.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    saida.push({ chave: `${d.mes}|${d.codigo}|3`, quando: dia - 3 * DIA, titulo: `DARF ${d.codigo} de ${valor} vence em 3 dias`, ate: dia + DIA });
+    // Cada lembrete só vale no seu dia, das 10h às 21h: depois disso, não sai atrasado.
+    saida.push({ chave: `${d.mes}|${d.codigo}|3`, quando: dia - 3 * DIA, titulo: `DARF ${d.codigo} de ${valor} vence em 3 dias`, ate: dia - 3 * DIA + 11 * 3600000 });
     saida.push({ chave: `${d.mes}|${d.codigo}|0`, quando: dia, titulo: `DARF ${d.codigo} de ${valor} vence hoje`, ate: dia + 11 * 3600000 });
   }
   return saida;
