@@ -1001,7 +1001,7 @@
       caixa.append(elem("h3", { estilo: "margin-top:16px", texto: "Anunciados" }));
       const lista = elem("div", { classe: "list" });
       for (const x of a.proximos) lista.append(linha(x.ativo + " · " + NOME_TIPO[x.tipo],
-        (x.pagamento ? "paga " + diaMes(x.pagamento) : "sem data de pagamento") + " · data-com " + diaMes(x.dataCom) + (x.seMantiverAteADataCom ? " (vale para quem tiver as cotas ao fim do dia)" : ""),
+        "data-com " + diaMes(x.dataCom) + " · " + (x.pagamento ? "paga " + diaMes(x.pagamento) : "sem data de pagamento") + (x.seMantiverAteADataCom ? " · conta as " + x.quantidade.toLocaleString("pt-BR") + " de hoje" : ""),
         brl(x.liquido), x.tipo === "jcp" ? brl(x.bruto) + " antes do imposto" : x.quantidade.toLocaleString("pt-BR") + " × " + brl(x.valorPorUnidade).replace("R$ ", "R$ ")));
       caixa.append(lista);
     }
@@ -1055,7 +1055,11 @@
         elem("p", { classe: "small", estilo: "grid-column:1/-1;margin:0;color:var(--mute)", texto: x.discriminacao }),
         elem("div", { estilo: "grid-column:1/-1;margin-top:-4px" }, b));
     };
-    const secao = (titulo, legenda) => { caixa.append(elem("h3", { estilo: "margin-top:18px", texto: titulo }), legenda ? elem("p", { classe: "sub small", texto: legenda }) : null); const l = elem("div", { classe: "list" }); caixa.append(l); return l; };
+    const secao = (titulo, legenda) => {
+      caixa.append(elem("h3", { estilo: "margin-top:18px", texto: titulo }));
+      if (legenda) caixa.append(elem("p", { classe: "sub small", texto: legenda }));
+      const l = elem("div", { classe: "list" }); caixa.append(l); return l;
+    };
     if (d.bens.length) {
       const l = secao("Bens e Direitos", "Situação em 31/12/" + d.ano + " à direita, pelo custo de compra (não pelo preço de hoje).");
       for (const b of d.bens) l.append(bem(b.ativo, b.grupo ? "Grupo " + b.grupo + ", código " + b.codigo + " · " + b.nomeCodigo : "Grupo e código: escolha no programa", b));
@@ -1077,7 +1081,7 @@
   // ---------- renda fixa ----------
   // CDB, LCI, LCA, Tesouro e afins na curva, com imposto estimado e a cobertura do FGC.
   // Fica fora do total e da rentabilidade da carteira, que vêm dos lançamentos de ações e cripto.
-  let rendaFixa = null, formRF = false;
+  let rendaFixa = null, formRF = false, editarRF = false;
   const TIPOS_RF = { cdb: "CDB", lci: "LCI", lca: "LCA", "tesouro-selic": "Tesouro Selic", "tesouro-ipca": "Tesouro IPCA+", "tesouro-pre": "Tesouro Prefixado",
     poupanca: "Poupança", rdb: "RDB", lc: "Letra de Câmbio", lcd: "LCD", lh: "Letra Hipotecária", debenture: "Debênture", cri: "CRI", cra: "CRA", lf: "Letra Financeira", outro: "Outro" };
   function quadroRendaFixa() {
@@ -1117,7 +1121,7 @@
           if (!window.confirm("Apagar " + t.nome + (t.emissor ? " de " + t.emissor : "") + "?")) return;
           try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); }
         }, "btn sm q");
-        lista.append(linha(t.nome, sub, brl(t.bruto), dir2, apagar));
+        lista.append(linha(t.nome, sub, brl(t.bruto), dir2, editarRF ? apagar : null));
       }
       caixa.append(lista);
     }
@@ -1137,9 +1141,11 @@
       caixa.append(nota("Até R$ 250 mil por CPF em cada instituição ou grupo, R$ 1 milhão no total. Use o mesmo nome para bancos do mesmo grupo. Tesouro, debênture, CRI, CRA e LF não têm FGC."));
     }
     if (formRF) caixa.append(formularioRF(caixa));
-    else caixa.append(elem("div", { estilo: "margin-top:14px" }, botao("Adicionar título", () => { formRF = true; preencherRendaFixa(caixa); caixa.querySelector("#rf-tipo")?.focus(); }, visiveis.length ? "btn sm" : "btn sm pri")));
-    if (ativos.length) caixa.append(nota("Na curva, pela taxa contratada com o CDI e o IPCA publicados. Vender antes do vencimento pode dar mais ou menos. Não entra no total da carteira lá em cima."));
-    for (const a of rendaFixa.avisos || []) caixa.append(elem("p", { classe: "note", estilo: "margin-top:6px", texto: a.charAt(0).toUpperCase() + a.slice(1) + "." }));
+    else caixa.append(elem("div", { classe: "row", estilo: "margin-top:14px;gap:8px" },
+      botao("Adicionar título", () => { formRF = true; editarRF = false; preencherRendaFixa(caixa); caixa.querySelector("#rf-tipo")?.focus(); }, visiveis.length ? "btn sm" : "btn sm pri"),
+      visiveis.length ? elem("button", { type: "button", classe: "btn sm q", "aria-pressed": String(editarRF), texto: editarRF ? "Pronto" : "Editar", onclick: () => { editarRF = !editarRF; preencherRendaFixa(caixa); } }) : null));
+    const avisos = (rendaFixa.avisos || []).map((a) => a.charAt(0).toUpperCase() + a.slice(1) + ".");
+    if (ativos.length) caixa.append(nota(["Na curva, pela taxa contratada com o CDI e o IPCA publicados; vender antes do vencimento pode dar mais ou menos. Fica fora do total da carteira lá em cima.", ...avisos].join(" ")));
   }
 
   /** Formulário no próprio quadro: os campos mudam com o tipo (Tesouro não pede banco; poupança não pede taxa). */
