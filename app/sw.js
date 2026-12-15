@@ -1,6 +1,6 @@
 // Service worker do Koiward: guarda a "casca" do app para abrir sem rede.
 // Só guarda arquivos do próprio app; os dados (motor na Cloudflare) nunca ficam aqui.
-const CASCA = "koiward-casca-v55";
+const CASCA = "koiward-casca-v62";
 // Extrato que chega pelo "Compartilhar" do celular (share_target do manifest): fica aqui até o app abrir a prévia.
 const GUARDA = "koiward-compartilhado";
 const ARQUIVOS = ["/", "/config.js", "/aporte.js", "/dolar.js", "/estresse.js", "/aparelho.js", "/xlsx.js", "/planilha.js", "/exportar.js", "/nota-pdf.js", "/fundamentos.js", "/dados.js", "/busca-ativos.js", "/facil.js", "/vida.css", "/vida.js", "/ativos.json", "/manifest.webmanifest", "/icone.svg", "/icone-192.png"];
@@ -17,14 +17,28 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method === "POST" && url.origin === location.origin && url.pathname === "/compartilhar") {
     e.respondWith((async () => {
       try {
+        await caches.delete(GUARDA); // nunca sobra um arquivo de antes
         const c = await caches.open(GUARDA);
-        await c.delete("/compartilhado"); // nunca sobra um arquivo de antes
-        const f = (await e.request.formData()).get("extrato");
+        const dados = await e.request.formData();
+        const quando = String(Date.now());
+        // Notas em PDF (uma ou várias): até 20 arquivos de até 15 MB, 60 MB no total. O app lê neste aparelho.
+        const pdfs = dados.getAll("nota").filter((f) => f && typeof f !== "string" && f.size > 0);
+        if (pdfs.length) {
+          let total = 0, guardados = 0, grandes = 0;
+          for (const f of pdfs.slice(0, 20)) {
+            if (f.size > 15 * 1024 * 1024 || total + f.size > 60 * 1024 * 1024) { grandes++; continue; }
+            total += f.size;
+            await c.put("/compartilhado/pdf/" + guardados++, new Response(f, { headers: { "x-nome": encodeURIComponent(f.name || "nota.pdf") } }));
+          }
+          await c.put("/compartilhado", new Response("", { headers: { "x-pdfs": String(guardados), "x-fora": String(grandes + Math.max(0, pdfs.length - 20)), "x-quando": quando } }));
+          return Response.redirect("/?compartilhado=1#carteira", 303);
+        }
+        const f = dados.get("extrato");
         // Só um arquivo, até 10 MB; o app confere o tipo e mostra a prévia antes de importar.
         if (f && typeof f !== "string" && f.size > 0 && f.size <= 10 * 1024 * 1024) {
-          await c.put("/compartilhado", new Response(f, { headers: { "x-nome": encodeURIComponent(f.name || "extrato.xlsx"), "x-tipo": f.type || "", "x-quando": String(Date.now()) } }));
+          await c.put("/compartilhado", new Response(f, { headers: { "x-nome": encodeURIComponent(f.name || "extrato.xlsx"), "x-tipo": f.type || "", "x-quando": quando } }));
         } else if (f && typeof f !== "string" && f.size > 10 * 1024 * 1024) {
-          await c.put("/compartilhado", new Response("", { headers: { "x-grande": "1", "x-quando": String(Date.now()) } }));
+          await c.put("/compartilhado", new Response("", { headers: { "x-grande": "1", "x-quando": quando } }));
         }
       } catch { /* sem arquivo: o app avisa */ }
       return Response.redirect("/?compartilhado=1#carteira", 303);

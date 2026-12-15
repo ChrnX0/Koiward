@@ -135,6 +135,21 @@ const CENAS = [
     conferir(foco === "nl", "colar a nota não tira o foco do campo (" + foco + ")");
     const t = await p.js("return document.getElementById('kw-lote')?.textContent||''");
     conferir(t.includes("3 operações") && t.includes("PETR4") && t.includes("ITUB4") && t.includes("WEGE3"), "nota colada vira 3 operações com os códigos certos"); }],
+  ["23-nota-lancada-desfazer", async () => { await abrirFolha("lanc"); await focar("#nl");
+    await p.js(`const n=document.getElementById('nl');n.value=${JSON.stringify(NOTA)};n.dispatchEvent(new Event('input',{bubbles:true}));`); await espera(600);
+    await p.js("document.querySelector('[data-kw-lancar-lote]').click()"); await espera(2000);
+    const t = await p.js("return document.getElementById('toast')?.textContent||''");
+    conferir(t.includes("operações lançadas") && t.includes("Desfazer"), "lançar a nota oferece Desfazer (" + t + ")");
+    const antes = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos');return r.lancamentos.length");
+    await p.js("document.getElementById('undo').click()"); await espera(2000);
+    const depois = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos');return r.lancamentos.length");
+    conferir(antes - depois === 3, "Desfazer tira as 3 operações da nota (" + antes + " → " + depois + ")"); }],
+  ["24-lancar-esta-venda", async () => { await p.js("location.hash='ativo-petr4'"); await espera(2500);
+    const tem = await p.js("return !!document.querySelector('#tw-sim [data-open=lanc]')");
+    conferir(tem, "o simulador de venda oferece Lançar esta venda");
+    await p.js("document.querySelector('#tw-sim [data-open=lanc]').click()"); await espera(1200);
+    const v = await p.js("return JSON.stringify([document.getElementById('ftk')?.value,document.getElementById('fq')?.value,document.querySelector('[data-tp=v]')?.getAttribute('aria-pressed')])");
+    conferir(v.includes('"PETR4","100"') && v.includes('"true"'), "a folha de lançar abre com a venda simulada (" + v + ")"); }],
   ["06-lancar-venda-maior", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("WEGE3"); await p.tecla("Enter");
     await p.js(`document.querySelector('[data-tp="v"]').click()`); await focar("#fq"); await p.escrever("80"); await focar("#fp"); await p.escrever("50");
     await p.js(`document.querySelector('#shp [data-saved]').click()`); await espera(900);
@@ -240,6 +255,96 @@ const CENAS = [
     conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("Importação desfeita: 3 operações saíram"), "Desfazer tira a importação inteira");
     const n = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos');return r.lancamentos.filter(x=>x.origem==='b3').length");
     conferir(n === 0, "nenhum lançamento da importação ficou (" + n + ")"); }, { comSW: true }],
+  ["22-desdobramento-alertas", async () => {
+    await p.js("await KoiwardApi.api('POST','/api/alertas',{ativo:'PETR4',lado:'abaixo',limite:28});location.hash='inicio'"); await espera(600);
+    await p.js("location.hash='ativo-petr4'"); await espera(1800);
+    await p.js("document.querySelector('[data-open=desd]').click()"); await espera(600);
+    await p.js("const d=document.querySelector('#shp input[type=date]');d.value='2026-06-01';d.dispatchEvent(new Event('input',{bubbles:true}))");
+    await p.js("document.querySelector('#shp .btn.pri').click()"); await espera(2500);
+    conferir((await p.js("return document.getElementById('sht')?.textContent||''")) === "Ajustar os alertas de PETR4?", "depois do desdobramento, a folha pergunta pelos alertas");
+    conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("R$ 28,00 → R$ 14,00"), "cada alerta mostra o valor de antes e o novo");
+    await p.js("document.querySelector('[data-kwc=ok]').click()"); await espera(2500);
+    conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("Alertas ajustados"), "ajustar dá o aviso com Desfazer");
+    const lim = () => p.js("const r=await KoiwardApi.api('GET','/api/alertas');return r.alertas.filter(x=>x.ativo==='PETR4').map(x=>x.limite).join(',')");
+    conferir((await lim()) === "14", "o motor guarda o alerta em R$ 14,00");
+    await p.js("document.getElementById('undo').click()"); await espera(2500);
+    conferir((await lim()) === "28", "Desfazer volta o alerta para R$ 28,00");
+    const l = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos?ativo=PETR4');return JSON.stringify(r.lancamentos.map(x=>x.quantidade))");
+    conferir(l === "[100]", "e o desdobramento também (" + l + ")"); }],
+  ["25-guardiao-colar", async () => { await p.js("location.hash='dados'"); await espera(2500);
+    await p.js("const c=document.getElementById('tw-guardiao-cod');c.focus();c.value='Criei um convite para você acompanhar a minha carteira no Koiward, só lendo. Use o código kg-ab23-cd34-ef56 até amanhã.';c.dispatchEvent(new Event('paste',{bubbles:true}))"); await espera(300);
+    conferir((await valor("#tw-guardiao-cod")) === "KG-AB23-CD34-EF56", "colar a mensagem inteira do convite deixa só o código");
+    await p.js("const c=document.getElementById('tw-guardiao-cod');c.value='abc';document.querySelector('#tw-guardiao-cod').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))"); await espera(400);
+    conferir((await p.js("return document.querySelector('.kw-dica.erro')?.textContent||''")).includes("formato KG-"), "código errado mostra o erro no próprio campo"); }],
+  ["26-estresse-sinal", async () => { await p.js("location.hash='carteira'"); await espera(2500);
+    const id = await p.js("const i=document.querySelector('#tw-estresse input');i.value='30';i.dispatchEvent(new Event('input',{bubbles:true}));return i.id");
+    await p.js("document.querySelector('#tw-estresse .btn.q[aria-label^=\"Trocar\"]').click()"); await espera(300);
+    conferir((await valor("#" + id)) === "-30", "o botão ± troca 30 por −30 sem procurar o sinal no teclado"); }],
+  ["27-completar-na-linha", async () => { await abrirFolha("lanc"); await focar("#nl");
+    await p.js(`const n=document.getElementById('nl');n.value="comprei 100 PETR4\\ncomprei 50 VALE3 a 61,40";n.dispatchEvent(new Event('input',{bubbles:true}));`); await espera(600);
+    conferir(await p.js("return !!document.querySelector('[data-kw-p=\"0\"]') && document.querySelector('[data-kw-lancar-lote]').disabled"), "a linha sem preço ganha o campo de preço, e Lançar espera");
+    await p.js("const i=document.querySelector('[data-kw-p=\"0\"]');i.focus();i.value='38,20';i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))"); await espera(300);
+    const b = await p.js("const b=document.querySelector('[data-kw-lancar-lote]');return (b.disabled?'travado ':'')+b.textContent+(document.activeElement===b?' (foco)':'')");
+    conferir(b === "Lançar as 2 (foco)", "com o preço na linha, Lançar libera e recebe o foco (" + b + ")");
+    conferir((await p.js("return document.getElementById('kw-lote').textContent")).includes("100 × R$ 38,20"), "a linha mostra o preço digitado"); }],
+  ["28-notas-compartilhadas", async () => {
+    // Várias notas em PDF pelo Compartilhar: o sw.js guarda, o app abre a folha de lançar e lê todas juntas.
+    const b64 = (f) => readFileSync(new URL("./fixtures/" + f, import.meta.url)).toString("base64");
+    const via = await p.js(`const pronto=await Promise.race([navigator.serviceWorker.ready.then(()=>1),new Promise(r=>setTimeout(()=>r(0),8000))]);if(!pronto)return 'sw não instalou';for(let i=0;i<30&&!navigator.serviceWorker.controller;i++)await new Promise(r=>setTimeout(r,200));
+      if(!navigator.serviceWorker.controller)return 'sem sw';const arq=(b,n)=>new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],n,{type:'application/pdf'});const fd=new FormData();
+      fd.append('nota',arq('${b64("nota-a.pdf")}','nota-03-12.pdf'));fd.append('nota',arq('${b64("nota-b.pdf")}','nota-05-12.pdf'));fd.append('nota',arq('${b64("nota-a.pdf")}','nota-03-12 (1).pdf'));
+      const r=await fetch('/compartilhar',{method:'POST',body:fd});return r.url`);
+    conferir(String(via).includes("compartilhado=1"), "o service worker recebe as notas (" + via + ")");
+    await p.js("location.href='/?compartilhado=1#carteira'");
+    let lote = "";
+    for (let i = 0; i < 30 && !lote.includes("operações"); i++) { await espera(500); lote = await p.js("return document.getElementById('kw-lote')?.textContent||''"); }
+    conferir(lote.includes("2 notas") && lote.includes("PETR4") && lote.includes("HGLG11"), "as notas compartilhadas abrem já lidas na folha de lançar (" + lote.slice(0, 80) + ")");
+    const msg = await p.js("return document.querySelector('.kw-pdf [role=status]')?.textContent||''");
+    conferir(msg.includes("repetida"), "a nota mandada duas vezes entra uma vez só (" + msg + ")");
+    conferir(!(await p.js("return location.search")), "o endereço fica limpo depois de abrir"); }, { comSW: true }],
+  ["29-darf-vencido", async () => {
+    // Uma venda de 70 mil em setembro deixa um DARF vencido em 30/10: multa e juros se pagar hoje, e o Copiar dados leva o total.
+    const ids = await p.js("const a=await KoiwardApi.api('POST','/api/lancamentos',{ativo:'VALE3',tipo:'compra',quantidade:1000,preco:60,data:'2026-08-03',moeda:'BRL'});const b=await KoiwardApi.api('POST','/api/lancamentos',{ativo:'VALE3',tipo:'venda',quantidade:1000,preco:70,data:'2026-09-15',moeda:'BRL'});return JSON.stringify([a.id,b.id])");
+    await p.js("KoiwardApi.recarregar&&KoiwardApi.recarregar();location.hash='carteira'"); await espera(3500);
+    const ir = await p.js("return document.getElementById('tw-ir')?.textContent||''");
+    conferir(/Se pagar hoje: multa de R\$ [\d.,]+ \([\d,]+%, \d+ dias\) e juros de R\$ [\d.,]+ \([\d,]+%, Selic/.test(ir) && ir.includes("Total: R$"), "o DARF vencido mostra multa, juros e total se pagar hoje");
+    await p.js("window.__copiado='';navigator.clipboard.writeText=async(t)=>{window.__copiado=t};[...document.querySelectorAll('#tw-ir button')].find(b=>b.textContent==='Copiar dados').click()"); await espera(300);
+    conferir((await p.js("return window.__copiado")).includes("Valor total: R$"), "Copiar dados leva multa, juros e total para o Sicalc");
+    await p.js(`for (const id of ${ids}.reverse()) await KoiwardApi.api('DELETE','/api/lancamentos/'+id)`); }],
+  ["30-guardiao-link", async () => {
+    await p.js("location.href='/?guardiao=KG-AB23-CD34-EF56#carteira'");
+    let v = null;
+    for (let i = 0; i < 20 && !v; i++) { await espera(400); v = await valor("#tw-guardiao-cod"); }
+    conferir(v === "KG-AB23-CD34-EF56", "o link do convite abre o Modo guardião com o código no campo (" + v + ")");
+    conferir((await p.js("return location.search+'|'+location.hash")) === "|#dados", "o endereço fica sem o código");
+    conferir((await p.js("return document.activeElement?.id")) === "tw-guardiao-meu", "o foco vai para o nome, e a pessoa só confere e aceita"); }],
+  ["31-filtro-atalho", async () => { await p.js("location.hash='listas'"); await espera(2500);
+    const b = await p.js("const b=[...document.querySelectorAll('#tw-filtro button')].find(x=>x.textContent==='ROE de 15% ou mais');if(!b)return 'sem botão';b.click();return 'ok'"); await espera(400);
+    conferir(b === "ok" && (await valor("#tw-filtro-roe")) === "15" && (await p.js("return document.getElementById('tw-filtro-lucro').checked")), "o atalho preenche ROE 15 e só com lucro");
+    await p.js("[...document.querySelectorAll('#tw-filtro button')].find(x=>x.textContent==='Limpar filtros')?.click()"); }],
+  ["32-comparar-setor", async () => { await p.js("location.hash='ativo-petr4'"); await espera(3500);
+    const chips = await p.js("const g=document.querySelector('#tw-comparar [aria-label=\"Comparar com empresas do mesmo setor\"]');return g?[...g.querySelectorAll('button')].map(b=>b.textContent).join(','):''");
+    conferir(chips.split(",").filter(Boolean).length >= 1, "o comparador oferece empresas do mesmo setor (" + chips + ")");
+    if (chips) { const c = chips.split(",")[0];
+      await p.js("[...document.querySelectorAll('#tw-comparar button')].find(b=>b.textContent===" + JSON.stringify(c) + ").click()"); await espera(800);
+      conferir((await p.js("return [...document.querySelectorAll('#tw-comparar .chip')].map(x=>x.textContent).join(',')")).includes(c), "um toque põe a empresa na comparação");
+      await p.js("document.querySelector('#tw-comparar [data-ctira]')?.click()"); } }],
+  ["33-calendario-acao", async () => {
+    const ids = await p.js("const a=await KoiwardApi.api('POST','/api/lancamentos',{ativo:'VALE3',tipo:'compra',quantidade:1000,preco:60,data:'2026-08-03',moeda:'BRL'});const b=await KoiwardApi.api('POST','/api/lancamentos',{ativo:'VALE3',tipo:'venda',quantidade:1000,preco:70,data:'2026-09-15',moeda:'BRL'});return JSON.stringify([a.id,b.id])");
+    await p.js("KoiwardApi.recarregar&&KoiwardApi.recarregar();location.hash='carteira'"); await espera(4000);
+    const tem = await p.js("const b=[...document.querySelectorAll('#tw-cal button')].find(x=>x.textContent==='Ver o DARF');if(!b)return false;b.click();return true"); await espera(500);
+    conferir(tem, "a data do DARF no calendário tem o botão Ver o DARF");
+    conferir((await p.js("return document.activeElement?.closest('#tw-ir')?'ir':document.activeElement?.tagName")) === "ir", "o botão leva ao quadro do imposto");
+    await p.js(`for (const id of ${ids}.reverse()) await KoiwardApi.api('DELETE','/api/lancamentos/'+id)`); }],
+  ["34-filtro-linha", async () => { await p.js("location.hash='listas'"); await espera(2500);
+    const marcados = await p.js("const bs=[...document.querySelectorAll('#tw-filtro li button[aria-pressed]:not([data-tg])')].slice(0,2);bs[0]?.click();await new Promise(r=>setTimeout(r,200));[...document.querySelectorAll('#tw-filtro li button[aria-pressed]:not([data-tg])')][1]?.click();await new Promise(r=>setTimeout(r,200));return [...document.querySelectorAll('#tw-filtro li button[aria-pressed=true]:not([data-tg])')].length");
+    conferir(marcados === 2, "Comparar marca duas empresas na própria linha (" + marcados + ")");
+    const ir = await p.js("const b=[...document.querySelectorAll('#tw-filtro button')].find(x=>x.textContent==='Comparar 2');if(!b)return 'sem botão';b.click();return 'ok'"); await espera(3000);
+    conferir(ir === "ok" && (await p.js("return location.hash")).startsWith("#ativo-") && (await p.js("return document.querySelectorAll('#tw-comparar .chip').length")) === 2, "Comparar 2 abre a página da primeira já com a outra na comparação");
+    await p.js("document.querySelector('#tw-comparar [data-ctira]')?.click()");
+    await p.js("location.hash='listas'"); await espera(2500);
+    const fav = await p.js("const b=document.querySelector('#tw-filtro li [data-tg]');if(!b)return 'sem botão';const t=b.dataset.tg;b.click();await new Promise(r=>setTimeout(r,400));const L=TW.LISTS().find(l=>l.id==='fav');const c=t.split(':')[1];const ok=L.itens.includes(c)&&document.activeElement?.dataset?.tg===t;if(L.itens.includes(c))L.itens.splice(L.itens.indexOf(c),1);TW.save();return ok?'ok':'não entrou'");
+    conferir(fav === "ok", "+ Favoritas põe a empresa na lista com um toque (" + fav + ")"); }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];

@@ -76,11 +76,54 @@ A tela de Fontes em Ajustes, que era a rodada 3, outra frente já tinha feito; n
 - **Compartilhar do celular** (Android, com o app instalado): no gerenciador de arquivos ou no e-mail, Compartilhar > Koiward abre a mesma prévia. O service worker guarda o arquivo por até 30 minutos, limpa a cada envio e some ao sair da conta. No iPhone o Safari não oferece isso.
 - **Teclado**: conferido no código, já estava no ar desde a rodada 1: "/" busca, N lança, A cria alerta, G e I/C/L navegam, "?" mostra os atalhos, ↑↓ e Enter nas listas, Enter avança na folha, `enterkeyhint` no celular.
 
-## Ainda falta
+## Rodada 9 (15/12, madrugada): alertas no desdobramento
 
-- Ajustar alertas de preço depois de um desdobramento, com a pessoa confirmando cada um.
-- Desfazer uma importação "uma carteira por corretora" deixa as carteiras criadas, vazias.
+- Depois de um desdobramento ou grupamento, uma folha lista os alertas de preço ligados do ativo, com o valor de antes e o novo, todos marcados. A pessoa desmarca o que não deve mudar. A zona de compra acompanha o alerta dela.
+- Desfazer volta os valores exatos (guardados, não recalculados: em 1 para 3, recalcular perde centavos) e tira o desdobramento primeiro.
+- Desfazer uma importação "uma carteira por corretora" apaga as carteiras que ela criou, se ficaram vazias.
 
+## Rodada 10 (15/12, madrugada): as telas novas da noite
+
+Inventário das 12 telas que outras frentes puseram no ar (comparador, carteira simulada, nota em PDF, resumo da semana, números das empresas, filtro, DARF, aporte, simulador de venda, calendário, guardião, estresse): 50 atritos. Entraram os mais úteis e baratos:
+
+- **Nota e frases em lote**: lançar tem Desfazer (só as operações daquele lote).
+- **DARF**: "Já paguei" e "Já paguei os vencidos" têm Desfazer. Quando o DARF já tinha um pagamento antes (só faltava a diferença), não há Desfazer, para não apagar o pagamento antigo.
+- **Antes de vender**: "Lançar esta venda" abre a folha já com a venda e as taxas; "Simular com N" quando a venda estoura a isenção do mês.
+- **Compra simulada**: o preço de agora entra ao escolher o ativo; numa data passada com esse preço, a folha pede o preço daquele dia.
+- **Comparador**: "Comparar com" acha pelo nome, como as outras buscas.
+- **Conserto**: a carteira simulada e o simulador de venda usavam o mesmo id de quadro.
+
+## Rodada 11 (15/12, madrugada): guardião, avisos, proventos, aporte, filtro, estresse, DARF
+
+- **Guardião**: cola a mensagem inteira do convite e o app tira o código (só com as letras que o motor gera: sem 0/O, 1/I/L, para um código impossível não gastar tentativa). Erro no próprio campo; Enter vai do código ao nome e depois aceita.
+- **Resumo**: tocar em "Toda segunda" ou "Todo dia 1" já pede a permissão e inscreve o aparelho. Cada espera tem prazo (20 s para o pedido do navegador, 8 s para o resto); fechar o pedido sem responder não é chamado de bloqueio.
+- **Proventos em lote** (extrato de movimentação da B3 e "Lançar os N" da agenda): Desfazer numa ida só ao motor (`POST /api/proventos/apagar`), que conta à parte os que já tinham saído.
+- **Aporte**: lembra o último valor, preso à conta que o digitou (outra conta no mesmo aparelho começa do zero).
+- **Filtro** aceita "15%"; **estresse** tem botão ± em cada campo; **DARF** tem "Copiar dados" (código, período de apuração, vencimento e valor) para colar no Sicalc.
+
+## Rodada 12 (15/12, madrugada): notas em PDF
+
+- **Várias de uma vez**: "Ler notas em PDF" aceita até 20 arquivos. As folhas são lidas juntas; a mesma nota em dois arquivos entra uma vez só. A senha digitada vale para as outras notas do mesmo envio (só na memória, até o fim da leitura); se não servir, o app pergunta de novo, dizendo de qual arquivo.
+- **Pelo Compartilhar do celular** (Android, app instalado): PDFs mandados ao Koiward abrem a folha de lançar já lida, com a mesma conferência antes de lançar. Até 20 notas, 15 MB cada, 60 MB juntas.
+- **Completar na linha**: linha sem quantidade ou sem preço ganha o campo ali mesmo; Enter grava e passa para o próximo que falta, ou para Lançar. Na nota, com o valor da operação, o outro número sai da conta.
+
+## Rodada 13 (15/12, madrugada): DARF vencido com multa e juros, e o resto do levantamento
+
+- **DARF vencido**: mostra quanto fica se pagar hoje: multa de 0,33% por dia (até 20%) e juros pela soma da Selic dos meses de atraso, mais 1% no mês do pagamento (regra lida na Receita). A Selic vem do Ipeadata (série BM12_TJOVER12, dados do Banco Central), conferida com a tabela do Sicalc. "Copiar dados" leva também multa, juros e total. O Sicalc continua dando o valor oficial.
+- **Frase com duas operações**: "comprei 100 PETR4 e 50 VALE3 a 61,40" vira duas linhas; a sem preço ganha o campo na linha. A parte sem verbo herda o da anterior.
+- **Guardião**: a mensagem do convite leva um link que abre o Modo guardião com o código no campo (a pessoa confere o nome e aceita; nada é aceito sozinho). Quem convidou recebe um aviso no celular quando alguém aceita, sem nome nem e-mail na tela travada.
+- **Estresse** lembra o último cenário neste aparelho, só para a mesma conta. **Filtro** ganhou atalhos que preenchem critérios com números redondos.
+
+## Rodada 14 (15/12, manhã): feriados no DARF e o fim do levantamento
+
+- **Vencimento do DARF com feriados**: o último dia útil agora pula os feriados nacionais e os dias sem banco (31/12, Carnaval, Sexta-feira da Paixão, Corpus Christi). Conferido na Agenda Tributária da Receita: o DARF de novembro de 2026 vence em 30/12/2026, não em 31/12.
+- **Comparador**: atalhos com as empresas do mesmo setor na base da CVM (as de maior receita primeiro); um toque põe na comparação.
+- **Calendário**: cada data leva aonde se age: "Abrir PETR4" para data-com, provento e resultado; "Ver o DARF", "Ver a renda fixa" e "Ver a declaração" para os quadros da Carteira.
+- **Filtro**: em cada linha, "+ Favoritas" (com Desfazer, como nas listas) e "Comparar"; com duas ou três marcadas, "Comparar N" abre a página da primeira já com as outras no gráfico.
+
+## Ainda falta (do inventário de 15/12)
+
+- Nada do levantamento de 15/12. Ficou de fora de propósito o atalho "usar o caixa" no aporte (a conta trataria o caixa como dinheiro novo).
 
 ---
 

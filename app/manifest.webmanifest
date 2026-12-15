@@ -43,6 +43,13 @@
             ".xlsx",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           ]
+        },
+        {
+          "name": "nota",
+          "accept": [
+            ".pdf",
+            "application/pdf"
+          ]
         }
       ]
     }

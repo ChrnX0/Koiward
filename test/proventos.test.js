@@ -94,3 +94,15 @@ test("provento dividido entre carteiras: partes iguais entram nas duas, e repeti
   assert.deepEqual([r2.importados, r2.repetidos], [0, 2]);
   assert.equal((await pedir("POST", "/api/proventos/lote", { proventos: [{ ...lista[0], carteira: "nao-existe" }], origem: "brapi" })).status, 400);
 });
+
+test("proventos: Desfazer de um lote apaga de uma vez só os ids do lote, e conta os que já tinham saído", async () => {
+  const pedir = coordenador();
+  const { proventos } = X.lerMovimentacao({ "Movimentação": MOV });
+  const outro = (await pedir("POST", "/api/proventos", { ativo: "TAEE11", tipo: "dividendo", data: "2026-11-20", valor: 20.5 })).json.ids[0];
+  const lote = (await pedir("POST", "/api/proventos/lote", { proventos: JSON.parse(JSON.stringify(proventos)), origem: "b3" })).json.ids;
+  assert.equal((await pedir("DELETE", "/api/proventos/" + lote[0])).status, 200); // um saiu antes, à mão
+  const r = (await pedir("POST", "/api/proventos/apagar", { ids: lote })).json;
+  assert.deepEqual([r.apagados, r.jaTinhamSaido], [2, 1]);
+  assert.deepEqual((await pedir("GET", "/api/proventos")).json.proventos.map((x) => x.id), [outro]); // o de fora do lote fica
+  for (const ids of [[], "1", [0], [1.5], Array(5001).fill(1)]) assert.equal((await pedir("POST", "/api/proventos/apagar", { ids })).status, 400);
+});
