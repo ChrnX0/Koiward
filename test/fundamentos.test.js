@@ -270,8 +270,10 @@ test("eventos de resultado: um por empresa, só os que vencem na janela, .ics no
   const base = { gerado: "2026-12-15", t: { PETR3: "33.000.167/0001-01", PETR4: "33.000.167/0001-01", GFSA3: "1" },
     e: { "33.000.167/0001-01": { n: "PETROBRAS", ref: "2026-09-30", tipo: "12m", cresc: { ini: "2026-01-01" } },
       "1": { n: "GAFISA", ref: "2026-03-31", tipo: "12m", cresc: { ini: "2026-01-01" } } } };
-  const ev = K.eventosResultado(base, ["PETR4", "PETR3", "GFSA3", "XPTO3"], "2026-12-15", "2027-04-13");
-  assert.equal(ev.length, 1);
+  const todos = K.eventosResultado(base, ["PETR4", "PETR3", "GFSA3", "XPTO3"], "2026-12-15", "2027-04-13");
+  // A Gafisa está com o ITR de junho pendente, mas o prazo seguinte (DFP de 2026) ainda entra.
+  assert.deepEqual(todos.map((e) => e.titulo).join(" | "), "Prazo do resultado: GFSA3 | Prazo do resultado: PETR4, PETR3");
+  const ev = todos.filter((e) => /PETR/.test(e.titulo));
   assert.equal(ev[0].titulo, "Prazo do resultado: PETR4, PETR3");
   assert.equal(ev[0].data, "2027-03-31");
   assert.equal(ev[0].chave, "resultado-33000167000101-2026-12-31");
@@ -284,4 +286,19 @@ test("eventos de resultado: um por empresa, só os que vencem na janela, .ics no
   assert.match(ics, /END:VEVENT\r\nEND:VCALENDAR\r\n$/);
   for (const l of ics.split("\r\n")) assert.ok(new TextEncoder().encode(l).length <= 75, l);
   assert.equal(K.icsComResultados("X", [], new Date()), "X");
+});
+
+test("próximo resultado: base velha não tira a empresa do calendário; ano em fevereiro vence no dia 28", () => {
+  const petro = { ref: "2026-09-30", tipo: "12m", cresc: { ini: "2026-01-01" } };
+  const r = K.proximoResultado(petro, "2027-04-05", "2026-12-15");
+  assert.equal(r.estado, "talvez");
+  assert.deepEqual({ ...r.seguinte }, { periodo: "2027-03-31", tipo: "ITR", prazo: "2027-05-15", estado: "previsto" });
+  const base = { gerado: "2026-12-15", t: { PETR4: "1" }, e: { "1": { n: "PETROBRAS", ...petro } } };
+  const ev = K.eventosResultado(base, ["PETR4"], "2027-04-05", "2027-08-02");
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].data, "2027-05-15");
+  const fev = { ref: "2026-11-30", tipo: "12m", cresc: { ini: "2026-03-01" } };
+  assert.deepEqual({ ...K.proximoResultado(fev, "2026-12-20", "2026-12-20") }, { periodo: "2027-02-28", tipo: "DFP", prazo: "2027-05-28", estado: "previsto" });
+  const ics = K.icsComResultados("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", ev, new Date("2027-04-05T12:00:00Z"), "a1b2c3d4");
+  assert.match(ics, /UID:resultado-1-2027-03-31-a1b2c3d4@koiward\.com\r\n/);
 });

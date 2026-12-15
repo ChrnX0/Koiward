@@ -189,9 +189,9 @@
     const a = +iso.slice(0, 4), m = +iso.slice(5, 7), d = +iso.slice(8, 10);
     const alvo = new Date(Date.UTC(a, m - 1 + n, 1));
     const ultimo = +fimDoMes(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1).slice(8, 10);
-    // Fim de mês vira fim de mês (31/12 + 3 meses = 31/03); outro dia fica no mesmo dia, se existir.
-    const fimMes = d === +fimDoMes(a, m).slice(8, 10);
-    return new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth(), fimMes ? ultimo : Math.min(d, ultimo))).toISOString().slice(0, 10);
+    // Prazo em meses vence no dia de mesmo número (31/12 + 3 meses = 31/03; 28/02 + 3 = 28/05);
+    // se o mês não tem esse dia, fica o último dia do mês (conservador: nunca depois do prazo).
+    return new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth(), Math.min(d, ultimo))).toISOString().slice(0, 10);
   }
   /** Mês (1 a 12) em que fecha o ano social da empresa. Sem pista, dezembro (a grande maioria). */
   function mesFimAno(e) {
@@ -205,23 +205,28 @@
    * `gerado` é o dia em que a base foi montada: o que venceu antes dele e não está na base ficou para trás.
    * estado: "previsto" (prazo ainda não chegou), "talvez" (venceu depois de a base ser montada:
    * pode já ter saído) ou "pendente" (venceu antes de a base ser montada e não estava nela).
+   * Quando o primeiro prazo já passou, `seguinte` traz o próximo que ainda vai vencer (para o calendário,
+   * que não deve perder a empresa só porque a base envelheceu).
    */
   function proximoResultado(e, hoje, gerado) {
     if (!e || !e.ref || !/^\d{4}-\d{2}-\d{2}$/.test(e.ref)) return null;
     const fimAno = mesFimAno(e);
-    let ref = e.ref;
-    for (let i = 0; i < 8; i++) {
+    const depois = (ref) => {
       const alvo = somaMeses(ref.slice(0, 7) + "-01", 3);
       const periodo = fimDoMes(+alvo.slice(0, 4), +alvo.slice(5, 7));
       const tipo = +periodo.slice(5, 7) === fimAno ? "DFP" : "ITR";
-      const prazo = tipo === "DFP" ? somaMeses(periodo, 3) : somaDias(periodo, 45);
-      // Um dia de folga: a entrega do último dia pode não ter entrado na base montada naquele dia.
-      if (gerado && somaDias(prazo, 1) < gerado) {
-        return { periodo, tipo, prazo, estado: "pendente" };
-      }
-      return { periodo, tipo, prazo, estado: prazo < hoje ? "talvez" : "previsto" };
+      return { periodo, tipo, prazo: tipo === "DFP" ? somaMeses(periodo, 3) : somaDias(periodo, 45) };
+    };
+    const primeiro = depois(e.ref);
+    // Um dia de folga: a entrega do último dia pode não ter entrado na base montada naquele dia.
+    const estado = gerado && somaDias(primeiro.prazo, 1) < gerado ? "pendente" : primeiro.prazo < hoje ? "talvez" : "previsto";
+    const r = { ...primeiro, estado };
+    if (estado !== "previsto") {
+      let p = primeiro;
+      for (let i = 0; i < 8 && p.prazo < hoje; i++) p = depois(p.periodo);
+      if (p.prazo >= hoje) r.seguinte = { ...p, estado: "previsto" };
     }
-    return null;
+    return r;
   }
   /** "resultado do trimestre até set/2026" ou "balanço do ano até dez/2026". */
   const nomeResultado = (r) => (r.tipo === "DFP" ? "balanço do ano até " : "resultado do trimestre até ") + mesAno(r.periodo);
@@ -242,8 +247,9 @@
     }
     const ev = [];
     for (const { e, cnpj, codigos } of por.values()) {
-      const r = proximoResultado(e, hoje, base.gerado);
-      if (!r || r.estado !== "previsto" || r.prazo > ate) continue;
+      const p = proximoResultado(e, hoje, base.gerado);
+      const r = p && (p.estado === "previsto" ? p : p.seguinte);
+      if (!r || r.prazo > ate) continue;
       ev.push({
         data: r.prazo, tipo: "resultado", valor: null,
         titulo: "Prazo do resultado: " + codigos.join(", "),
@@ -263,7 +269,7 @@
    * Põe os eventos de resultado no .ics do motor, antes do END:VCALENDAR, no mesmo formato do motor
    * (data inteira, aviso às 9h, linhas dobradas em 75 octetos, UID estável).
    */
-  function icsComResultados(ics, eventos, agora) {
+  function icsComResultados(ics, eventos, agora, sufixo) {
     if (!ics || !eventos || !eventos.length || ics.indexOf("END:VCALENDAR") < 0) return ics;
     const quando = agora || new Date();
     const carimbo = quando.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -285,7 +291,7 @@
     for (const e of eventos) {
       const d = e.data.replace(/-/g, "");
       const fim = somaDias(e.data, 1).replace(/-/g, "");
-      linhas.push("BEGIN:VEVENT", "UID:" + e.chave + "@koiward.com", "DTSTAMP:" + carimbo, "SEQUENCE:" + sequencia,
+      linhas.push("BEGIN:VEVENT", "UID:" + e.chave + (sufixo ? "-" + sufixo : "") + "@koiward.com", "DTSTAMP:" + carimbo, "SEQUENCE:" + sequencia,
         "DTSTART;VALUE=DATE:" + d, "DTEND;VALUE=DATE:" + fim,
         "SUMMARY:" + esc(e.titulo), "DESCRIPTION:" + esc(e.detalhe), "TRANSP:TRANSPARENT",
         "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:PT9H", "DESCRIPTION:" + esc(e.titulo), "END:VALARM", "END:VEVENT");

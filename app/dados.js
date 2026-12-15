@@ -2071,7 +2071,7 @@
         const anoCal = r.prazo.slice(0, 4);
         const cal = fatosBase && fatosBase.cal && fatosBase.cal[cnpj] && fatosBase.cal[cnpj][anoCal];
         if (cal && ehLinkCvm(cal[1])) partes.push(elem("p", { classe: "sub small", estilo: "margin-top:4px" },
-          linkCvm(cal[1], "Ver as datas que a empresa marcou para " + anoCal, "Ver o calendário de eventos de " + e.n + " para " + anoCal + " no site da CVM"),
+          linkCvm(cal[1], "Ver as datas que a empresa marcou para " + anoCal, "Ver as datas que a empresa marcou para " + anoCal + ": calendário de eventos de " + e.n + " no site da CVM"),
           " (calendário entregue à CVM em " + dataBr(cal[0]) + ")."));
       }
     }
@@ -3337,7 +3337,7 @@
       filhos.push(elem("div", { estilo: "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" },
         botao("Levar para o meu calendário", async () => {
           // No celular, a folha de compartilhar entrega o arquivo ao app de calendário; no computador, baixa.
-          const ics = K && K.icsComResultados ? K.icsComResultados(c.ics, extra) : c.ics;
+          const ics = K && K.icsComResultados ? K.icsComResultados(c.ics, extra, undefined, c.sufixo) : c.ics;
           const arquivo = new File([ics], "koiward.ics", { type: "text/calendar" });
           if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
             try { await navigator.share({ files: [arquivo], title: "Datas do Koiward" }); return; }
@@ -3351,7 +3351,7 @@
       filhos.push(nota("O arquivo .ics leva estas datas para o calendário do celular ou do computador, com aviso às 9h de cada dia. Se algo mudar, leve de novo: as datas que mudaram são atualizadas, mas as que saíram daqui (um DARF pago, por exemplo) você apaga no seu calendário. No Google Agenda, o arquivo é importado pelo computador."));
     }
     for (const n of c.notas || []) filhos.push(nota(n));
-    if (extra.length) filhos.push(nota("O prazo do resultado é o limite da Resolução CVM 80: 45 dias depois do fim do trimestre e 3 meses depois do fim do ano. A data que a empresa marcou sai no calendário de eventos corporativos dela, com link na página de cada ação."));
+    if (extra.length) filhos.push(nota("O prazo do resultado é o limite da Resolução CVM 80: 45 dias depois do fim do trimestre e 3 meses depois do fim do ano. A data que a empresa marcou sai no calendário de eventos corporativos dela; quando ele está na base da CVM, o link aparece na página da ação."));
     else if (codigos.length && fundBase && fundBase.erro) filhos.push(nota("Não consegui abrir a base da CVM agora, então os prazos de resultado das suas empresas ficaram de fora."));
     caixa.replaceChildren(...filhos);
   }
