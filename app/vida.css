@@ -363,16 +363,17 @@ th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:60
    12. Rodada 5 (15/12): carregando com o koi, troca de tela, listas vazias
    ===================================================================== */
 /* carregando: uma linha d'água fina embaixo do topo e o koi nadando nela (vale em todas as paletas) */
-.carregando{position:fixed;left:0;right:0;top:0;height:3px;z-index:60;pointer-events:none;opacity:0;transition:opacity .3s ease}
+.carregando{position:absolute;left:0;right:0;bottom:-1px;height:3px;z-index:6;pointer-events:none;opacity:0;transition:opacity .3s ease}
 html[data-estado=loading] .carregando{opacity:1}
 .carregando .agua{position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--acc,var(--c2)),var(--acc2,var(--c2)),transparent);background-size:50% 100%;background-repeat:no-repeat;opacity:.85}
-.carregando .nadador{position:absolute;top:-3px;left:0;width:22px;height:22px;color:var(--ink)}
-.carregando .nadador svg{width:100%;height:100%;transform:rotate(90deg)}
+.carregando .nadador{position:absolute;top:-10px;left:0;width:22px;height:22px;color:var(--ink)}
+.carregando .nadador svg{width:100%;height:100%;transform:rotate(45deg)}
 @media (prefers-reduced-motion:no-preference){
  html[data-estado=loading] .carregando .agua{animation:corrente 1.4s ease-in-out infinite}
  @keyframes corrente{from{background-position:-50% 0}to{background-position:150% 0}}
+ /* o koi vai e volta na largura do topo (anima "left" só enquanto carrega, que é pouco tempo) */
  html[data-estado=loading] .carregando .nadador{animation:nadando 2.8s ease-in-out infinite alternate}
- @keyframes nadando{from{transform:translateX(0)}to{transform:translateX(calc(100vw - 40px))}}
+ @keyframes nadando{from{left:0}to{left:calc(100% - 22px)}}
 }
 /* trocar de tela no computador: a tela sai para cima e some, a nova sobe e aparece; menu e topo ficam parados */
 @media (min-width:960px) and (prefers-reduced-motion:no-preference){
@@ -391,3 +392,5 @@ main :is(input:not([type]),input[type=text],input[type=number],input[type=search
 main select:not([class]):not(.field select){appearance:auto}
 main :is(input:not([type]),input[type=text],input[type=number],input[type=search],input[type=date],input[type=email]):not([class]):focus,main select:not([class]):focus{outline:2px solid var(--acc,var(--c2));outline-offset:0;border-color:transparent}
 main :is(input:not([type]),input[type=text],input[type=number],input[type=search],input[type=email]):not([class])::placeholder{color:var(--faint)}
+/* caixas de marcar e botões de opção na cor da ação, em vez do cinza do navegador */
+html{accent-color:var(--acc,var(--c2))}

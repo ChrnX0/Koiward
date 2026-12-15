@@ -147,7 +147,7 @@
       const c = document.createElement("div");
       c.className = "carregando"; c.setAttribute("aria-hidden", "true");
       c.innerHTML = `<i class="agua"></i><span class="nadador">${koi}</span>`;
-      document.body.append(c);
+      (document.querySelector("header.top") || document.body).append(c); // na borda de baixo do topo
     }
   }
 
