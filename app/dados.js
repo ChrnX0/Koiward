@@ -2000,7 +2000,68 @@
     elem("p", { texto: "“" + n.texto + "”" }),
     elem("p", { classe: "sub small", texto: quando(n) }));
   const moedaCotDe = (t) => A[t]?.moedaCot || (A[t]?.m === "B3" ? "BRL" : "USD");
+  // Converte o pedido de alerta nos preços que o motor vigia: "subir ou cair X%" vira dois
+  // alertas contados do preço de agora; "X% abaixo do preço médio" vira um alerta abaixo.
+  // Devolve { erro } com o texto para a pessoa, ou { pedidos: [[lado, limite], ...] }.
+  // A prévia da folha usa esta mesma conta, para mostrar exatamente o número que vai disparar.
+  function pedidosDoAlerta({ lado, valor, ativo, preco, pos, moedaLanc, moedaAlerta }) {
+    // Acima de 1, centavos; abaixo de 1, 4 algarismos significativos (cripto de frações de centavo).
+    const arred = (v) => (v >= 1 ? Math.round(v * 100) / 100 : Number(v.toPrecision(4)));
+    if (lado === "abaixo" || lado === "acima") {
+      if (!(valor > 0)) return { erro: "Diga o preço do aviso, maior que zero." };
+      // Preço digitado: centavos acima de 1; abaixo de 1, até 6 algarismos, como a pessoa escreveu.
+      return { pedidos: [[lado, valor >= 1 ? Math.round(valor * 100) / 100 : Number(valor.toPrecision(6))]] };
+    }
+    if (lado !== "var" && lado !== "pm") return { erro: "Por enquanto, o motor avisa acima ou abaixo de um preço, por variação desde agora ou abaixo do preço médio." };
+    if (ativo === "USDBRL") return { erro: "Para o dólar, escolha ficar abaixo ou acima de um valor." };
+    if (!(valor > 0 && valor < 100)) return { erro: lado === "var" ? "Diga a variação em %, entre 0 e 100." : "Diga a distância em %, entre 0 e 100." };
+    if (lado === "var") {
+      if (!(preco > 0)) return { erro: "Não consegui a cotação de agora de " + ativo + ", então não dá para contar a variação. Use um alerta de preço ou tente de novo daqui a pouco." };
+      const acima = arred(preco * (1 + valor / 100)), abaixo = arred(preco * (1 - valor / 100));
+      // Variação tão pequena que, arredondada, cai no preço de agora: os dois avisos disparariam na hora.
+      if (!(abaixo > 0) || acima <= preco || abaixo >= preco) return { erro: "Variação pequena demais para este preço. Use pelo menos " + minimaVar(preco) + "%." };
+      return { pedidos: [["acima", acima], ["abaixo", abaixo]] };
+    }
+    if (!(pos && pos[0] > 0 && pos[1] > 0)) return { erro: "Você não tem " + ativo + " na carteira, então não há preço médio." };
+    // O motor compara o limite com a cotação: o preço médio precisa estar na mesma moeda.
+    if (!moedaAlerta) return { erro: "Não consegui a cotação de agora de " + ativo + " para conferir a moeda. Use um alerta de preço ou tente de novo daqui a pouco." };
+    if (moedaLanc !== moedaAlerta) return { erro: "Seus lançamentos de " + ativo + " estão em " + nomeMoeda(moedaLanc) + " e a cotação vem em " + nomeMoeda(moedaAlerta) + ". Use um alerta de preço." };
+    const limite = arred(pos[1] * (1 - valor / 100));
+    if (!(limite > 0)) return { erro: "Diga a distância em %, entre 0 e 100." };
+    // Já está abaixo: o aviso dispararia na hora.
+    if (preco > 0 && preco <= limite) return { erro: ativo + " já está mais de " + valor.toLocaleString("pt-BR") + "% abaixo do seu preço médio. Escolha uma distância maior ou um alerta de preço." };
+    return { pedidos: [["abaixo", limite]] };
+  }
+  function minimaVar(preco) {
+    const passo = preco >= 1 ? 0.01 : Math.pow(10, Math.floor(Math.log10(preco)) - 3);
+    return Math.max(0.01, Math.ceil((passo / preco) * 100 * 100) / 100).toLocaleString("pt-BR");
+  }
+  function nomeMoeda(m) { return m === "BRL" ? "reais" : m === "USD" ? "dólares" : m || "outra moeda"; }
+  // Preço do alerta escrito como a folha e o aviso mostram.
+  function precoAlerta(v) { return v >= 1 ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : v.toLocaleString("pt-BR", { maximumSignificantDigits: 6 }); }
+  // fim de pedidosDoAlerta
+
   const moedaPosDeAtivo = (t) => A[t]?.moedaPos || (A[t]?.m === "B3" ? "BRL" : "USD");
+  // A conta do alerta com os dados da tela; a prévia da folha (index.html) usa a mesma.
+  function contaDoAlerta(ativo, lado, valor) {
+    const a = A[ativo];
+    // Cripto é vigiada como -USD, sempre em dólar; o resto, na moeda da cotação de agora (sem cotação, não dá para conferir).
+    const moedaAlerta = a && a.m === "Cripto" ? "USD" : a && a.real ? moedaCotDe(ativo) : null;
+    return pedidosDoAlerta({ lado, valor, ativo, preco: a && a.real ? a.p : 0, pos: POS[ativo], moedaLanc: moedaPos[ativo] || moedaPosDeAtivo(ativo), moedaAlerta });
+  }
+  const pedindoCotacao = new Set();
+  window.KoiwardAlerta = {
+    conta: contaDoAlerta,
+    preco: precoAlerta,
+    // A prévia pede a cotação uma vez quando o código, já conhecido do app, ainda não tem preço na tela.
+    // Código só digitado não é buscado a cada tecla: a busca fica para a hora de criar.
+    semCotacao(t) {
+      if (!ST.real || !t || !A[t] || A[t].real || pedindoCotacao.has(t)) return false;
+      pedindoCotacao.add(t);
+      cotar([t]).finally(() => { window.TW.alPrev(); setTimeout(() => pedindoCotacao.delete(t), 60000); });
+      return true;
+    },
+  };
   // Preço contra o preço médio, só quando estão na mesma moeda.
   const abaixoDoMedio = (t, preco) => {
     const pos = POS[t];
@@ -3267,25 +3328,48 @@
       if (ativo === "USD" || ativo === "DOLAR" || ativo === "DÓLAR") ativo = "USDBRL"; // "Vigiar o dólar" escrevia USD
       const limite = num(document.getElementById("alv").value);
       const F = window.KW;
-      if (lado !== "abaixo" && lado !== "acima") { toast("Por enquanto, o motor avisa só acima ou abaixo de um preço. Escolha uma dessas duas."); return; }
+      if (!["abaixo", "acima", "var", "pm"].includes(lado)) { toast("Por enquanto, o motor avisa acima ou abaixo de um preço, por variação desde agora ou abaixo do preço médio."); return; }
       if (!ativo) return F ? F.erroNoCampo("alt", "Escolha o ativo na lista, ou USD para o dólar.") : toast("Escolha o ativo.");
-      if (!(limite > 0)) return F ? F.erroNoCampo("alv", "Diga o preço do aviso, maior que zero.") : toast("Diga o preço.");
       const ehCripto = garantirAtivo(ativo).m === "Cripto";
       const texto = b.textContent;
       b.disabled = true; b.textContent = "Criando…";
+      // A variação conta do preço de agora: se este código ainda não tem cotação na tela, busca.
+      if ((lado === "var" || lado === "pm") && !(A[ativo] && A[ativo].real)) await cotar([ativo]);
+      const conta = contaDoAlerta(ativo, lado, limite);
+      if (conta.erro) { b.disabled = false; b.textContent = texto; return F ? F.erroNoCampo("alv", conta.erro) : toast(conta.erro); }
+      const pedidos = conta.pedidos;
+      const criados = [];
       try {
         // Cripto aparece em dólar no app, então o alerta também é em dólar (BTC-USD no motor).
-        const r = await api("POST", "/api/alertas", { ativo: ehCripto && !ativo.endsWith("-USD") ? ativo + "-USD" : ativo, lado, limite });
+        for (const [l, v] of pedidos) {
+          const r = await api("POST", "/api/alertas", { ativo: ehCripto && !ativo.endsWith("-USD") ? ativo + "-USD" : ativo, lado: l, limite: v });
+          if (r && r.id) criados.push(r.id);
+        }
         window.TW.fechar();
-        const desfazer = r && r.id ? async () => { try { await api("DELETE", "/api/alertas/" + encodeURIComponent(r.id)); toast("Alerta desfeito."); carregar(); } catch (e2) { toast("Não consegui desfazer: " + e2.message); } } : null;
-        toast("Alerta criado: " + ativo.replace(/-USD$/, "") + (lado === "acima" ? " acima de " : " abaixo de ") + limite.toLocaleString("pt-BR") + ".", desfazer);
-        if (ehCripto && !temChaveCripto) setTimeout(() => toast("Sem a sua chave do CoinGecko, este alerta só avisa com o Koiward aberto."), 4800);
-        if (ativo === "USDBRL") setTimeout(() => toast("Com o app fechado, o alerta do dólar usa a PTAX do dia útil anterior (Ipeadata)."), 4800);
+        const restam = criados.slice();
+        const desfazer = restam.length ? async () => {
+          const total = restam.length;
+          try {
+            while (restam.length) { await api("DELETE", "/api/alertas/" + encodeURIComponent(restam[0])); restam.shift(); }
+            toast(total > 1 ? "Alertas desfeitos." : "Alerta desfeito.");
+          } catch (e2) { toast("Não consegui desfazer " + (total === 1 ? "o alerta" : restam.length === total ? "os alertas" : "um dos alertas") + ": " + e2.message + ". Apague na lista de alertas."); }
+          finally { carregar(); }
+        } : null;
+        const nome = ativo.replace(/-USD$/, "");
+        // Um aviso só, para o Desfazer não ser coberto por outro aviso logo depois.
+        const extra = ehCripto && !temChaveCripto ? " Sem a sua chave do CoinGecko, avisa só com o Koiward aberto."
+          : ativo === "USDBRL" ? " Com o app fechado, usa a PTAX do dia útil anterior (Ipeadata)." : "";
+        toast((pedidos.length > 1 ? "Alertas criados: " : "Alerta criado: ") + nome + " " + pedidos.map(([l, v]) => (l === "acima" ? "acima de " : "abaixo de ") + precoAlerta(v)).join(" e ") + "." + extra, desfazer);
         carregar();
       } catch (e) {
+        // Se o primeiro de dois foi criado e o segundo falhou, tira o primeiro: tudo ou nada.
+        const desfeitos = await Promise.allSettled(criados.map((id) => api("DELETE", "/api/alertas/" + encodeURIComponent(id))));
+        const ficou = desfeitos.some((x) => x.status === "rejected");
+        if (criados.length) carregar();
         b.disabled = false; b.textContent = texto;
-        if (F) F.erroNaFolha("Não consegui criar o alerta: " + e.message + ".", "Tentar de novo", () => b.click());
-        else toast("O motor não aceitou o alerta: " + e.message);
+        const msg = "Não consegui criar o alerta: " + e.message + "." + (ficou ? " Um dos dois avisos ficou criado; confira na lista de alertas antes de tentar de novo." : "");
+        if (F) F.erroNaFolha(msg, ficou ? null : "Tentar de novo", ficou ? null : () => b.click());
+        else toast("O motor não aceitou o alerta: " + e.message + (ficou ? " Um dos avisos ficou criado." : ""));
       }
       return;
     }
