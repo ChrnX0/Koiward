@@ -985,7 +985,7 @@ export class Coordenador {
     return {
       fotos,
       twr: indiceTwr,
-      risco: risco(indiceTwr, cdiAnualEntre(ind.cdi ?? {}, indiceTwr[0]?.data, indiceTwr.at(-1)?.data)),
+      risco: (() => { const s = indiceTwr.filter((x) => x.indice > 0); return risco(s, cdiAnualEntre(ind.cdi ?? {}, s[0]?.data, s.at(-1)?.data)); })(),
       periodos: periodos(fotos, fluxos, hoje),
       comparacao: comparar(fluxos, ind, hoje),
       avisos: [...avisos, ...(ind.avisos ?? []).map((a) => "Índice indisponível agora (" + mascarar(a) + ")")],
@@ -1324,6 +1324,9 @@ function cdiAnualEntre(cdi, de, ate) {
   if (datas.length < 10) return null;
   const f = datas.reduce((x, d) => x * (1 + cdi[d] / 100), 1);
   // Conta só até o último CDI publicado, para não diluir o índice nos dias que ainda não saíram.
-  const fim = Math.min(Date.parse(ate), Date.parse(datas.sort().at(-1)) + DIA);
+  // A taxa de sexta rende até segunda: o fim é o próximo dia útil depois do último CDI.
+  let prox = Date.parse(datas.sort().at(-1)) + DIA;
+  while ([0, 6].includes(new Date(prox).getUTCDay())) prox += DIA;
+  const fim = Math.min(Date.parse(ate), prox);
   return f ** (365 / ((fim - Date.parse(de)) / DIA)) - 1;
 }

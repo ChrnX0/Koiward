@@ -512,18 +512,31 @@
 
   // Risco: quanto a carteira oscila, a pior queda e o retorno acima do CDI por ponto de oscilação.
   function quadroRisco(r) {
-    const bloco = document.createElement("div");
-    bloco.style.marginTop = "12px";
-    const h = document.createElement("h3"); h.textContent = "Quanto ela balança"; bloco.append(h);
+    const bloco = document.createElement("section");
+    bloco.style.cssText = "margin-top:18px;padding-top:16px;border-top:1px solid var(--line)";
+    bloco.setAttribute("aria-label", "Risco da carteira");
+    const hd = document.createElement("div"); hd.className = "hd";
+    const h = document.createElement("h3"); h.textContent = "Quanto ela balança";
+    const per = document.createElement("span"); per.className = "lbl"; per.textContent = dataBr(r.desde) + " a " + dataBr(r.ate);
+    hd.append(h, per); bloco.append(hd);
     const n = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const linhas = [
-      "Oscilação (volatilidade): " + n(r.volatilidade) + "% ao ano. Em cerca de 2 de cada 3 anos, o resultado ficaria a menos dessa distância, para cima ou para baixo, do retorno médio.",
-      r.piorQueda ? "Pior queda: " + n(r.piorQueda.pct) + "%, de " + dataBr(r.piorQueda.pico) + " a " + dataBr(r.piorQueda.vale) + "." + (r.abaixoDoPico < 0 ? " Hoje ela está " + n(-r.abaixoDoPico) + "% abaixo do ponto mais alto." : " Hoje ela está no ponto mais alto.") : "Sem queda desde " + dataBr(r.desde) + ".",
-      r.sharpe != null ? "Retorno de " + n(r.retornoAnual) + "% ao ano contra " + n(r.cdiAnual) + "% do CDI no mesmo período: " + n(r.sharpe) + " ponto de ganho acima do CDI para cada ponto de oscilação (índice de Sharpe). Acima de 0, ela pagou o balanço; abaixo, o CDI rendeu mais com menos susto." : null,
-    ].filter(Boolean);
-    for (const t of linhas) { const e = document.createElement("p"); e.className = "small"; e.style.marginTop = "6px"; e.textContent = t; bloco.append(e); }
-    const nota = document.createElement("p"); nota.className = "sub small"; nota.style.marginTop = "6px";
-    nota.textContent = "Conta com " + r.fotos + " dias guardados entre " + dataBr(r.desde) + " e " + dataBr(r.ate) + ", pelo retorno no tempo (aportes não contam). Com poucos meses, os números mudam bastante. Mede o passado, não diz o que fazer.";
+    const kv = document.createElement("div"); kv.className = "kv";
+    const item = (rotulo, valor, legenda, cls) => {
+      const d = document.createElement("div");
+      const a = document.createElement("span"); a.textContent = rotulo;
+      const b = document.createElement("strong"); b.textContent = valor; if (cls) b.className = cls;
+      const c = document.createElement("span"); c.textContent = legenda;
+      d.append(a, b, c); kv.append(d);
+    };
+    item("Oscilação no ano", n(r.volatilidade) + "%", "volatilidade");
+    item("Pior queda", r.piorQueda ? n(r.piorQueda.pct) + "%" : "nenhuma", r.piorQueda ? dataBr(r.piorQueda.pico) + " a " + dataBr(r.piorQueda.vale) : "desde " + dataBr(r.desde), r.piorQueda ? "dn" : null);
+    item("Abaixo do pico", r.abaixoDoPico < 0 ? n(-r.abaixoDoPico) + "%" : "no pico", r.abaixoDoPico < 0 ? "hoje, contra o ponto mais alto" : "hoje é o ponto mais alto");
+    if (r.sharpe != null) item("Ganho por oscilação", n(r.sharpe), "Sharpe: " + n(r.retornoAnual) + "% ao ano contra " + n(r.cdiAnual) + "% do CDI", r.sharpe > 0 ? "up" : r.sharpe < 0 ? "dn" : null);
+    bloco.append(kv);
+    const nota = document.createElement("p"); nota.className = "note"; nota.style.marginTop = "12px";
+    nota.textContent = "A oscilação diz quanto o resultado de um ano costuma se afastar da média (em cerca de 2 de cada 3 anos, fica dentro dela). " +
+      (r.sharpe != null ? "Ganho por oscilação acima de 0: rendeu mais que o CDI; abaixo: o CDI rendeu mais com menos susto. " : "") +
+      "Conta com " + r.fotos + " dias guardados, sem os aportes. Mede o passado, não diz o que fazer.";
     bloco.append(nota);
     return bloco;
   }

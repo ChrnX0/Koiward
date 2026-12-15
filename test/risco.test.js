@@ -27,6 +27,20 @@ test("risco: crescimento constante tem volatilidade zero; pior queda e quanto fa
   assert.equal(q.sharpe, Math.round(((q.retornoAnual - 14) / q.volatilidade) * 100) / 100);
 });
 
+test("risco: 9 dias seguidos e um buraco de 30 dias não bastam; estimador sem viés com intervalos irregulares", () => {
+  const datas = [...Array.from({ length: 10 }, (_, i) => i), 40];
+  const curta = datas.map((d, i) => ({ data: new Date(Date.UTC(2026, 0, 1) + d * 86400000).toISOString().slice(0, 10), indice: 1 + (i % 2) * 0.01 }));
+  assert.equal(risco(curta), null);
+  // Passos de exatamente 1σ por raiz do intervalo, alternando o sinal, com intervalos de 1 a 5 dias:
+  // a volatilidade estimada fica perto da real (30% ao ano).
+  const sd = 0.3 / Math.sqrt(365);
+  let t = Date.UTC(2026, 0, 1), v = 1;
+  const s = [{ data: "2026-01-01", indice: 1 }];
+  for (let i = 1; i < 120; i++) { const g = 1 + (i % 5); t += g * 86400000; v *= Math.exp((i % 2 ? 1 : -1) * sd * Math.sqrt(g)); s.push({ data: new Date(t).toISOString().slice(0, 10), indice: v }); }
+  const r = risco(s);
+  assert.ok(Math.abs(r.volatilidade - 30) < 1.5, String(r.volatilidade));
+});
+
 test("risco: intervalo de 7 dias pesa como 7 dias na volatilidade", () => {
   // Mesmo ziguezague, com fotos diárias e semanais: a volatilidade por dia cai com raiz do intervalo.
   const z = Array.from({ length: 40 }, (_, i) => (i % 2 ? 1.01 : 1));
