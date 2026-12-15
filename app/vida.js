@@ -4,6 +4,7 @@
 //    uma onda quando o valor muda de verdade.
 // 3) Na primeira vez que o patrimônio aparece na sessão, o número conta até o valor.
 // 4) Ao trocar de tela, as seções entram uma depois da outra e as barras crescem (o gráfico já se revela pelo index.html).
+// 6) O lugar do gráfico sem histórico vira um lago parado, com o koi esperando.
 // 5) Trocar tema ou paleta vira uma transição suave da tela inteira (View Transitions, onde o navegador tem).
 // Não mexe em dado nenhum: só lê o texto que as telas já escreveram. "Menos movimento" desliga 3, 4 e 5.
 (() => {
@@ -85,10 +86,29 @@
     fimEntrada = setTimeout(() => main.classList.remove("entra"), 1400);
   }
 
+  // Lugar do gráfico ainda sem histórico: em vez de uma caixa de texto, a água parada com o koi esperando.
+  // É só desenho: o texto da tela continua dizendo que o gráfico vem quando houver histórico.
+  function lagoVazio() {
+    document.querySelectorAll("main .semhist:not([data-vida])").forEach((el) => {
+      el.dataset.vida = "1";
+      const onda = (y, a) => {
+        let d = `M-100 ${y}`;
+        for (let x = -100; x < 700; x += 100) d += ` Q${x + 25} ${y - a} ${x + 50} ${y} T${x + 100} ${y}`;
+        return d;
+      };
+      const koi = typeof MASC !== "undefined" ? MASC.pensando : "";
+      const w = document.createElement("div");
+      w.className = "lagoa"; w.setAttribute("aria-hidden", "true");
+      w.innerHTML = `<svg viewBox="0 0 400 120" preserveAspectRatio="xMidYMid slice"><g class="ondas o1"><path d="${onda(54, 7)}"/></g><g class="ondas o2"><path d="${onda(76, 5)}"/></g><g class="ondas o3"><path d="${onda(96, 4)}"/></g></svg><span class="lagoa-koi">${koi}</span>`;
+      el.querySelector("h2") ? el.querySelector("h2").after(w) : el.prepend(w);
+    });
+  }
+
   let pedido = 0;
   const passar = () => {
     pedido = 0;
     passarNumeros();
+    lagoVazio();
   };
   const agendar = () => { if (!pedido) pedido = requestAnimationFrame(passar); };
   new MutationObserver(agendar).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
