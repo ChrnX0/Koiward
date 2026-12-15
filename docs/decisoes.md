@@ -220,6 +220,13 @@ Pedido do Paulo: "facilidade em tudo... auto completar... o sistema tem q trabal
   - **Preço vazio usa o de agora só para compra de hoje.** Compra com data passada pede o preço daquele dia: usar o de hoje daria um resultado falso.
   - **Até 10 carteiras e 100 compras em cada.** Apagar a carteira ou tirar uma compra tem Desfazer.
   - **Revisão independente (15/12):** 6 achados, corrigidos antes de juntar: "buscando a cotação" para sempre quando a cotação falhava; a cotação que chegava não aparecia; valores em dólar visíveis no modo privado (afetava também outros quadros com US$); 31/02 aceito como data; preço de hoje gravado numa compra antiga; câmbio e cripto lançada em reais com a moeda errada. Também: código só da simulação não entra no aviso "Sem cotação" do topo; resposta atrasada depois de sair da conta não volta.
+- **Nota de corretagem em PDF** (15/12). Em Lançar operação (e em Carteira, Importar), "Ler nota em PDF" abre o arquivo que a corretora manda, mostra as operações e as taxas para conferir, e lança tudo de uma vez. Motivo: myProfit tem no grátis (linha 10 da matriz).
+  - **Lido no aparelho, com o pdf.js da Mozilla** (pdfjs-dist 6.5.438, Apache-2.0, copiado sem mudança em app/pdf, licença junto). O PDF e a senha não vão para o motor nem para ninguém; só as operações conferidas vão para a carteira, como no texto colado. O leitor (1,7 MB) só é baixado quando a pessoa escolhe um PDF.
+  - **Senha num campo da própria folha**, apagado assim que a pessoa responde; senha errada pergunta de novo; fechar a folha no meio encerra a leitura. Dica: muitas corretoras usam os 3 primeiros dígitos do CPF.
+  - **Várias notas no mesmo PDF:** as folhas são agrupadas pelo número da nota (ou pela data do pregão e a "Folha 1"); cada operação leva a data da sua nota, e as taxas de cada nota são divididas só entre as operações dela, pelo valor. Folha só com o resumo de taxas fica com a nota de antes.
+  - **Mesma leitura do texto colado** (opções, termo e futuros ficam de fora; o que não for reconhecido pede o código).
+  - **Conferido no Edge do Dell (15/12)** com uma nota de teste feita aqui (duas notas, com senha): senha errada e depois certa, desistir da senha, arquivo que não é PDF, códigos e taxas certos. Não testei com uma nota real de corretora: o formato segue o padrão Sinacor que a leitura do texto colado já usa.
+  - **Revisão independente (15/12):** 8 achados, corrigidos: o leitor (com a cópia do arquivo) ficava na memória depois de um erro; fechar a folha na pergunta da senha deixava a leitura pendurada; PDF com mais de 60 folhas era cortado sem aviso (agora até 200, com aviso); duas notas do mesmo dia sem número se juntavam; folha só de taxas perdia as taxas; senha vazia contava como desistir; foco perdido; textos da data e das taxas com várias notas.
 
 ## 15/12/2026: zona de compra e desdobramento (rodada 5 do "sem esforço")
 
@@ -227,6 +234,20 @@ Pedido do Paulo: "facilidade em tudo... auto completar... o sistema tem q trabal
 - **Desdobramento reescreve os lançamentos anteriores à data ex**, com o mesmo custo total. Por quê: é como a B3 e as corretoras mostram o histórico ajustado, e assim preço médio, imposto, histórico e exportação continuam certos sem um tipo novo de lançamento em cada conta. Sem arredondar linha a linha (a soma tem que fechar com as vendas). Cada desdobramento fica guardado com os valores de antes: desfazer volta exato, um extrato antigo importado depois passa às unidades novas (e não duplica), e a declaração mostra a quantidade que havia em 31/12.
 - **A data ex não vem preenchida.** Por quê: com a data de hoje, compras feitas depois do desdobramento real seriam ajustadas de novo.
 - **Zona de compra fica na conta** (tabela própria, com o id do alerta). Trocar a faixa troca o alerta; Desfazer volta a faixa de antes ou apaga.
+- **Resumo da semana e do mês** (15/12). O Início ganhou "Resumo dos últimos 7 dias" (ou 30): quanto a carteira variou por mercado, quanto dinheiro você pôs ou tirou, proventos recebidos, operações lançadas e alertas disparados. Opcional: aviso no celular toda segunda às 8h ou todo dia 1 às 8h. Motivo: Simply Wall St e Google têm resumo periódico no grátis (linha 37 da matriz).
+  - **Mercado separado do seu dinheiro.** Variação de mercado = mudança do valor menos o dinheiro que entrou ou saiu. O dinheiro vem dos lançamentos do período (compra pelo que custou, venda pelo que rendeu, com taxas; dólar pela PTAX do dia). Por quê: pelo custo médio, vender no lucro apareceria como queda de mercado.
+  - **% pelo método de Dietz modificado** (o dinheiro novo pesa pelos dias que ficou), para um aporte grande no meio da semana não virar "+500%".
+  - **Fotos diárias:** o resumo usa a foto que o app tira quando abre. A foto do começo é a do início do período ou de até 3 dias antes; sem ela, conta da primeira foto depois e diz isso. Sem duas fotos, não mostra números.
+  - **Aviso sem valores:** "Seu resumo da semana está pronto", porque aparece na tela travada. Atrasado mais de 12 horas, não é mandado.
+  - **Revisão independente (15/12):** 5 achados, corrigidos antes de juntar: vender no lucro aparecia como queda de mercado (o cálculo passou a usar os lançamentos); "7 dias" podia comparar com uma foto de meses atrás; alertas contavam um dia a mais; a % explodia com aporte grande; o resumo não via a foto de hoje nem provento novo na mesma visita.
+
+## 15/12, madrugada: peso alvo na conta (PR #69)
+
+- A conta vale: alvos do aparelho só sobem se forem da mesma pessoa ou de ninguém (como as listas). Motivo: duas pessoas no mesmo aparelho não podem misturar alvos.
+- A faixa por ativo é medida só com "Todas as carteiras" e só com cotação real. Motivo: com uma carteira só, o peso sai inflado; pelo preço de custo, não é o peso de hoje.
+- Fora da faixa vira item em Precisa de você, não aviso no celular. Motivo: o motor ainda não calcula o peso da carteira; prometer aviso seria mentir.
+- Desdobramento não mexe nos alertas sozinho; só avisa. Motivo: não dá para saber se o alerta foi criado antes ou depois da data ex.
+
 
 
 

@@ -72,7 +72,7 @@ Legenda da coluna "Lacuna":
 | 7 | Cotação de cripto | Yahoo, Investing, Google, Delta, CoinStats, CoinGecko, CoinMarketCap | **Parcial:** 8 moedas, no aparelho | Construível (ampliar com a chave CoinGecko da pessoa) | Item A |
 | 8 | Dólar e câmbio | Investing (moeda por ativo), Snowball (30+ moedas), Parqet (40+), moomoo | Parcial: real e dólar | Construível (outras moedas) | Depois |
 | 9 | Importar planilha/CSV | Yahoo, Investing, Google, Snowball, getquin, Stock Events, Ghostfolio, Parqet | **Tem:** CSV ou Excel de outro app, com prévia e perguntas quando o arquivo não decide | Construível | Feito (item C, PR #49) |
-| 10 | Importar nota de corretagem em PDF | myProfit | Não | Construível | Depois |
+| 10 | Importar nota de corretagem em PDF | myProfit | **Tem** (15/12): PDF no padrão Sinacor, com senha, várias notas por arquivo, taxas rateadas, lido no aparelho | — | Feito em 15/12 |
 | 11 | Lançar por foto ou frase | Google (texto, foto, PDF), Gorila (IA), Stock Events (print) | Parcial: frase simples, sem foto | Construível com a IA da própria pessoa | Depois |
 | 12 | Sincronizar com corretora, banco ou B3 | Gorila (B3), Yahoo (100+), getquin, CoinStats, Simply Wall St, INDmoney, Money Forward (4), Parqet (2), Finanzfluss (350+), Empower, CoinGecko (2 carteiras), CoinMarketCap | Não | Licença: Open Finance exige ser instituição autorizada pelo BCB; a API da B3 para a Área do Investidor exige contrato (não confirmei o custo). Cripto por endereço público ou chave de leitura da corretora é Construível | Cripto: depois. B3 e bancos: pergunta à B3 já rascunhada |
 | 13 | Rentabilidade no tempo (TWR, TIR) | Status, Gorila, Kinvo, myProfit, Sharesight, Snowball (TIR), INDmoney (XIRR), Parqet, Ghostfolio | **Tem:** com as chaves, a foto diária sai com tudo cotado | Construível | Destravado pelos itens A e E |
@@ -99,7 +99,7 @@ Legenda da coluna "Lacuna":
 | 34 | Conversa com IA sobre a carteira | Gorila, Google, Stock Events (5 por dia), Simply Wall St (2 por dia), CoinGecko (7) | **Tem:** pergunta no Início; sem IA entende perguntas simples; IA da própria pessoa em Ajustes | Construível | Feito (item F, PR #56) |
 | 35 | Patrimônio fora da bolsa (conta, imóvel, outros bens) | getquin, Empower, Parqet (5 outros ativos), Moneycontrol (ouro, imóvel), Money Forward, Finanzfluss | Parcial: só renda fixa | Construível | Depois |
 | 36 | Carteira simulada | moomoo, Tiger, Xueqiu | **Tem** (15/12): até 10 carteiras de compras de mentira, com resultado por moeda, fora de total, imposto, metas e social | — | Feito em 15/12 |
-| 37 | Resumo periódico | Simply Wall St (semanal por e-mail), Google (resumos agendados) | Não | Construível | Depois |
+| 37 | Resumo periódico | Simply Wall St (semanal por e-mail), Google (resumos agendados) | **Tem** (15/12): resumo de 7 e 30 dias no Início, com aviso no celular toda segunda ou todo dia 1 (por e-mail: ver linha 23) | — | Feito em 15/12 |
 | 38 | App na loja (Android e iOS) | quase todos | Parcial: app instalável pelo navegador, com push | Conta/dinheiro: a conta da Play existe; a da Apple custa US$ 99/ano | Decisão do Paulo |
 | 39 | Sem anúncios | Stock Events | Tem | — | — |
 | 40 | Parte social | Yahoo, Snowball, getquin, Stock Events, Simply Wall St, moomoo, Tiger, Xueqiu, CoinGecko, CoinMarketCap, Seeking Alpha | Tem (só por convite) | Feed público e copiar carteira: CVM | — |

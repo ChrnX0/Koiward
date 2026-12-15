@@ -1749,5 +1749,75 @@
 ]
 ],
 "chamada": "(()=>{window.A=window.A||{};const c=document.createElement('section');c.id='tw-sim';c.className='surf';document.querySelector('.surf').replaceWith(c);simuladas='carregando';preencherSimuladas(c)})()"
+},
+{
+"nome": "resumo-semana",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"  // ---------- gráfico de preço na página do ativo",
+"  // ---------- conversa e IA da pessoa"
+]
+],
+"chamada": "(()=>{const c=document.createElement('section');c.id='tw-resumo';c.className='surf';document.querySelector('.surf').replaceWith(c);resumoPeriodo='semana';for(const k of Object.keys(resumoCache))delete resumoCache[k];resumoCache.semana={periodo:'semana',dias:7,de:'2026-12-08',ate:'2026-12-15',valorInicio:184320.5,valorFim:189912.1,aportes:3000,mercado:2591.6,pct:1.41,proventos:{BRL:212.4},operacoes:3,alertas:1,aviso:{frequencia:'semanal'}};preencherResumo(c)})()"
+},
+{
+"nome": "resumo-queda",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"  // ---------- gráfico de preço na página do ativo",
+"  // ---------- conversa e IA da pessoa"
+]
+],
+"chamada": "(()=>{const c=document.createElement('section');c.id='tw-resumo';c.className='surf';document.querySelector('.surf').replaceWith(c);resumoPeriodo='mes';for(const k of Object.keys(resumoCache))delete resumoCache[k];resumoCache.mes={periodo:'mes',dias:30,de:'2026-11-20',ate:'2026-12-15',valorInicio:52000,valorFim:49100,aportes:-1500,mercado:-1400,pct:-2.69,comecoDepois:true,proventos:{},operacoes:1,alertas:0,aviso:{frequencia:'desligado'}};preencherResumo(c)})()"
+},
+{
+"nome": "resumo-sem-fotos",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"  // ---------- gráfico de preço na página do ativo",
+"  // ---------- conversa e IA da pessoa"
+]
+],
+"chamada": "(()=>{const c=document.createElement('section');c.id='tw-resumo';c.className='surf';document.querySelector('.surf').replaceWith(c);resumoPeriodo='semana';for(const k of Object.keys(resumoCache))delete resumoCache[k];resumoCache.semana={periodo:'semana',dias:7,semFotos:true,proventos:{},operacoes:0,alertas:0,aviso:{frequencia:'desligado'}};preencherResumo(c)})()"
+},
+{
+"nome": "resumo-erro",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"  // ---------- gráfico de preço na página do ativo",
+"  // ---------- conversa e IA da pessoa"
+]
+],
+"chamada": "(()=>{const c=document.createElement('section');c.id='tw-resumo';c.className='surf';document.querySelector('.surf').replaceWith(c);resumoPeriodo='semana';for(const k of Object.keys(resumoCache))delete resumoCache[k];resumoCache.semana={erro:'HTTP 500'};preencherResumo(c)})()"
+},
+{
+"nome": "resumo-carregando",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"  // ---------- gráfico de preço na página do ativo",
+"  // ---------- conversa e IA da pessoa"
+]
+],
+"chamada": "(()=>{const c=document.createElement('section');c.id='tw-resumo';c.className='surf';document.querySelector('.surf').replaceWith(c);resumoPeriodo='semana';for(const k of Object.keys(resumoCache))delete resumoCache[k];resumoCache.semana='carregando';preencherResumo(c)})()"
 }
 ]

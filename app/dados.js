@@ -180,6 +180,7 @@
         const Lc = window.TW.LISTS && window.TW.LISTS().find((l) => l.id === "comprar");
         if (Lc) { Lc.alvo = {}; for (const z of zs) Lc.alvo[z.ativo] = [z.de || z.ate, z.ate]; }
       } catch { /* sem zonas, fica o que havia */ }
+      await lerAlvos();
       ST.rAv = avisos || [];
       await Promise.all([cotar(posicoes.map((p) => p.ativo)), atualizarDolar()]);
       // Sem posição e sem ter passado pelo primeiro uso: abre o primeiro uso.
@@ -190,7 +191,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
-      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; resetNotas(); guardioes = null; acompanho = null; codigoNovo = null; window.KoiwardRF = null; simuladas = null;
+      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; resetNotas(); guardioes = null; acompanho = null; codigoNovo = null; window.KoiwardRF = null; simuladas = null; for (const k of Object.keys(resumoCache)) delete resumoCache[k];
       declaracao = null;
       agendaProv = null;
       disciplina = null;
@@ -453,6 +454,57 @@
     caixa.replaceChildren(...filhos);
   }
 
+  // ---------- peso alvo na conta: por classe e, se a pessoa quiser, por ativo com faixa ----------
+  // A conta vale. Alvos deste aparelho só sobem se foram feitos por esta mesma pessoa (dono das listas
+  // daqui) e a conta ainda não tem nenhum; de outra pessoa, saem da tela.
+  const padraoAlvos = () => (window.TW && window.TW.CLS0) || {};
+  function aplicarAlvos(r) {
+    const CLS = window.TW.CLS;
+    if (r && r.classes) { ST.cfg.alvos = { ...r.classes }; for (const c in CLS) CLS[c].alvo = Number(r.classes[c]) || 0; }
+    else { ST.cfg.alvos = null; const p = padraoAlvos(); for (const c in CLS) CLS[c].alvo = p[c] ?? CLS[c].alvo; }
+    ST.cfg.tol = r && r.ativos && Object.keys(r.ativos).length ? JSON.parse(JSON.stringify(r.ativos)) : null;
+    if (window.TW.save) window.TW.save();
+  }
+  async function lerAlvos() {
+    // O dono é lido antes de lerListas(), que o regrava. Sem dono (primeiro login aqui) os alvos do
+    // aparelho sobem, como as listas; de outra pessoa, saem.
+    const dono = ls.ler(LS_DONO), meus = !!usuario && (!dono || dono === usuario.uid);
+    ST.carteiraToda = carteiraAtual === "todas";
+    let r;
+    try { r = await api("GET", "/api/alvos"); } catch { if (!meus) aplicarAlvos(null); return; }
+    if (!r.classes && !Object.keys(r.ativos || {}).length && ST.cfg.alvos && meus) {
+      const corpo = { classes: Object.fromEntries(Object.keys(window.TW.CLS).map((c) => [c, Number(ST.cfg.alvos[c]) || 0])), ativos: ST.cfg.tol || {} };
+      try { r = await api("PUT", "/api/alvos", corpo); } catch { return; }
+    }
+    aplicarAlvos(r);
+  }
+  function lerAlvosDaFolha() {
+    const L = (s) => { const v = String(s || "").trim(); return v ? (window.KoiwardBusca ? KoiwardBusca.lerNumero(v) : num(v)) : null; };
+    const classes = {};
+    for (const i of document.querySelectorAll("[data-alvo]")) {
+      const n = L(i.value) ?? 0;
+      if (!(n >= 0 && n <= 100)) return { erro: ["", "O alvo de " + i.dataset.alvo + " vai de 0 a 100%."] };
+      classes[i.dataset.alvo] = n;
+    }
+    const soma = Object.values(classes).reduce((a, b) => a + b, 0);
+    if (Math.abs(soma - 100) > 0.01) return { erro: ["", "A soma dos alvos por classe precisa dar 100%. Está em " + soma.toLocaleString("pt-BR") + "%."] };
+    // Começa do que a conta tem: ativos fora desta carteira (ou sem campo na folha) não perdem o alvo.
+    const ativos = ST.cfg.tol ? JSON.parse(JSON.stringify(ST.cfg.tol)) : {};
+    for (const i of document.querySelectorAll("[data-tola]")) if (!i.closest("[data-so-exemplo]")) delete ativos[i.dataset.tola];
+    for (const i of document.querySelectorAll("[data-tola]")) {
+      if (i.closest("[data-so-exemplo]")) continue;
+      const t = i.dataset.tola, b = document.querySelector('[data-tolb="' + t + '"]');
+      const alvo = L(i.value), tol = L(b && b.value);
+      if (alvo == null || alvo === 0) continue; // em branco ou zero: sem alvo
+      if (!(alvo > 0 && alvo <= 100)) return { erro: [i, "Use um % entre 0 e 100."] };
+      if (tol != null && !(tol >= 0 && tol <= 50)) return { erro: [b, "A faixa vai de 0 a 50 pontos."] };
+      ativos[t] = { alvo, tol: tol ?? 2 };
+    }
+    const somaA = Object.values(ativos).reduce((a, x) => a + x.alvo, 0);
+    if (somaA > 100.01) return { erro: ["", "Os alvos por ativo somam " + somaA.toLocaleString("pt-BR") + "%: passam de 100%."] };
+    return { classes, ativos };
+  }
+
   function depoisDeMudar(ativo) {
     lancamentosDe.delete(ativo);
     simulacoes.delete(ativo);
@@ -638,6 +690,7 @@
     api("POST", "/api/historico", { valor, investido }).then(() => {
       // A comparação pode ter sido pedida antes de a foto chegar: pede de novo com ela.
       historico = null;
+      esquecerResumo();
       const velho = document.getElementById("tw-hist");
       if (velho) { velho.remove(); quadroHistorico(); }
     }).catch(() => { /* fica para a próxima vez que abrir */ });
@@ -930,7 +983,7 @@
     if (!(await window.KW.confirmar({ titulo: "Importar " + lista.length + " proventos?", texto: msg, botao: "Importar " + lista.length }))) return;
     const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "b3", carteira: carteiraDeLancar() });
     toast(r.importados + " proventos importados" + (r.repetidos ? ", " + r.repetidos + " já estavam aqui" : "") + ".");
-    proventos = null; historico = null;
+    proventos = null; historico = null; esquecerResumo();
     render();
   }
 
@@ -980,9 +1033,9 @@
       b.addEventListener("click", async () => {
         b.disabled = true;
         try {
-          await api("DELETE", "/api/proventos/" + x.id); proventos = null; historico = null; render();
+          await api("DELETE", "/api/proventos/" + x.id); proventos = null; historico = null; esquecerResumo(); render();
           toast("Provento de " + x.ativo + " de " + dataBr(x.data) + " apagado.", async () => {
-            try { await api("POST", "/api/proventos/lote", { proventos: [{ ativo: x.ativo, tipo: x.tipo, data: x.data, valor: x.valor, moeda: x.moeda || "BRL", ...(x.quantidade ? { quantidade: x.quantidade } : {}) }], origem: x.origem || "app", carteira: x.carteira || "principal" }); proventos = null; historico = null; render(); toast("Provento de volta."); }
+            try { await api("POST", "/api/proventos/lote", { proventos: [{ ativo: x.ativo, tipo: x.tipo, data: x.data, valor: x.valor, moeda: x.moeda || "BRL", ...(x.quantidade ? { quantidade: x.quantidade } : {}) }], origem: x.origem || "app", carteira: x.carteira || "principal" }); proventos = null; historico = null; esquecerResumo(); render(); toast("Provento de volta."); }
             catch (e) { toast("Não consegui desfazer: " + e.message); }
           });
         } catch (e) { b.disabled = false; toast("O motor não aceitou: " + e.message); }
@@ -1014,12 +1067,12 @@
       enviar: async (v) => ({ ...v, moeda: moedaDoAtivo(v.ativo), res: await api("POST", "/api/proventos", { ativo: v.ativo, tipo: v.tipo, data: v.data, valor: v.valor, moeda: moedaDoAtivo(v.ativo), carteira: carteiraDeLancar() }) }),
     });
     if (!r) return;
-    proventos = null; historico = null; render();
+    proventos = null; historico = null; esquecerResumo(); render();
     const valorTxt = (r.moeda === "BRL" ? brl(r.valor) : "US$ " + Number(r.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     const id = r.res && r.res.ids && r.res.ids[0];
     if (!id) { toast("Esse provento de " + r.ativo + " já estava lançado."); return; }
     toast("Provento lançado: " + r.ativo + ", " + valorTxt + " em " + dataBr(r.data) + ".", async () => {
-      try { await api("DELETE", "/api/proventos/" + id); proventos = null; historico = null; render(); toast("Provento desfeito."); }
+      try { await api("DELETE", "/api/proventos/" + id); proventos = null; historico = null; esquecerResumo(); render(); toast("Provento desfeito."); }
       catch (e) { toast("Não consegui desfazer: " + e.message); }
     });
   }
@@ -1050,7 +1103,13 @@
       entrada.value = "";
       if (arq) await importarArquivoB3(arq);
     });
+    // Nota de corretagem em PDF: lida neste aparelho, na folha de lançar (dá para conferir antes de lançar).
+    const notaPdf = window.KoiwardNotaPdf ? elem("div", { estilo: "margin-top:14px;padding-top:12px;border-top:1px solid var(--line)" },
+      elem("h3", { estilo: "margin:0 0 4px", texto: "Nota de corretagem em PDF" }),
+      elem("p", { classe: "sub small", texto: "A nota que a corretora manda (padrão Sinacor). O PDF e a senha dele ficam neste aparelho; você confere as operações e as taxas antes de lançar." }),
+      botao("Ler nota em PDF", () => { if (window.KW?.abrirLancamento) window.KW.abrirLancamento(); else window.TW.sheet("lanc"); setTimeout(() => { if (!window.KW?.lerNotaPdf?.()) toast("Abra Lançar operação e toque em Ler nota em PDF."); }, 0); }, "btn sm")) : null;
     caixa.append(h, p, entrada);
+    if (notaPdf) caixa.append(notaPdf);
     main.append(caixa);
   }
   // O primeiro uso também importa o extrato, sem precisar ir à Carteira.
@@ -1762,6 +1821,86 @@
       },
     });
     if (r) { await lerSimuladas("#sim-comprar-" + s.id); toast("Compra simulada em " + s.nome + "."); }
+  }
+
+  // ---------- resumo da semana e do mês (no Início) ----------
+  // Pelas fotos diárias da carteira: variação de mercado separada do dinheiro que entrou ou saiu.
+  let resumoPeriodo = "semana";
+  const resumoCache = {}; // periodo -> resposta | "carregando" | { erro }
+  function quadroResumo() {
+    if (!usuario || !ST.real || ST.r !== "inicio") return;
+    const main = document.getElementById("main");
+    const grade = main?.querySelector(".homegrid");
+    if (!main || !grade || main.querySelector("#tw-resumo")) return;
+    const caixa = elem("section", { id: "tw-resumo", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-resumo-t" });
+    grade.after(caixa);
+    preencherResumo(caixa);
+  }
+  function lerResumo(periodo) {
+    resumoCache[periodo] = "carregando";
+    api("GET", "/api/resumo?periodo=" + periodo)
+      .then((j) => { resumoCache[periodo] = j; })
+      .catch((e) => { resumoCache[periodo] = { erro: e.message }; })
+      .finally(() => { const c = document.getElementById("tw-resumo"); if (c && resumoPeriodo === periodo) { const f = c.contains(document.activeElement) && document.activeElement.id ? "#" + CSS.escape(document.activeElement.id) : null; preencherResumo(c, f, true); } });
+  }
+  // Foto nova ou provento mudou: o resumo pede de novo (e redesenha se estiver na tela).
+  function esquecerResumo() {
+    for (const k of Object.keys(resumoCache)) delete resumoCache[k];
+    const c = document.getElementById("tw-resumo");
+    if (c) preencherResumo(c, c.contains(document.activeElement) && document.activeElement.id ? "#" + CSS.escape(document.activeElement.id) : null);
+  }
+  const sinalBrl = (v) => (v > 0.004 ? "+" : v < -0.004 ? "−" : "") + brl(Math.abs(v));
+  function preencherResumo(caixa, foco, chegou) {
+    const r = resumoCache[resumoPeriodo];
+    if (r === undefined) { lerResumo(resumoPeriodo); return preencherResumo(caixa, foco); }
+    const titulo = elem("h2", { id: "tw-resumo-t", tabindex: "-1", texto: resumoPeriodo === "semana" ? "Resumo dos últimos 7 dias" : "Resumo dos últimos 30 dias" });
+    const seg = elem("div", { classe: "seg", role: "group", "aria-label": "Período do resumo", estilo: "margin-top:10px" },
+      [["semana", "7 dias"], ["mes", "30 dias"]].map(([id, rot]) => elem("button", { type: "button", id: "tw-resumo-" + id, "aria-pressed": String(id === resumoPeriodo), texto: rot,
+        onclick: () => { if (resumoPeriodo === id) return; resumoPeriodo = id; preencherResumo(caixa, "#tw-resumo-" + id); } })));
+    const partes = [elem("div", { classe: "hd" }, titulo), seg];
+    if (r === "carregando") partes.push(elem("p", { classe: "sub small", role: "status", estilo: "margin-top:12px", texto: "Carregando o resumo…" }));
+    else if (r.erro) partes.push(elem("div", { classe: "banner off", role: "alert", estilo: "margin-top:12px;align-items:center;justify-content:space-between;flex-wrap:wrap" },
+      elem("span", { texto: "Não deu para carregar o resumo agora." }),
+      elem("button", { type: "button", id: "tw-resumo-tentar", classe: "btn sm", texto: "Tentar de novo", onclick: () => { delete resumoCache[resumoPeriodo]; preencherResumo(caixa, "#tw-resumo-tentar"); } })));
+    else {
+      if (r.semFotos) partes.push(elem("p", { classe: "sub", estilo: "margin-top:12px", texto: "O resumo compara as fotos diárias da carteira, tiradas quando você abre o app. Com a foto de outro dia, ele mostra quanto foi mercado e quanto foi dinheiro que você pôs ou tirou." }));
+      else {
+        const pct = r.pct == null ? "" : " (" + (r.pct > 0 ? "+" : r.pct < 0 ? "−" : "") + Math.abs(r.pct).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%)";
+        partes.push(numeros([
+          ["Variação de mercado", sinalBrl(r.mercado), (pct ? pct.slice(2, -1) + " · " : "") + dataBr(r.de).slice(0, 5) + " a " + dataBr(r.ate).slice(0, 5), r.mercado > 0.004 ? "money up" : r.mercado < -0.004 ? "money dn" : "money"],
+          [r.aportes >= 0 ? "Você pôs" : "Você tirou", brl(Math.abs(r.aportes)), "compras menos vendas, pelo preço de cada uma"],
+          ["Carteira", brl(r.valorFim), "era " + brl(r.valorInicio)],
+        ]));
+        if (r.comecoDepois) partes.push(nota("A primeira foto do período é de " + dataBr(r.de) + ": o resumo conta a partir dela."));
+        if (r.semDolar) partes.push(nota(r.semDolar + (r.semDolar > 1 ? " operações em dólar ficaram" : " operação em dólar ficou") + " fora da conta: faltou a cotação do dólar do dia."));
+      }
+      const prov = Object.entries(r.proventos || {}).map(([m, v]) => (m === "BRL" ? brl(v) : "US$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
+      const fatos = [prov.length ? "Proventos recebidos: " + prov.join(" e ") : null,
+        r.operacoes ? r.operacoes + (r.operacoes > 1 ? " operações lançadas" : " operação lançada") : null,
+        r.alertas ? r.alertas + (r.alertas > 1 ? " alertas disparados" : " alerta disparado") : null].filter(Boolean);
+      if (fatos.length) partes.push(elem("p", { classe: "sub small" + temDinheiro(fatos.join(" ")), estilo: "margin-top:10px", texto: fatos.join(" · ") + "." }));
+      // Aviso no celular: escolha da pessoa, guardada no motor (vale para todos os aparelhos dela).
+      const freq = r.aviso?.frequencia || "desligado";
+      partes.push(elem("div", { classe: "field", estilo: "margin-top:14px" },
+        elem("span", { id: "tw-resumo-av-l", texto: "Avisar quando o resumo estiver pronto" }),
+        elem("div", { classe: "seg", role: "group", "aria-labelledby": "tw-resumo-av-l" },
+          [["desligado", "Não"], ["semanal", "Toda segunda"], ["mensal", "Todo dia 1"]].map(([id, rot]) => elem("button", { type: "button", id: "tw-resumo-av-" + id, "aria-pressed": String(id === freq), texto: rot,
+            onclick: async (ev) => {
+              if (id === freq) return;
+              ev.currentTarget.disabled = true;
+              try {
+                await api("POST", "/api/resumo/aviso", { frequencia: id });
+                for (const k of Object.keys(resumoCache)) if (resumoCache[k] && resumoCache[k].aviso) resumoCache[k].aviso = { frequencia: id };
+                preencherResumo(caixa, "#tw-resumo-av-" + id);
+                anunciar(id === "desligado" ? "Aviso do resumo desligado." : id === "semanal" ? "O aviso chega toda segunda às 8h." : "O aviso chega todo dia 1 às 8h.");
+              } catch (e) { toast("O motor não aceitou: " + e.message); preencherResumo(caixa, "#tw-resumo-av-" + freq); }
+            } })))));
+      partes.push(nota(freq === "desligado" ? "O aviso diz só que o resumo está pronto, sem valores, porque aparece na tela travada."
+        : "Às 8h de Brasília, nos aparelhos em que você aceitou avisos do Koiward. Diz só que o resumo está pronto, sem valores."));
+    }
+    caixa.replaceChildren(...partes);
+    if (foco) focar(caixa, foco);
+    if (chegou && foco) anunciar(r && r.erro ? "Falhou o resumo." : "Resumo pronto.");
   }
 
   // ---------- comparar ativos na página do ativo ----------
@@ -2874,7 +3013,7 @@
           // Um pedido só: ou entram todas as partes, ou nenhuma.
           const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi" });
           const varias = new Set(lista.map((x) => x.carteira)).size > 1;
-          agendaProv = null; proventos = null; historico = null; render();
+          agendaProv = null; proventos = null; historico = null; esquecerResumo(); render();
           toast("Proventos lançados" + (varias ? ", cada um na carteira que tinha o ativo" : "") + (r.repetidos ? ". " + r.repetidos + (r.repetidos > 1 ? " já estavam lançados" : " já estava lançado") : "") + ".");
         }
         catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
@@ -3742,7 +3881,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroResumo(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
@@ -3801,7 +3940,7 @@
       if (usuario && u && u.uid !== usuario.uid) { location.reload(); return; }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
-      else { simuladas = null; geracaoSim++; cotandoSim.clear(); conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
+      else { for (const k of Object.keys(resumoCache)) delete resumoCache[k]; simuladas = null; geracaoSim++; cotandoSim.clear(); conversaHist.length = 0; rascunhoPergunta = ""; estadoIA = null; rascunhoIA = null; ST.state = "login"; render(); mostrarFaixa(""); }
     });
   }
 
@@ -3826,6 +3965,8 @@
       ev.stopImmediatePropagation();
       // As listas ficam guardadas na conta; o aparelho não guarda as de quem saiu.
       if (listasPedidas === listasNaConta) { ls.tirar(LS_LISTAS); ls.tirar(LS_DONO); ls.tirar(LS_PENDENTE); }
+      ST.cfg.alvos = null; ST.cfg.tol = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta
+
       await auth.mod.signOut(auth.instancia); location.reload(); return;
     }
     if (!usuario) return; // sem login, o protótipo segue sozinho, só neste aparelho
@@ -3940,10 +4081,37 @@
       if (!r) return;
       await depoisDeMudar(t);
       const fmtQ = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 6 });
-      toast(t + ": " + r.res.ajustados + (r.res.ajustados > 1 ? " lançamentos ajustados" : " lançamento ajustado") + ". Agora você tem " + fmtQ(r.res.quantidade) + ".", async () => {
+      const nAl = (ST.rAl || []).filter((x) => x.ativo === t && x.armado !== false && (x.lado === "abaixo" || x.lado === "acima") && String(x.id) !== String((zonas[t] || {}).alerta)).length + (zonas[t] ? 1 : 0);
+      const aviso = nAl ? " Confira " + (nAl > 1 ? "os " + nAl + " alertas de preço" : "o alerta de preço") + " de " + t + ": " + (nAl > 1 ? "continuam" : "continua") + " no valor de antes." : "";
+      toast(t + ": " + r.res.ajustados + (r.res.ajustados > 1 ? " lançamentos ajustados" : " lançamento ajustado") + ". Agora você tem " + fmtQ(r.res.quantidade) + "." + aviso, async () => {
         try { await api("DELETE", "/api/lancamentos/desdobramento/" + r.res.id); toast("Desfeito: " + t + " voltou como era."); depoisDeMudar(t); }
         catch (e) { toast("Não consegui desfazer: " + e.message); }
       });
+      return;
+    }
+    if ("alvsave" in d && usuario && ST.real) { // alvos guardados na conta, com Desfazer
+      ev.stopImmediatePropagation(); ev.preventDefault();
+      const v = lerAlvosDaFolha();
+      if (v.erro) {
+        const [campo, msg] = v.erro;
+        if (campo && !campo.id) campo.id = "kw-al-" + Math.random().toString(36).slice(2, 7);
+        if (campo && window.KW) window.KW.erroNoCampo(campo.id, msg); else toast(msg);
+        return;
+      }
+      const bt = ev.target.closest("[data-alvsave]");
+      const antes = { classes: ST.cfg.alvos ? { ...ST.cfg.alvos } : null, ativos: ST.cfg.tol ? JSON.parse(JSON.stringify(ST.cfg.tol)) : {} };
+      if (bt) bt.disabled = true;
+      try {
+        aplicarAlvos(await api("PUT", "/api/alvos", v));
+        window.TW.fechar(); render();
+        const n = Object.keys(v.ativos).length;
+        toast("Alvos guardados na sua conta" + (n ? ", com " + n + (n > 1 ? " ativos" : " ativo") + " por faixa" : "") + ".", async () => {
+          try {
+            const r = antes.classes ? await api("PUT", "/api/alvos", antes) : await api("PUT", "/api/alvos", { classes: null, ativos: antes.ativos });
+            aplicarAlvos(r); render(); toast("Alvos de antes de volta.");
+          } catch (e) { toast("Não consegui desfazer: " + e.message); }
+        });
+      } catch (e) { if (bt) bt.disabled = false; toast("O motor não aceitou: " + e.message); }
       return;
     }
     if (d.zona) { // Zona de compra: guardada na conta, com um alerta de verdade no topo da faixa

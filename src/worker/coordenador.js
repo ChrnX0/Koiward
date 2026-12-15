@@ -85,7 +85,9 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS cache_externo (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, buscado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS zonas (ativo TEXT PRIMARY KEY, de REAL, ate REAL NOT NULL, alerta TEXT, criada INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS alvos (tipo TEXT NOT NULL, chave TEXT NOT NULL, alvo REAL NOT NULL, tol REAL, PRIMARY KEY (tipo, chave));
       CREATE TABLE IF NOT EXISTS desdobramentos (id INTEGER PRIMARY KEY, ativo TEXT NOT NULL, de INTEGER NOT NULL, para INTEGER NOT NULL, data TEXT NOT NULL, originais TEXT NOT NULL, criado INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS resumo_aviso (id INTEGER PRIMARY KEY CHECK (id = 1), frequencia TEXT NOT NULL, proximo INTEGER);
       CREATE TABLE IF NOT EXISTS simuladas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS sim_itens (id INTEGER PRIMARY KEY, simulada INTEGER NOT NULL, ativo TEXT NOT NULL, quantidade REAL NOT NULL,
         preco REAL NOT NULL, moeda TEXT NOT NULL, data TEXT NOT NULL, criada INTEGER NOT NULL);
@@ -232,6 +234,8 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/renda-fixa") return this.rendaFixa();
     if (metodo === "POST" && p === "/api/renda-fixa") return this.criarRendaFixa(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/renda-fixa\/(\d{1,12})$/))) { this.sql.exec("DELETE FROM renda_fixa WHERE id = ?", Number(m[1])); return { ok: true }; }
+    if (metodo === "GET" && p === "/api/resumo") return await this.resumo(url.searchParams.get("periodo"));
+    if (metodo === "POST" && p === "/api/resumo/aviso") return this.avisoDoResumo(corpo);
     if (metodo === "GET" && p === "/api/simuladas") return { simuladas: this.listarSimuladas() };
     if (metodo === "POST" && p === "/api/simuladas") return this.criarSimulada(corpo);
     if (metodo === "PATCH" && (m = p.match(/^\/api\/simuladas\/(\d{1,12})$/))) return this.renomearSimulada(Number(m[1]), corpo);
@@ -268,6 +272,8 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/lancamentos/lote") return this.eDepois(await this.importarLancamentos(corpo));
     if (metodo === "POST" && p === "/api/lancamentos/desdobramento") return this.eDepois(this.desdobrar(corpo));
     if (metodo === "DELETE" && (m = p.match(/^\/api\/lancamentos\/desdobramento\/(\d{1,12})$/))) return this.eDepois(this.desfazerDesdobramento(Number(m[1])));
+    if (metodo === "GET" && p === "/api/alvos") return this.lerAlvos();
+    if (metodo === "PUT" && p === "/api/alvos") return this.guardarAlvos(corpo);
     if (metodo === "GET" && p === "/api/zonas") return { zonas: this.sql.exec("SELECT ativo, de, ate, alerta FROM zonas").toArray() };
     if (metodo === "PUT" && (m = p.match(/^\/api\/zonas\/([A-Za-z0-9.\-]{1,20})$/))) return this.guardarZona(m[1], corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/zonas\/([A-Za-z0-9.\-]{1,20})$/))) return this.apagarZona(m[1]);
@@ -518,7 +524,9 @@ export class Coordenador {
   /** Marca o próximo alarme pelo agendador. Sem alertas armados, não marca nenhum. */
   async agendar() {
     const plano = this.planoDeBuscas();
-    const lembrete = this.sql.exec("SELECT MIN(quando) AS q FROM darf_lembretes WHERE enviado = 0").toArray()[0]?.q ?? null;
+    const darf = this.sql.exec("SELECT MIN(quando) AS q FROM darf_lembretes WHERE enviado = 0").toArray()[0]?.q ?? null;
+    const resumo = this.sql.exec("SELECT proximo FROM resumo_aviso WHERE id = 1 AND frequencia != 'desligado'").toArray()[0]?.proximo ?? null;
+    const lembrete = darf == null ? resumo : resumo == null ? darf : Math.min(darf, resumo);
     if (!plano.ativos.length && lembrete == null) { await this.ctx.storage.deleteAlarm?.(); return null; }
     const proximo = Math.min(...plano.ativos.map((a) => (a.ultimaBusca ?? 0) + a.intervalo), lembrete ?? Infinity);
     const quando = Math.max(this.agora() + 15 * SEG, proximo);
@@ -545,6 +553,7 @@ export class Coordenador {
   async alarm() {
     if (!this.uid) return;
     await this.lembrarDarfs();
+    await this.lembrarResumo();
     const { buscar } = this.planoDeBuscas();
     for (const { ativo } of buscar) {
       try { await this.buscar(ativo); } catch { /* falha de fonte já entra na saúde dela */ }
@@ -1427,6 +1436,54 @@ desdobrar(corpo = {}) {
     return { ok: true, ativo, de, ate, alerta: id };
   }
 
+  /** Peso alvo da pessoa: por classe (somando 100%) e, se quiser, por ativo com faixa de tolerância. Fica na conta. */
+  lerAlvos() {
+    const linhas = this.sql.exec("SELECT tipo, chave, alvo, tol FROM alvos").toArray();
+    const classes = {}, ativos = {};
+    for (const l of linhas) {
+      if (l.tipo === "classe") classes[l.chave] = l.alvo;
+      else ativos[l.chave] = { alvo: l.alvo, tol: l.tol ?? 0 };
+    }
+    return { classes: Object.keys(classes).length ? classes : null, ativos };
+  }
+
+  guardarAlvos(corpo = {}) {
+    const CLASSES = ["Ações BR", "FIIs", "EUA", "Cripto", "Caixa"];
+    const classes = corpo.classes == null ? null : corpo.classes;
+    const linhas = [];
+    if (classes != null) {
+      if (typeof classes !== "object" || Array.isArray(classes)) throw erro(400, "classes: um objeto com o % de cada classe");
+      let soma = 0;
+      for (const [k, v] of Object.entries(classes)) {
+        if (!CLASSES.includes(k)) throw erro(400, `classe desconhecida: ${String(k).slice(0, 20)}`);
+        const n = Number(v);
+        if (!(n >= 0 && n <= 100)) throw erro(400, `o alvo de ${k} vai de 0 a 100`);
+        soma += n; linhas.push(["classe", k, n, null]);
+      }
+      if (Math.abs(soma - 100) > 0.01) throw erro(400, "os alvos por classe precisam somar 100%");
+    }
+    const ativos = corpo.ativos ?? {};
+    if (typeof ativos !== "object" || Array.isArray(ativos)) throw erro(400, "ativos: um objeto por código");
+    const lista = Object.entries(ativos);
+    if (lista.length > 200) throw erro(400, "no máximo 200 ativos com alvo");
+    let somaAtivos = 0;
+    const vistos = new Set();
+    for (const [k, v] of lista) {
+      const t = String(k).toUpperCase();
+      if (!ATIVO.test(t)) throw erro(400, "código de ativo inválido");
+      if (vistos.has(t)) throw erro(400, `${t} aparece duas vezes`);
+      vistos.add(t);
+      const alvo = Number(v && v.alvo), tol = Number((v && v.tol) ?? 0);
+      if (!(alvo > 0 && alvo <= 100)) throw erro(400, `o alvo de ${t} vai de 0 a 100`);
+      if (!(tol >= 0 && tol <= 50)) throw erro(400, `a tolerância de ${t} vai de 0 a 50 pontos`);
+      somaAtivos += alvo; linhas.push(["ativo", t, alvo, tol]);
+    }
+    if (somaAtivos > 100.01) throw erro(400, "os alvos por ativo passam de 100% somados");
+    this.sql.exec("DELETE FROM alvos");
+    for (const l of linhas) this.sql.exec("INSERT INTO alvos (tipo, chave, alvo, tol) VALUES (?, ?, ?, ?)", ...l);
+    return { ok: true, ...this.lerAlvos() };
+  }
+
   apagarZona(ativo) {
     ativo = String(ativo).toUpperCase();
     const z = this.sql.exec("SELECT alerta FROM zonas WHERE ativo = ?", ativo).toArray()[0];
@@ -1731,6 +1788,84 @@ desdobrar(corpo = {}) {
     for (const l of novos) this.sql.exec("INSERT INTO darf_lembretes (chave, quando, titulo, ate) VALUES (?, ?, ?, ?) ON CONFLICT(chave) DO UPDATE SET quando = excluded.quando, titulo = excluded.titulo, ate = excluded.ate",
       l.chave, l.quando, l.titulo, l.ate);
     await this.agendar();
+  }
+
+  // ---------- resumo da semana e do mês ----------
+  /**
+   * Como a carteira foi nos últimos 7 ou 30 dias, pelas fotos diárias (o app tira uma por dia aberto):
+   * valor no começo e no fim, quanto entrou ou saiu (pelo custo) e o que sobra, que é a variação de mercado.
+   * Mais proventos recebidos, operações lançadas e avisos de alerta no período.
+   */
+  async resumo(periodo) {
+    const dias = periodo === "mes" ? 30 : 7;
+    const hoje = this.hojeBr();
+    const menos = (d, n) => new Date(Date.parse(d) - n * DIA).toISOString().slice(0, 10);
+    const inicio = menos(hoje, dias);
+    // A foto do começo: a última até o início, mas no máximo 3 dias antes dele (senão o "7 dias" viraria meses);
+    // sem ela, a primeira foto depois do início, e o resumo diz que conta a partir dela.
+    const antes = this.sql.exec("SELECT data, valor, investido FROM historico WHERE data <= ? AND data >= ? ORDER BY data DESC LIMIT 1", inicio, menos(inicio, 3)).toArray()[0];
+    const depois = this.sql.exec("SELECT data, valor, investido FROM historico WHERE data > ? AND data <= ? ORDER BY data LIMIT 1", inicio, hoje).toArray()[0];
+    const ini = antes ?? depois;
+    const fim = this.sql.exec("SELECT data, valor, investido FROM historico WHERE data <= ? ORDER BY data DESC LIMIT 1", hoje).toArray()[0];
+    const r2 = (v) => Math.round(v * 100) / 100;
+    const ok = ini && fim && ini.data < fim.data;
+    // Tudo no mesmo intervalo: depois do dia da foto do começo até o dia da foto do fim (sem fotos, a janela pedida).
+    const de = ok ? ini.data : inicio, ate = ok ? fim.data : hoje;
+    const proventos = {};
+    for (const x of this.sql.exec("SELECT valor, moeda FROM proventos WHERE data > ? AND data <= ?", de, ate).toArray()) proventos[x.moeda] = r2((proventos[x.moeda] ?? 0) + x.valor);
+    const lancs = this.sql.exec("SELECT tipo, quantidade, preco, taxas, moeda, data FROM lancamentos WHERE data > ? AND data <= ? ORDER BY data", de, ate).toArray();
+    const desde = Date.parse(de + "T03:00:00Z") + DIA, ateTs = Date.parse(ate + "T03:00:00Z") + DIA; // dias inteiros de Brasília
+    // Só os avisos de alerta de preço (os outros são lembretes do próprio app).
+    const alertas = this.sql.exec("SELECT COUNT(*) AS n FROM avisos WHERE ts >= ? AND ts < ? AND (texto LIKE '% passou de %' OR texto LIKE '% caiu abaixo de %')", desde, ateTs).one().n;
+    const base = { periodo: dias === 30 ? "mes" : "semana", dias, inicio, hoje, proventos, operacoes: lancs.length, alertas, aviso: this.estadoAvisoResumo() };
+    if (!ok) return { ...base, semFotos: true, fotos: fim ? 1 : 0 };
+    // Dinheiro que entrou ou saiu da carteira: compras pelo que custaram, vendas pelo que renderam (com as taxas),
+    // em dólar pela PTAX do dia. Vender no lucro não vira "queda de mercado".
+    const ptax = await this.ptaxDas(lancs);
+    const total = Math.max(1, (Date.parse(fim.data) - Date.parse(ini.data)) / DIA);
+    let fluxo = 0, pesado = 0, semDolar = 0;
+    for (const l of lancs) {
+      const bruto = l.quantidade * l.preco, cx = l.tipo === "venda" ? -(bruto - (l.taxas || 0)) : bruto + (l.taxas || 0);
+      const taxa = l.moeda === "BRL" ? 1 : ptax(l.data);
+      if (!taxa) { semDolar++; continue; }
+      const v = cx * taxa;
+      fluxo += v;
+      pesado += v * ((Date.parse(fim.data) - Date.parse(l.data)) / DIA) / total; // dinheiro que ficou menos dias pesa menos
+    }
+    const aportes = r2(fluxo), mercado = r2(fim.valor - ini.valor - fluxo);
+    // Base de Dietz modificado: o valor do começo mais o dinheiro novo pelo tempo que ficou.
+    const baseDietz = ini.valor + pesado;
+    const pct = baseDietz > 0 && baseDietz >= 0.05 * Math.max(ini.valor, Math.abs(fluxo)) ? Math.round((mercado / baseDietz) * 10000) / 100 : null;
+    return { ...base, de: ini.data, ate: fim.data, valorInicio: ini.valor, valorFim: fim.valor, aportes, mercado, pct, comecoDepois: !antes, semDolar };
+  }
+  /** Próximo aviso do resumo: segunda às 8h (Brasília) ou dia 1 às 8h. */
+  proximoResumo(frequencia) {
+    const agoraBr = new Date(this.agora() - 3 * 3600e3); // relógio de Brasília (sem horário de verão)
+    let d = new Date(Date.UTC(agoraBr.getUTCFullYear(), agoraBr.getUTCMonth(), agoraBr.getUTCDate(), 8));
+    if (frequencia === "semanal") { d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7)); if (d <= agoraBr) d.setUTCDate(d.getUTCDate() + 7); }
+    else { d = new Date(Date.UTC(agoraBr.getUTCFullYear(), agoraBr.getUTCMonth(), 1, 8)); if (d <= agoraBr) d.setUTCMonth(d.getUTCMonth() + 1); }
+    return d.getTime() + 3 * 3600e3;
+  }
+  async avisoDoResumo({ frequencia } = {}) {
+    if (!["semanal", "mensal", "desligado"].includes(frequencia)) throw erro(400, "frequência precisa ser semanal, mensal ou desligado");
+    const proximo = frequencia === "desligado" ? null : this.proximoResumo(frequencia);
+    this.sql.exec("INSERT INTO resumo_aviso (id, frequencia, proximo) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET frequencia = excluded.frequencia, proximo = excluded.proximo", frequencia, proximo);
+    await this.agendar();
+    return { ok: true, frequencia, proximo };
+  }
+  estadoAvisoResumo() {
+    const l = this.sql.exec("SELECT frequencia, proximo FROM resumo_aviso WHERE id = 1").toArray()[0];
+    return l ? { frequencia: l.frequencia, proximo: l.proximo } : { frequencia: "desligado", proximo: null };
+  }
+  /** No alarme: se passou da hora do resumo, avisa (sem valores no aviso: a tela travada mostra o texto) e marca o próximo. */
+  async lembrarResumo() {
+    const l = this.sql.exec("SELECT frequencia, proximo FROM resumo_aviso WHERE id = 1 AND frequencia != 'desligado'").toArray()[0];
+    if (!l || l.proximo == null || l.proximo > this.agora()) return;
+    this.sql.exec("UPDATE resumo_aviso SET proximo = ? WHERE id = 1", this.proximoResumo(l.frequencia));
+    if (this.agora() - l.proximo > 12 * 3600e3) return; // atrasou mais de 12 horas: não manda velho
+    const titulo = l.frequencia === "semanal" ? "Seu resumo da semana está pronto" : "Seu resumo do mês está pronto";
+    this.sql.exec("INSERT INTO avisos (ts, texto) VALUES (?, ?)", this.agora(), titulo);
+    await this.mandarPush({ titulo, corpo: "Toque para ver como foi a carteira.", url: "/" });
   }
 
   /** No alarme: manda os lembretes de DARF que chegaram na hora e ainda não foram enviados. */
