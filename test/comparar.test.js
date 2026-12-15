@@ -9,7 +9,7 @@ const ini = dados.indexOf("  function variacoesComuns(");
 const fim = dados.indexOf("\n  }\n", ini) + 4;
 const caixa = {};
 vm.runInNewContext(dados.slice(ini, fim) + "\nthis.f = variacoesComuns;", caixa);
-const f = (s) => JSON.parse(JSON.stringify(caixa.f(s)));
+const f = (s) => JSON.parse(JSON.stringify(caixa.f(s))).map((x) => ({ ...x, var: x.var.map(([d, v]) => [d, Math.round(v * 1e6) / 1e6]) }));
 
 test("começa no primeiro dia que todas as séries têm e conta a % de cada uma desde lá", () => {
   const r = f([
@@ -18,7 +18,7 @@ test("começa no primeiro dia que todas as séries têm e conta a % de cada uma 
   ]);
   assert.equal(r[0].inicio, "2026-09-16");
   assert.deepEqual(r[0].var, [["2026-09-16", 0], ["2026-09-17", -10]]);
-  assert.deepEqual(r[1].var.map((p) => [p[0], Math.round(p[1] * 1e6) / 1e6]), [["2026-09-16", 0], ["2026-09-17", 10]]);
+  assert.deepEqual(r[1].var, [["2026-09-16", 0], ["2026-09-17", 10]]);
 });
 
 test("preço zero ou negativo não vira base (evita divisão por zero)", () => {
