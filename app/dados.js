@@ -2068,7 +2068,7 @@
         mudou();
       });
       campos[k] = inp;
-      return elem("label", { for: id, estilo: "display:grid;gap:4px" }, elem("span", { classe: "small", texto: rotulo }), inp, dica ? elem("span", { id: id + "-d", classe: "sub small", texto: dica }) : null);
+      return elem("label", { for: id, estilo: "display:grid;gap:4px;align-content:start" }, elem("span", { classe: "small", texto: rotulo }), inp, dica ? elem("span", { id: id + "-d", classe: "sub small", texto: dica }) : null);
     };
     const setor = elem("select", { id: "tw-filtro-setor", estilo: "width:100%" },
       elem("option", { value: "", texto: "Todos os setores" }), ...K.setores(fundBase).map((s) => elem("option", { value: s, texto: s, selected: filtroCrit.setor === s ? "" : null })));
@@ -2079,7 +2079,7 @@
     ordem.addEventListener("change", () => { filtroCrit.ordem = ordem.value; salvar(); atualizarFiltro(caixa); });
     const lucroPos = elem("input", { id: "tw-filtro-lucro", type: "checkbox", checked: filtroCrit.lucroPositivo ? "" : null });
     lucroPos.addEventListener("change", () => { filtroCrit.lucroPositivo = lucroPos.checked; salvar(); filtroMostrar = 20; atualizarFiltro(caixa); });
-    const grade = elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px" },
+    const grade = elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px;align-items:start" },
       campo("roe", "ROE mínimo (%)"), campo("margem", "Margem líquida mínima (%)"), campo("crescLuc", "Lucro cresceu ao menos (%)", "quem saiu do prejuízo entra"), campo("divLiqPl", "Dívida líquida / patrimônio até", "ex.: 1 = dívida igual ao patrimônio"),
       elem("label", { for: "tw-filtro-setor", estilo: "display:grid;gap:4px" }, elem("span", { classe: "small", texto: "Setor" }), setor),
       elem("label", { for: "tw-filtro-ordem", estilo: "display:grid;gap:4px" }, elem("span", { classe: "small", texto: "Ordenar por" }), ordem));
@@ -2113,7 +2113,7 @@
     f.lista.replaceChildren(...res.slice(0, filtroMostrar).map(({ e, i }) => {
       const cod = codigoDaEmpresa(e);
       const det = ["ROE " + K.pct(i.roe), "margem " + K.pct(i.margem), "lucro " + K.crescLucroTexto(e.cresc), e.fin ? null : "dív./patr. " + (i.divLiqPl == null ? "sem dado" : K.vezes(i.divLiqPl))].filter(Boolean).join(" · ");
-      return elem("li", {}, elem("button", { type: "button", classe: "hold", estilo: "grid-template-columns:minmax(0,1fr) auto;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;cursor:pointer;padding:10px 0",
+      return elem("li", {}, elem("button", { type: "button", estilo: "display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;cursor:pointer;padding:10px 0",
         "aria-label": "Abrir " + cod + ", " + e.n + ". " + det,
         onclick: () => {
           const a = garantirAtivo(cod, "BRL");
@@ -2121,8 +2121,9 @@
           cotar([cod]).then(() => render());
           location.hash = "ativo-" + cod.toLowerCase();
         } },
-        elem("div", {}, elem("div", { classe: "tk", texto: e.c.join(" · ") }), elem("div", { classe: "sub small", texto: e.n })),
-        elem("div", { estilo: "text-align:right" }, elem("div", { estilo: "font-weight:600", texto: K.grande(e.rec) }), elem("div", { classe: "sub small", texto: det }))));
+        elem("span", { classe: "tk", texto: e.c.join(" · ") }), elem("span", { estilo: "font-weight:600;text-align:right", texto: K.grande(e.rec) }),
+        elem("span", { classe: "sub small", estilo: "grid-column:1/-1", texto: e.n }),
+        elem("span", { classe: "sub small", estilo: "grid-column:1/-1", texto: det })));
     }));
     f.mais.replaceChildren(res.length > filtroMostrar ? botao("Mostrar mais " + Math.min(20, res.length - filtroMostrar), () => {
       const de = filtroMostrar; filtroMostrar += 20; atualizarFiltro(caixa);

@@ -65,7 +65,7 @@
   const pctSinal = (x) => (x == null ? "sem dado" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + "%");
   /** Texto do crescimento do lucro: %, ou se virou prejuízo / saiu dele. */
   const crescLucroTexto = (c) => (!c ? "sem dado" : c.lucSinal === "prejuizo" ? "virou prejuízo" : c.lucSinal === "lucro" ? "saiu do prejuízo" : c.luc == null ? "sem base" : pctSinal(c.luc));
-  const vezes = (x) => (x == null ? "sem dado" : x.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + "x");
+  const vezes = (x) => (x == null || !isFinite(x) ? "sem dado" : (x < 0 ? "−" : "") + Math.abs(x).toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + "x");
 
   /**
    * Filtra a base. `crit`: { roe, margem, crescLuc, divLiqPl (máximo), setor, ordem }.
