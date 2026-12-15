@@ -22,7 +22,9 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---------- navegador ----------
 // O Edge sem janela às vezes para de responder (nenhuma CPU, nenhuma resposta) no meio de uma cena.
 // Quando isso acontece, o navegador é aberto de novo e a cena roda mais uma vez, do zero.
-const PORTA_CDP = 9333;
+// Portas livres escolhidas pelo sistema: duas rodadas ao mesmo tempo (outra frente no mesmo Dell)
+// não falam com o navegador nem com o servidor uma da outra.
+let PORTA_CDP = 0;
 let nav = null, ws = null, perfil = null, nId = 0;
 const pendentes = new Map();
 const dialogos = [];
@@ -33,12 +35,16 @@ const cdp = (method, params = {}) => new Promise((ok, falha) => {
 });
 async function abrirNavegador() {
   perfil = mkdtempSync(join(tmpdir(), "palco-edge-"));
+  PORTA_CDP = 0;
   nav = spawn(navegador, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
-    `--remote-debugging-port=${PORTA_CDP}`, `--user-data-dir=${perfil}`, "about:blank"], { stdio: "ignore" });
+    `--remote-debugging-port=0`, `--user-data-dir=${perfil}`, "about:blank"], { stdio: "ignore" });
   let alvo = null;
   for (let i = 0; i < 50 && !alvo; i++) {
     await espera(200);
-    try { alvo = (await (await fetch(`http://127.0.0.1:${PORTA_CDP}/json/list`)).json()).find((t) => t.type === "page"); } catch { /* ainda abrindo */ }
+    try {
+      if (!PORTA_CDP) PORTA_CDP = Number(readFileSync(join(perfil, "DevToolsActivePort"), "utf8").split("\n")[0]) || 0;
+      if (PORTA_CDP) alvo = (await (await fetch(`http://127.0.0.1:${PORTA_CDP}/json/list`)).json()).find((t) => t.type === "page");
+    } catch { /* ainda abrindo */ }
   }
   if (!alvo) throw new Error("o navegador não abriu a porta de depuração");
   ws = new WebSocket(alvo.webSocketDebuggerUrl);
@@ -239,7 +245,6 @@ const CENAS = [
 ];
 
 const TAMANHOS = [["pc", { largura: 1280, altura: 900 }], ["cel", { largura: 390, altura: 844, celular: true }]];
-let porta = 8810;
 const so = args.find((a) => a.startsWith("--so="))?.slice(5);
 for (const [nome, passos, op = {}] of CENAS) {
   if (so && !nome.includes(so)) continue;
@@ -248,7 +253,8 @@ for (const [nome, passos, op = {}] of CENAS) {
     for (let tentativa = 1; tentativa <= 2; tentativa++) {
       const palco = criarPalco();
       if (!op.vazio) await semear(palco);
-      const srv = await servir(palco, ++porta, { comSW: !!op.comSW });
+      const srv = await servir(palco, 0, { comSW: !!op.comSW });
+      const porta = srv.address().port;
       const antes = falhas;
       let travou = false;
       try {
