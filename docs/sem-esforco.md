@@ -76,10 +76,15 @@ A tela de Fontes em Ajustes, que era a rodada 3, outra frente já tinha feito; n
 - **Compartilhar do celular** (Android, com o app instalado): no gerenciador de arquivos ou no e-mail, Compartilhar > Koiward abre a mesma prévia. O service worker guarda o arquivo por até 30 minutos, limpa a cada envio e some ao sair da conta. No iPhone o Safari não oferece isso.
 - **Teclado**: conferido no código, já estava no ar desde a rodada 1: "/" busca, N lança, A cria alerta, G e I/C/L navegam, "?" mostra os atalhos, ↑↓ e Enter nas listas, Enter avança na folha, `enterkeyhint` no celular.
 
+## Rodada 9 (15/12, madrugada): alertas no desdobramento
+
+- Depois de um desdobramento ou grupamento, uma folha lista os alertas de preço ligados do ativo, com o valor de antes e o novo, todos marcados. A pessoa desmarca o que não deve mudar. A zona de compra acompanha o alerta dela.
+- Desfazer volta os valores exatos (guardados, não recalculados: em 1 para 3, recalcular perde centavos) e tira o desdobramento primeiro.
+- Desfazer uma importação "uma carteira por corretora" apaga as carteiras que ela criou, se ficaram vazias.
+
 ## Ainda falta
 
-- Ajustar alertas de preço depois de um desdobramento, com a pessoa confirmando cada um.
-- Desfazer uma importação "uma carteira por corretora" deixa as carteiras criadas, vazias.
+- Nada da lista original. Próximas ideias ficam com a coordenação.
 
 
 ---

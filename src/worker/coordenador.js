@@ -269,6 +269,7 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/historico") return this.fotografar(corpo);
     if (metodo === "GET" && p === "/api/historico") return this.historico();
     if (metodo === "POST" && p === "/api/ir/classe") return this.eDepois(await this.salvarClasse(corpo));
+    if (metodo === "POST" && p === "/api/alertas/ajustar") return await this.ajustarAlertas(corpo);
     if (metodo === "POST" && p === "/api/lancamentos/desfazer-lote") return this.eDepois(this.desfazerLote(corpo));
     if (metodo === "POST" && p === "/api/lancamentos/lote") return this.eDepois(await this.importarLancamentos(corpo));
     if (metodo === "POST" && p === "/api/lancamentos/desdobramento") return this.eDepois(this.desdobrar(corpo));
@@ -1407,6 +1408,42 @@ desdobrar(corpo = {}) {
     return { ok: true, id, ativo, ajustados: antes.length, quantidade: pos.quantidade, precoMedio: pos.precoMedio };
   }
 
+  /**
+   * Depois de um desdobramento, ajusta os alertas de preço que a pessoa escolheu: limite × de/para
+   * (cada 1 que virou 2: o preço cai pela metade, e o alerta também). A zona de compra do ativo
+   * acompanha o alerta dela. Para desfazer, o mesmo com de e para trocados.
+   */
+  async ajustarAlertas(corpo = {}) {
+    const ativo = String(corpo.ativo ?? "").trim().toUpperCase();
+    if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
+    const idx = this.motor().alertas.indice.porId;
+    const doAtivo = (a) => a && (a.ativo === ativo || a.ativo === ativo + "-USD") && (a.lado === "abaixo" || a.lado === "acima");
+    const arred = (v) => Math.round(v * 1e8) / 1e8;
+    const z = this.sql.exec("SELECT de, ate, alerta FROM zonas WHERE ativo = ?", ativo).toArray()[0];
+    let novos, zonaNova = null;
+    if (Array.isArray(corpo.restaurar)) {
+      // Desfazer: volta aos valores exatos de antes (recalcular com a proporção trocada perde centavos em 1:3).
+      novos = corpo.restaurar.slice(0, 200).map((x) => ({ a: idx.get(String(x && x.id)), limite: Number(x && x.limite) }));
+      if (corpo.zona && z) zonaNova = { de: corpo.zona.de == null ? null : Number(corpo.zona.de), ate: Number(corpo.zona.ate) };
+    } else {
+      const de = Number(corpo.de), para = Number(corpo.para);
+      if (!Number.isInteger(de) || !Number.isInteger(para) || de < 1 || para < 1 || de > 1000 || para > 1000 || de === para) throw erro(400, "a proporção vai de 1 a 1.000, em números inteiros");
+      const ids = Array.isArray(corpo.ids) ? [...new Set(corpo.ids.map(String))].slice(0, 200) : [];
+      if (!ids.length) throw erro(400, "ids: os alertas a ajustar");
+      novos = ids.map((id) => { const a = idx.get(id); return { a, limite: a ? arred((a.limite * de) / para) : NaN }; });
+      if (z && ids.includes(String(z.alerta))) zonaNova = { de: z.de == null ? null : arred((z.de * de) / para), ate: arred((z.ate * de) / para) };
+    }
+    // Confere tudo antes de gravar o primeiro.
+    if (!novos.length || !novos.every((x) => doAtivo(x.a) && x.limite > 0 && x.limite < 1e12)) throw erro(400, "algum alerta não existe, não é de preço de " + ativo + " ou ficaria sem valor");
+    if (zonaNova && !(zonaNova.ate > 0 && (zonaNova.de == null || (zonaNova.de > 0 && zonaNova.de <= zonaNova.ate)))) throw erro(400, "a zona de compra ficaria inválida");
+    const feitos = novos.map(({ a, limite }) => ({ id: a.id, antes: a.limite, depois: limite }));
+    for (const { a, limite } of novos) this.motor().alertas.salvar({ ...a, limite });
+    const zonaAntes = zonaNova ? { de: z.de, ate: z.ate } : null;
+    if (zonaNova) this.sql.exec("UPDATE zonas SET de = ?, ate = ? WHERE ativo = ?", zonaNova.de, zonaNova.ate, ativo);
+    await this.agendar(); // o alerta pode ter ficado mais perto do preço
+    return { ok: true, ajustados: feitos, zonaAntes };
+  }
+
   /** Desfaz um desdobramento: as linhas voltam aos valores guardados (as que ainda existem). */
   desfazerDesdobramento(id) {
     const d = this.sql.exec("SELECT * FROM desdobramentos WHERE id = ?", id).toArray()[0];
@@ -1983,11 +2020,15 @@ desdobrar(corpo = {}) {
       catch (e) { throw erro(409, `${ativo}: ${e.message}`); }
     }
     // Separar por corretora: cada instituição do extrato vira (ou reusa) uma carteira.
-    const daInst = new Map(), ids = [];
+    const daInst = new Map(), ids = [], carteirasNovas = [];
     for (const l of entram) {
       let c = carteira;
       if (l.inst) {
-        if (!daInst.has(l.inst)) daInst.set(l.inst, this.carteiraDaInstituicao(l.inst));
+        if (!daInst.has(l.inst)) {
+          const ja = this.sql.exec("SELECT id FROM carteiras WHERE instituicao = ?", l.inst).toArray()[0];
+          daInst.set(l.inst, this.carteiraDaInstituicao(l.inst));
+          if (!ja) carteirasNovas.push(daInst.get(l.inst));
+        }
         c = daInst.get(l.inst);
       }
       this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1996,11 +2037,11 @@ desdobrar(corpo = {}) {
     }
     for (const [ativo, pos] of posicoes) this.gravarPosicao(ativo, pos);
     // Os ids voltam para o app oferecer "Desfazer" da importação inteira.
-    return { ok: true, importados: entram.length, repetidos, ativos: [...posicoes.keys()].sort(), ids };
+    return { ok: true, importados: entram.length, repetidos, ativos: [...posicoes.keys()].sort(), ids, carteirasNovas };
   }
 
   /** Desfaz uma importação: apaga estes lançamentos e refaz as posições. Tudo ou nada. */
-  desfazerLote({ ids } = {}) {
+  desfazerLote({ ids, carteiras = [] } = {}) {
     if (!Array.isArray(ids) || !ids.length || ids.length > 5000 || !ids.every((x) => Number.isInteger(x) && x > 0)) throw erro(400, "ids: a lista de lançamentos importados");
     const fora = new Set(ids);
     const linhas = [];
@@ -2013,7 +2054,13 @@ desdobrar(corpo = {}) {
     }
     for (const l of linhas) { this.sql.exec("DELETE FROM lancamentos WHERE id = ?", l.id); this.sql.exec("DELETE FROM notas WHERE lancamento = ?", l.id); }
     for (const [ativo, pos] of posicoes) this.gravarPosicao(ativo, pos);
-    return { ok: true, apagados: linhas.length, ativos };
+    // Carteiras que a importação criou (uma por corretora) e ficaram vazias saem junto.
+    const apagadas = [];
+    for (const c of Array.isArray(carteiras) ? carteiras.slice(0, 50) : []) {
+      if (typeof c !== "string" || c === "principal") continue;
+      try { this.apagarCarteira(c); apagadas.push(c); } catch { /* tem outra coisa nela, ou não existe: fica */ }
+    }
+    return { ok: true, apagados: linhas.length, ativos, carteiras: apagadas };
   }
 
   /** Apaga um lançamento e refaz a posição. Se a conta não fecha sem ele, nada muda. */

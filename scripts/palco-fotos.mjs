@@ -240,6 +240,22 @@ const CENAS = [
     conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("Importação desfeita: 3 operações saíram"), "Desfazer tira a importação inteira");
     const n = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos');return r.lancamentos.filter(x=>x.origem==='b3').length");
     conferir(n === 0, "nenhum lançamento da importação ficou (" + n + ")"); }, { comSW: true }],
+  ["22-desdobramento-alertas", async () => {
+    await p.js("await KoiwardApi.api('POST','/api/alertas',{ativo:'PETR4',lado:'abaixo',limite:28});location.hash='inicio'"); await espera(600);
+    await p.js("location.hash='ativo-petr4'"); await espera(1800);
+    await p.js("document.querySelector('[data-open=desd]').click()"); await espera(600);
+    await p.js("const d=document.querySelector('#shp input[type=date]');d.value='2026-06-01';d.dispatchEvent(new Event('input',{bubbles:true}))");
+    await p.js("document.querySelector('#shp .btn.pri').click()"); await espera(2500);
+    conferir((await p.js("return document.getElementById('sht')?.textContent||''")) === "Ajustar os alertas de PETR4?", "depois do desdobramento, a folha pergunta pelos alertas");
+    conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("R$ 28,00 → R$ 14,00"), "cada alerta mostra o valor de antes e o novo");
+    await p.js("document.querySelector('[data-kwc=ok]').click()"); await espera(2500);
+    conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("Alertas ajustados"), "ajustar dá o aviso com Desfazer");
+    const lim = () => p.js("const r=await KoiwardApi.api('GET','/api/alertas');return r.alertas.filter(x=>x.ativo==='PETR4').map(x=>x.limite).join(',')");
+    conferir((await lim()) === "14", "o motor guarda o alerta em R$ 14,00");
+    await p.js("document.getElementById('undo').click()"); await espera(2500);
+    conferir((await lim()) === "28", "Desfazer volta o alerta para R$ 28,00");
+    const l = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos?ativo=PETR4');return JSON.stringify(r.lancamentos.map(x=>x.quantidade))");
+    conferir(l === "[100]", "e o desdobramento também (" + l + ")"); }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];
