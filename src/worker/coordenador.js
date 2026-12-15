@@ -1016,10 +1016,10 @@ export class Coordenador {
   /** O que muda no imposto se a pessoa vender hoje. Não grava nada. */
   async simular(corpo) {
     const ativo = String(corpo?.ativo ?? "").trim().toUpperCase();
-    if (!/^[A-Z0-9.\-]{1,20}$/.test(ativo)) throw erro(400, "ativo inválido");
+    if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
     const hoje = this.hojeBr();
     const lancamentos = this.listarLancamentos();
-    const venda = { ativo, quantidade: Number(corpo.quantidade), preco: Number(corpo.preco), taxas: Number(corpo.taxas) || 0, data: hoje };
+    const venda = { ativo, quantidade: Number(corpo.quantidade), preco: Number(corpo.preco), taxas: corpo.taxas == null ? 0 : Number(corpo.taxas), data: hoje };
     const ptax = await this.ptaxDas([...lancamentos, { moeda: lancamentos.find((l) => l.ativo === ativo)?.moeda ?? "BRL", data: hoje }]);
     const r = simularVenda(lancamentos, venda, { classes: this.classesSalvas(), ptax });
     if (r.erro) throw erro(400, r.erro);

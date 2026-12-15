@@ -133,3 +133,54 @@ test("motor: /api/simular-venda usa os lançamentos guardados, não grava nada e
   assert.equal((await pedir("POST", "/api/simular-venda", { ativo: "PETR4", quantidade: 2000, preco: 38 })).status, 400);
   assert.equal((await pedir("POST", "/api/simular-venda", { ativo: "<x>", quantidade: 1, preco: 38 })).status, 400);
 });
+
+test("revisão: lançamento com data futura não some com o imposto de hoje", () => {
+  const ls = [l("PETR4", "compra", 1000, 30, "2026-01-05"), l("PETR4", "venda", 1000, 40, "2027-02-10")];
+  const r = simularVenda(ls, { ativo: "PETR4", quantidade: 1000, preco: 38, data: "2026-12-15" });
+  assert.equal(r.impostoMensal, 1200);
+});
+
+test("revisão: falta o dólar de uma compra antiga vira erro, não ganho zero", () => {
+  const ls = [l("AAPL", "compra", 10, 100, "2026-01-05", { moeda: "USD" })];
+  const r = simularVenda(ls, { ativo: "AAPL", quantidade: 10, preco: 150, data: "2026-12-15" }, { ptax: (d) => (d === "2026-12-15" ? 5 : null) });
+  assert.match(r.erro, /Falta o dólar/);
+});
+
+test("revisão: day trade parcial separa a parte comum, que segue na isenção", () => {
+  const ls = [l("PETR4", "compra", 900, 30, "2026-01-05"), l("PETR4", "compra", 100, 30, "2026-12-15")];
+  const r = simularVenda(ls, { ativo: "PETR4", quantidade: 500, preco: 31, data: "2026-12-15" });
+  assert.equal(r.daytradeQtd, 100);
+  assert.equal(r.isencao.depois, 400 * 31);
+  assert.equal(r.isencao.dentro, true);
+  assert.equal(r.impostoMensal, 20); // 20% de 100 de ganho no day trade; a parte comum é isenta
+  assert.equal(r.proximoMes, null);
+});
+
+test("revisão: day trade já fechado hoje não marca a venda de ações antigas", () => {
+  const ls = [l("PETR4", "compra", 1000, 30, "2026-01-05"), l("PETR4", "compra", 100, 30, "2026-12-15"), l("PETR4", "venda", 100, 31, "2026-12-15")];
+  const r = simularVenda(ls, { ativo: "PETR4", quantidade: 100, preco: 30, data: "2026-12-15" });
+  assert.equal(r.daytrade, false);
+});
+
+test("revisão: venda no prejuízo acima do limite não 'estoura' a isenção", () => {
+  const r = simularVenda([l("MGLU3", "compra", 10000, 10, "2026-01-05")], { ativo: "MGLU3", quantidade: 10000, preco: 6, data: "2026-12-15" });
+  assert.equal(r.isencao.estoura, false);
+});
+
+test("revisão: IRRF é o desta venda, não o do mês", () => {
+  const ls = [l("PETR4", "compra", 1000, 30, "2026-01-05"), l("VALE3", "compra", 1000, 10, "2026-01-05"), l("VALE3", "venda", 1000, 15, "2026-12-02")];
+  const r = simularVenda(ls, { ativo: "PETR4", quantidade: 250, preco: 40, data: "2026-12-15" });
+  assert.equal(r.irrfRetido, 0); // 0,005% de 10 mil = 0,50: dispensado
+});
+
+test("revisão: DARF abaixo de R$ 10 fica acumulado; avisos da unit aparecem; entradas absurdas são recusadas", () => {
+  const r = simularVenda([l("PETR4", "compra", 1000, 30, "2026-01-05")], { ativo: "PETR4", quantidade: 700, preco: 30.031, data: "2026-12-15" });
+  assert.equal(r.darfDoMes.depois, 0);
+  assert.ok(r.darfDoMes.acumulaDepois > 0);
+  const u = simularVenda([l("TAEE11", "compra", 100, 30, "2026-01-05")], { ativo: "TAEE11", quantidade: 100, preco: 35, data: "2026-12-15" }, { classes: { TAEE11: "unit" } });
+  assert.ok(u.avisos.some((a) => /unit/.test(a)));
+  const base = [l("PETR4", "compra", 10, 30, "2026-01-05")];
+  for (const v of [{ preco: Infinity }, { preco: 1e308 }, { taxas: Infinity }, { taxas: -5 }, { taxas: 1000 }]) {
+    assert.ok(simularVenda(base, { ativo: "PETR4", quantidade: 10, preco: 30, data: "2026-12-15", ...v }).erro, JSON.stringify(v));
+  }
+});
