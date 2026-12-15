@@ -226,7 +226,7 @@ const CENAS = [
     const sht = await p.js("return document.getElementById('sht')?.textContent||''");
     conferir(sht === "Importar 3 operações?", "o extrato compartilhado abre a prévia, sem importar sozinho (" + sht + ")");
     const prev = await p.js("return document.getElementById('shp')?.textContent||''");
-    conferir(prev.includes("Compra VALE3") && prev.includes("Entram na carteira: VALE3, ITUB4, WEGE3"), "a prévia mostra as operações e quem entra na carteira");
+    conferir(prev.includes("Compra VALE3") && prev.includes("Entram na carteira: VALE3."), "a prévia mostra as operações e quem entra na carteira (ITUB4 e WEGE3 já estavam)");
     conferir(!(await p.js("return location.search")), "o endereço fica limpo depois de abrir");
     await p.js("document.querySelector('[data-kwc=ok]').click()"); await espera(2500);
     conferir((await p.js("return document.getElementById('toast')?.textContent||''")).includes("3 operações importadas"), "importar dá o aviso com Desfazer");
