@@ -25,7 +25,7 @@ export const ESCRITA = [
     name: "anotar",
     description: "Propõe uma nota na linha do tempo de um ativo. A pessoa precisa confirmar no app.",
     input_schema: { type: "object", additionalProperties: false, required: ["ativo", "texto"],
-      properties: { ativo: { type: "string" }, texto: { type: "string", maxLength: 2000 }, data: { type: "string", description: "AAAA-MM-DD" } } },
+      properties: { ativo: { type: "string" }, texto: { type: "string", maxLength: 280 }, data: { type: "string", description: "AAAA-MM-DD" } } },
   },
   {
     name: "lancar_operacao",

@@ -146,7 +146,7 @@ const CENAS = [
     conferir(t.includes("Meta criada"), "Enter vai de campo em campo e cria a meta (" + t + ")"); }],
   ["15-venda-simulada", async () => { await abrirFolha("lanc", "WEGE3"); await espera(700);
     await p.js(`document.querySelector('[data-tp="v"]').click()`); await focar("#fq"); await p.escrever("20"); await espera(1800);
-    const t = await p.js("return document.getElementById('kw-vsim')?.textContent||''");
+    const t = await p.js("return document.getElementById('prev-ir')?.textContent||''");
     conferir(t.includes("Sobra para você"), "a prévia da venda vem do motor (" + t.slice(0, 60) + ")");
     conferir(!(await p.js("return document.getElementById('prev')?.textContent||''")).includes("14.300"), "a prévia não usa as vendas de exemplo"); }],
   ["16-alerta-honesto", async () => { await abrirFolha("newalert", "PETR4"); await espera(600);

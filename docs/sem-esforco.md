@@ -38,11 +38,11 @@ Feito:
 ## Rodada 3 (15/12): o modo real não finge
 
 A tela de Fontes em Ajustes, que era a rodada 3, outra frente já tinha feito; não refiz. Conferi o inventário com o código de hoje e ataquei o que ainda mostrava exemplo a quem está logado:
-- **Prévia da venda pelo motor**: na folha Lançar, a venda mostra a mesma simulação do quadro "Antes de vender" (vendas do mês de verdade, isenção, prejuízo guardado, DARF), na data escolhida. Saíram os R$ 14.300 fixos e a história inventada de "Em março você vendeu VALE3".
+- **Prévia da venda pelo motor**: a frente do freio anti-pânico fez ao mesmo tempo (PR #54) e ficou a versão dela; tirei a minha para não haver duas.
 - **Novo alerta honesto**: só "abaixo de" e "acima de" (o que o motor guarda); sem Urgente, Repetir, Onde avisar e Motivo; a prévia diz o que acontece de verdade (confere a cada 15 minutos, avisa uma vez e desliga). "Vigiar o dólar" sugere 3% abaixo do dólar de agora. Apagar alerta tem Desfazer (só para o que ainda não disparou).
 - **Primeiro uso de verdade**: o passo das fontes leva à chave da brapi em Ajustes e ao importador da Carteira; o preço médio começa vazio e o mês é perguntado; sem preço médio, o ativo não entra com o preço de hoje (fica para lançar); os alertas sugeridos viram alertas no motor.
 - **Fonte e hora reais** em "De onde vem o preço" e no patrimônio (sem o Caixa de R$ 8.000 e as fontes de exemplo).
-- **Escondido no modo real** o que não salva (marca `data-so-exemplo`): Vendido, Emprestar, Futuro, Opção e Termo; "Por quê?"; Desdobramento; Por que acompanho; Manter ao vivo; canais, Telegram, resumo, fuso, limite e Silêncio; "O que entra no imposto".
+- **Escondido no modo real** o que não salva (marca `data-so-exemplo`): Vendido, Emprestar, Futuro, Opção e Termo; Desdobramento; Por que acompanho; Manter ao vivo; canais, Telegram, resumo, fuso, limite e Silêncio; "O que entra no imposto".
 - **Autocompletar nos Círculos** (tese, palpite, pacto).
 
 ## Próximas rodadas (na ordem)
