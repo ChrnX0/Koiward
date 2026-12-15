@@ -1477,7 +1477,7 @@
     }
     const caminho = pts.map((p, i) => X(i).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(" ");
     svg.append(no("polygon", { points: `${X(0).toFixed(1)},${H - B} ${caminho} ${X(n - 1).toFixed(1)},${H - B}`, fill: `url(#${id})` }));
-    let rotuloMedio = null; // entra depois da curva, por cima dela
+    let rotuloMedio = null, legendaMedio = null; // o rótulo entra depois da curva, por cima dela
     if (medio) {
       const y = Y(medio);
       svg.append(no("line", { x1: 0, x2: W - D, y1: y, y2: y, stroke: "var(--mute)", "stroke-dasharray": "4 4", "vector-effect": "non-scaling-stroke" }));
@@ -1486,11 +1486,14 @@
       const texto = "seu preço médio " + din(medio), larg = Math.round(texto.length * 6.1) + 10;
       const livre = ([x0, y0]) => y0 > T - 2 && y0 + 16 < H - B && pts.every((p, i) => { const px = X(i), py = Y(p[1]); return px < x0 - 3 || px > x0 + larg + 3 || py < y0 - 3 || py > y0 + 19; });
       const lugares = [[2, y - 19], [2, y + 3], [W - D - larg - 2, y - 19], [W - D - larg - 2, y + 3]];
-      const [lx, ly] = lugares.find(livre) ?? lugares[y - 19 > T ? 0 : 1];
-      const g = no("g", { class: "money" });
-      g.append(no("rect", { x: lx, y: ly, width: larg, height: 16, rx: 4, fill: "var(--s1)", opacity: lugares.some(livre) ? "0" : ".92" }));
-      const t = no("text", { x: lx + 5, y: ly + 12, style: "fill:var(--mute)" }); t.textContent = texto; g.append(t);
-      rotuloMedio = g;
+      const lugar = lugares.find(livre);
+      if (lugar) {
+        const t = no("text", { x: lugar[0] + 5, y: lugar[1] + 12, class: "money", style: "fill:var(--mute)" }); t.textContent = texto;
+        rotuloMedio = t;
+      } else { // sem canto livre, o nome vai para baixo do gráfico, com a marca tracejada: nunca por cima da curva
+        legendaMedio = elem("div", { classe: "sub small money", estilo: "margin-top:6px;display:flex;align-items:center;gap:6px" },
+          elem("span", { "aria-hidden": "true", estilo: "display:inline-block;width:18px;border-top:1.5px dashed var(--mute)" }), texto);
+      }
     }
     svg.append(no("polyline", { points: caminho, fill: "none", stroke: "var(--ink)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
     if (rotuloMedio) svg.append(rotuloMedio);
@@ -1538,7 +1541,7 @@
       elem("div", { estilo: "max-height:240px;overflow:auto;overscroll-behavior:contain;margin-top:6px" }, tabela));
     const origem = elem("p", { classe: "note", estilo: "margin-top:8px", texto: "Fechamentos diários " + (r.fonte === "brapi" ? "da brapi, sem ajuste por proventos" : "do CoinGecko, em dólar") +
       ", pela sua chave. Atualiza a cada 6 horas." + (r.atribuicao ? " " + r.atribuicao + "." : "") });
-    return [elem("div", { classe: "tw-precos-graf" }, leitura, svg, eixo), numerosDet, origem];
+    return [elem("div", { classe: "tw-precos-graf" }, leitura, svg, eixo, legendaMedio), numerosDet, origem];
   }
 
   // ---------- peças comuns dos quadros da carteira ----------
