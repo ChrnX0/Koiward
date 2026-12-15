@@ -1762,7 +1762,7 @@ desdobrar(corpo = {}) {
       if (!r.ok) throw new Error(j.erro ?? `HTTP ${r.status}`);
       selic = j.mensal; buscado = j.buscado;
       }
-    } catch (e) { aviso = "Sem a Selic agora (" + mascarar(e.message) + "): os juros do DARF vencido não foram calculados."; }
+    } catch (e) { aviso = "Sem a Selic agora (" + mascarar(e.message) + ")."; }
     const fechado = (m) => {
       const [a, b] = m.split("-").map(Number);
       const fim = Date.UTC(b === 12 ? a + 1 : a, b === 12 ? 0 : b, 1, 3); // meia-noite de Brasília do mês seguinte
@@ -1772,8 +1772,10 @@ desdobrar(corpo = {}) {
       const a = acrescimosDarf({ valor: d.valor, vence: d.vence, pagamento: hoje, selic: selic ?? {}, fechado });
       d.seForPagoHoje = { ...a, pagamento: hoje, ...(selic ? {} : { semSelic: true }) };
     }
-    if (!aviso && vencidos.some((d) => d.seForPagoHoje.faltam.length)) aviso = "A Selic de algum mês ainda não fechou na fonte: os juros aparecem quando fechar.";
-    return aviso;
+    // Só avisa quando algum juro ficou de fora (pago no mês do vencimento, não há juros a calcular).
+    if (!vencidos.some((d) => d.seForPagoHoje.faltam.length)) return null;
+    for (const d of vencidos) if (!d.seForPagoHoje.faltam.length) delete d.seForPagoHoje.semSelic;
+    return aviso ? aviso + " Os juros do DARF vencido não foram calculados." : "A Selic de algum mês ainda não fechou na fonte: os juros aparecem quando fechar.";
   }
 
   /**

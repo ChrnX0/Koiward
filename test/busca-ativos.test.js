@@ -102,6 +102,11 @@ test("frase: diz o que faltou e ignora o que não é lançamento", () => {
   const duas = B.lerFrases("vendi 100 PETR4 e 50 VALE3 a 61,40", ajuda).map((r) => [r.tipo, r.ativo, r.quantidade, r.preco]);
   assert.deepEqual(JSON.parse(JSON.stringify(duas)), [["venda", "PETR4", 100, null], ["venda", "VALE3", 50, 61.4]]);
   assert.equal(B.lerFrases("comprei 10 petr4 a 38,20 e 2 reais de taxa", ajuda).length, 1); // "2 reais" não é operação
+  // Cada linha é lida sozinha: "compro" na segunda linha não herda o "vendi" da primeira.
+  assert.deepEqual(B.lerFrases("vendi 10 petr4 a 40\ncompro 5 vale3 a 60", ajuda).map((r) => r.tipo), ["venda", "compra"]);
+  // A data da primeira parte vale para a segunda, que não tem data.
+  const dt = B.lerFrases("comprei 10/12/2026 100 PETR4 a 38 e 50 VALE3 a 61", ajuda).map((r) => r.data);
+  assert.deepEqual(dt, ["2026-12-10", "2026-12-10"]);
 });
 
 test("datas: anteontem, dia da semana, dia do mês, data sem ano no futuro vira ano passado", () => {

@@ -538,7 +538,7 @@
     return carregar();
   }
   // ---------- imposto de renda (estimativa do motor, na página da Carteira) ----------
-  let ir = null; // resposta de /api/ir, ou "carregando"
+  let ir = null, irDia = null; // resposta de /api/ir (ou "carregando") e o dia em que chegou
   const brl = (v) => "R$ " + Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dataBr = (iso) => String(iso).split("-").reverse().join("/");
   const NOME_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -896,9 +896,10 @@
     if (!usuario || !ST.real || ST.r !== "carteira") return;
     const main = document.getElementById("main");
     if (!main || main.querySelector("#tw-ir")) return;
+    if (ir && ir !== "carregando" && irDia !== hoje()) ir = null; // "se pagar hoje" muda de um dia para o outro
     if (ir === null) {
       ir = "carregando";
-      api("GET", "/api/ir").then((j) => { ir = j; quadroIR(); }).catch(() => { ir = null; });
+      api("GET", "/api/ir").then((j) => { ir = j; irDia = hoje(); quadroIR(); }).catch(() => { ir = null; });
       return;
     }
     if (ir === "carregando" || (!ir.meses.length && !ir.semClasse.length)) return;
@@ -937,7 +938,7 @@
           "\nVencimento: " + dataBr(d.vence) + "\nValor do principal: " + brl(d.valor) +
           (h && h.total != null ? "\nPagamento em: " + dataBr(h.pagamento) + "\nValor da multa: " + brl(h.multa) + "\nValor dos juros: " + brl(h.juros) + "\nValor total: " + brl(h.total) : "");
         const copiar = botao("Copiar dados", async () => {
-          try { await navigator.clipboard.writeText(dadosDarf); toast("Dados do DARF " + d.codigo + " copiados: código, período, vencimento e valor."); }
+          try { await navigator.clipboard.writeText(dadosDarf); toast("Dados do DARF " + d.codigo + " copiados: código, período, vencimento e valor" + (h && h.total != null ? ", com multa, juros e total para pagar hoje." : ".")); }
           catch { toast("Não consegui copiar. " + dadosDarf.replace(/\n/g, "; ") + "."); }
         }, "btn sm q", "Copiar os dados do DARF " + d.codigo + " de " + mesNome(d.mes) + " para o Sicalc");
         const acoes = elem("div", { classe: "row", estilo: "gap:4px;flex-wrap:wrap;justify-content:flex-end" }, copiar, pago);
@@ -1201,7 +1202,7 @@
   // Aqui, já com a conta, ele sai da guarda e vira a mesma prévia de sempre; nada entra sem o toque em Importar.
   // Link do convite de guardião (?guardiao=KG-...): leva a Dados > Modo guardião com o código já no campo.
   // Não aceita sozinho: a pessoa confere o nome e toca em Aceitar. O endereço é limpo na hora.
-  let codigoDoLink = null;
+  let codigoDoLink = null, conviteAvisado = false; // o código fica até o aceite ou até a pessoa mexer no campo
   function abrirConviteDoLink() {
     const q = new URLSearchParams(location.search);
     if (!q.has("guardiao")) return;
@@ -1209,8 +1210,9 @@
     q.delete("guardiao");
     history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + "#dados");
     if (!m) { toast("O link do convite está incompleto. Peça o código a quem convidou."); return; }
-    codigoDoLink = m[0].toUpperCase();
-    if (ST.r !== "dados") location.hash = "dados"; else render();
+    codigoDoLink = m[0].toUpperCase(); conviteAvisado = false;
+    // O replaceState já pôs #dados no endereço: trocar o hash de novo não dispara a troca de tela.
+    if (ST.r !== "dados") window.dispatchEvent(new HashChangeEvent("hashchange")); else render();
   }
   let lendoCompartilhado = false;
   async function abrirCompartilhado() {
@@ -2900,7 +2902,11 @@
     const E = window.KoiwardEstresse;
     // O cenário fica lembrado neste aparelho, só para a mesma conta (números de um "e se", nada da carteira).
     const guardado = ST.cfg && ST.cfg.estresse;
-    if (!estresse.choques && guardado && guardado.dono === usuario.uid && guardado.choques && typeof guardado.choques === "object") { estresse.choques = { ...guardado.choques }; estresse.sel = String(guardado.sel || "seu"); }
+    if (!estresse.choques && guardado && guardado.dono === usuario.uid && guardado.choques && typeof guardado.choques === "object") {
+      const base = E.PRONTOS[0].choques, lido = {};
+      for (const [k] of CHOQUES) { const v = Number(guardado.choques[k]); lido[k] = Number.isFinite(v) ? Math.min(E.MAX, Math.max(E.MIN, v)) : base[k]; }
+      estresse.choques = lido; estresse.sel = typeof guardado.sel === "string" ? guardado.sel : "seu";
+    }
     if (!estresse.choques) estresse.choques = { ...E.PRONTOS[0].choques };
     const lembrar = () => { if (!ST.cfg) return; ST.cfg.estresse = { dono: usuario.uid, sel: estresse.sel, choques: { ...estresse.choques } }; if (window.TW.save) window.TW.save(); };
     const base = dadosEstresse();
@@ -4507,10 +4513,15 @@
     const aceitar = botao("Aceitar", async () => {
       if (!tirarCodigo()) { if (window.KW) window.KW.erroNoCampo("tw-guardiao-cod", "O código tem o formato KG-XXXX-XXXX-XXXX. Pode colar a mensagem inteira do convite."); else toast("O código tem o formato KG-XXXX-XXXX-XXXX."); return; }
       const r = await acaoGuardiao(aceitar, () => api("POST", "/api/guardiao/aceitar", { codigo: cod.value, nome: meuNome.value }), "h2");
-      if (r) toast("Pronto. Falta " + r.nomeDono + " liberar o acesso.");
+      if (r) { codigoDoLink = null; toast("Pronto. Falta " + r.nomeDono + " liberar o acesso."); }
     }, "btn sm");
     meuNome.setAttribute("enterkeyhint", "go");
-    if (codigoDoLink) { cod.value = codigoDoLink; codigoDoLink = null; setTimeout(() => { meuNome.scrollIntoView({ block: "center" }); meuNome.focus(); }, 0); toast("Código do convite pronto. Confira seu nome e toque em Aceitar."); }
+    if (codigoDoLink) {
+      // Um redesenho da tela (cotação que chegou, por exemplo) desenha o campo de novo: o código continua nele.
+      cod.value = codigoDoLink;
+      cod.addEventListener("input", () => { codigoDoLink = null; }, { once: true });
+      if (!conviteAvisado) { conviteAvisado = true; setTimeout(() => { meuNome.scrollIntoView({ block: "center" }); meuNome.focus(); }, 0); toast("Código do convite pronto. Confira seu nome e toque em Aceitar."); }
+    }
     cod.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (tirarCodigo()) meuNome.focus(); else aceitar.click(); } });
     meuNome.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); aceitar.click(); } });
     filhos.push(elem("p", { classe: "sub small", estilo: "margin-top:12px", texto: "Recebeu um código? Quem convidou vê o nome abaixo e o e-mail do seu login antes de liberar." }),
@@ -4707,6 +4718,7 @@
       if (usuario && !u) {
         try { if ("caches" in window) caches.delete("koiward-compartilhado"); } catch { /* segue */ }
         if (ST.cfg) { ST.cfg.aporteUltimo = null; ST.cfg.aporteDono = null; ST.cfg.estresse = null; if (window.TW.save) window.TW.save(); }
+        estresse = { sel: "tudo10", choques: null }; codigoDoLink = null;
       }
       usuario = u;
       if (u) { ST.user = { nome: u.displayName || "", email: u.email || "" }; mostrarFaixa("Carregando os seus dados…"); carregar(); }
