@@ -44,6 +44,7 @@ const p = {
     await cdp("Emulation.setTouchEmulationEnabled", celular ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
     await cdp("Emulation.setFocusEmulationEnabled", { enabled: true }); // sem janela, a página não recebe foco sozinha
     await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }, { name: "prefers-reduced-motion", value: "reduce" }] });
+    await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "window.__erros=[];addEventListener('error',e=>window.__erros.push(e.message));addEventListener('unhandledrejection',e=>window.__erros.push(String(e.reason)))" });
     await cdp("Page.navigate", { url });
     await espera(1800);
   },
@@ -110,7 +111,8 @@ const CENAS = [
     conferir(t.includes("Vender as 50"), "venda maior que a posição oferece vender as 50"); conferir(await valor("#fq") === "80", "a folha fica aberta com o que foi digitado"); }],
   ["07-lancou-com-desfazer", async () => { await abrirFolha("lanc", "PETR4"); await espera(600); await focar("#fq"); await p.escrever("10"); await p.tecla("Enter"); await p.tecla("Enter"); await espera(1000);
     const t = await p.js("return document.getElementById('toast')?.textContent||''");
-    conferir(t.includes("Lançado: compra de 10 PETR4") && t.includes("Desfazer"), "lançou e oferece Desfazer"); }],
+    const diag = await p.js("return JSON.stringify({foco:document.activeElement?.id,erro:document.querySelector('.kw-erro')?.textContent,botao:document.querySelector('#shp [data-saved]')?.textContent,aberta:document.getElementById('sh')?.classList.contains('open'),erros:window.__erros})");
+    conferir(t.includes("Lançado: compra de 10 PETR4") && t.includes("Desfazer"), "lançou e oferece Desfazer " + (t.includes("Lançado") ? "" : diag)); }],
   ["08-ctrlk-itau", async () => { await abrirFolha("cmd"); await focar("#cq"); await p.escrever("itau"); await espera(500);
     conferir((await texto("#cr .tk")).startsWith("ITUB4"), "Ctrl+K com 'itau' traz ITUB4 primeiro"); }],
   ["09-alerta-apple", async () => { await abrirFolha("newalert"); await focar("#alt"); await p.escrever("apple"); conferir((await texto(".kw-ac:not([hidden]) .kw-op .tk")).startsWith("AAPL"), "alerta: 'apple' sugere AAPL"); }],
