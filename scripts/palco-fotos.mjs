@@ -41,7 +41,7 @@ await cdp("Page.enable"); await cdp("Runtime.enable");
 const p = {
   async ir(url, { largura, altura, celular }) {
     await cdp("Emulation.setDeviceMetricsOverride", { width: largura, height: altura, deviceScaleFactor: celular ? 2 : 1, mobile: !!celular });
-    await cdp("Emulation.setTouchEmulationEnabled", { enabled: !!celular, maxTouchPoints: celular ? 5 : 0 });
+    await cdp("Emulation.setTouchEmulationEnabled", celular ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
     await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }, { name: "prefers-reduced-motion", value: "reduce" }] });
     await cdp("Page.navigate", { url });
     await espera(1800);
