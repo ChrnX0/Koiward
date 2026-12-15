@@ -657,6 +657,14 @@
     if (pri) pri.click();
   });
 
+  // "Colar a chave" do primeiro uso leva direto ao quadro de Fontes em Ajustes.
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-kw-fontes]")) return;
+    let n = 0;
+    const achar = () => { const f = document.getElementById("tw-fontes"); if (f) { f.scrollIntoView({ block: "start" }); focarDepois(f.querySelector("button, input")); } else if (n++ < 20) setTimeout(achar, 150); };
+    setTimeout(achar, 150);
+  });
+
   // ---------- cada folha que abre ----------
   const folha = document.getElementById("shp");
   if (folha) new MutationObserver(() => {
@@ -665,6 +673,8 @@
     const cq = $("#cq"); if (cq) navegarLista(cq, "#cr button.it", (b) => b.click());
     const aq = $("#aq"); if (aq) navegarLista(aq, "#ar .it", (row) => row.querySelector('[data-tg^="fav:"]')?.click());
     const pvt = $("#pvt"); if (pvt) autocompletar(pvt, {});
+    // Círculos: tese, palpite, pacto e outro ativo também acham pelo nome
+    folha.querySelectorAll("#kw-a, #kw-oat").forEach((i) => autocompletar(i, {}));
     // teclado certo no celular para todo número
     folha.querySelectorAll("input[inputmode=decimal], input[inputmode=numeric]").forEach((i) => { if (!i.getAttribute("enterkeyhint")) i.setAttribute("enterkeyhint", "next"); });
     if (!$("#ftk")) { pedidoT = null; pedidoNl = null; }

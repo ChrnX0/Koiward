@@ -155,6 +155,15 @@ Pedido do Paulo: "facilidade em tudo... auto completar... o sistema tem q trabal
 - **Desfazer de provento lançado apaga pelo id** que o motor agora devolve (`ids`). Por quê: procurar por ativo, data e valor podia apagar um provento igual que já existia.
 - **Meta vencida pergunta antes** de apagar. Por quê: o motor só cria meta com prazo a partir do mês que vem, então não daria para desfazer.
 - **Aviso com Desfazer fica 10 s e pausa com o dedo ou o mouse em cima.** Por quê: 4,5 s não dava tempo de quem usa teclado ou leitor de tela chegar ao botão.
+
+## 15/12/2026: rodada 3 do "sem esforço" (o modo real não finge)
+
+- **Esconder, não ligar, o que o motor não guarda** (canais, Telegram, Silêncio, Zona de compra, Por que acompanho, Desdobramento, tipos de operação além de compra e venda). Por quê: um controle que parece salvar e não salva é pior que nenhum. Os que valem a pena voltam ligados ao motor na rodada 8.
+- **Primeiro uso não usa a cotação de hoje como preço médio.** Por quê: viraria custo falso no imposto e no resultado. Sem preço médio, o ativo fica para lançar.
+- **Alerta sugerido no primeiro uso é um preço** (10% abaixo do preço médio, ou 5% abaixo do preço de agora). Por quê: o motor só guarda "abaixo de" e "acima de" um valor.
+- **Desfazer de alerta só para alerta que ainda não disparou.** Por quê: ligado de novo, um alerta já disparado avisaria outra vez na hora.
+- **A simulação de venda aceita a data da folha** (até hoje). Por quê: uma venda de ontem conta no mês de ontem.
+
 - **Gráfico de preço na página do ativo, pela chave da pessoa** (15/12). Antes, no app de verdade, a página do ativo dizia que o gráfico viria depois. Agora mostra os fechamentos diários de 1 mês, 3 meses, 1 ano ou 5 anos: B3 pela brapi e cripto pelo CoinGecko, cada um com a chave da própria pessoa. Motivo: gráfico de preço por ativo está no plano grátis de praticamente todos os 33 apps da matriz.
   - **Abre em 3 meses**, o teto do plano grátis da brapi (brapi.dev/pricing, lido em 15/12). Período maior que o plano mostra o limite e um botão para o maior período que cabe; o CoinGecko Demo vai até 1 ano (acima disso ele responde como chave recusada, conferido pelo Dell em 15/12), então 5 anos nem é perguntado. O período escolhido vale por fonte: 1 ano no BTC não vira pedido recusado na brapi.
   - **Fechamento sem ajuste por proventos.** Motivo: a linha do preço médio da pessoa é comparada com o preço que ela pagou; o fechamento ajustado da brapi rebaixa o passado a cada dividendo e daria a impressão de lucro maior.

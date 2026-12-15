@@ -100,7 +100,15 @@
           const d = await APARELHO.cripto(codigo, fetch.bind(window));
           if (d) { preco = d.preco; credito = d.atribuicao; }
         }
-        if (preco) { a.p = preco; a.d = 0; a.w = 0; a.real = 1; a.porCusto = 0; a.moedaCot = (c && c.mostrar && c.mostrar.moeda) || (a.m === "Cripto" ? "USD" : null); semPreco.delete(t); conferirAlertasAqui(t, preco); }
+        if (preco) {
+          a.p = preco; a.d = 0; a.w = 0; a.real = 1; a.porCusto = 0; a.moedaCot = (c && c.mostrar && c.mostrar.moeda) || (a.m === "Cripto" ? "USD" : null);
+          // De onde veio e quando (a folha "De onde vem o preço" mostra isto no lugar do texto de exemplo).
+          const f = c && c.mostrar && c.mostrar.preco > 0 ? String(c.mostrar.fonte || "") : "";
+          a.fonteTxt = f ? (/brapi/i.test(f) ? "brapi, com a sua chave" : /coingecko/i.test(f) ? "CoinGecko, com a sua chave" : /massive|polygon/i.test(f) ? "Massive, com a sua chave (fechamento do dia útil anterior)" : /bcb|ipea|ptax/i.test(f) ? "Banco Central" : f) : credito ? String(credito) : "fonte aberta, pelo seu aparelho";
+          const ts = c && c.mostrar && c.mostrar.tsBolsa ? new Date(c.mostrar.tsBolsa) : new Date();
+          a.quandoTxt = isNaN(ts) ? "" : ts.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+          semPreco.delete(t); conferirAlertasAqui(t, preco);
+        }
         else semPreco.add(t);
         if (credito) creditos.add(credito);
       } catch { semPreco.add(t); }
@@ -3146,25 +3154,51 @@
     }
     if (d.alx) { // apagar um alerta real
       ev.stopImmediatePropagation();
-      try { await api("DELETE", "/api/alertas/" + encodeURIComponent(d.alx)); toast("Alerta apagado."); carregar(); }
+      // Apaga na hora e oferece desfazer (cria de novo o mesmo aviso, ligado).
+      const al = (ST.rAl || []).find((x) => String(x.id) === String(d.alx));
+      try {
+        await api("DELETE", "/api/alertas/" + encodeURIComponent(d.alx)); await carregar();
+        // Alerta que já disparou não volta: ligado de novo, avisaria outra vez na hora.
+        const desfazer = al && al.armado !== false ? async () => {
+          try { await api("POST", "/api/alertas", { ativo: al.motor || al.ativo, lado: al.lado, limite: +al.limite, ...(al.aceitaDuvida ? { aceitaDuvida: true } : {}) }); toast("Alerta de volta."); carregar(); }
+          catch (e) { toast("Não consegui desfazer: " + e.message); }
+        } : null;
+        toast("Alerta de " + (al ? al.ativo : "") + " apagado.", desfazer);
+      }
       catch (e) { toast("Não consegui apagar: " + e.message); }
       return;
     }
-    if ("obdone" in d) { // primeiro uso: as posições marcadas vão para o motor
+    if ("obdone" in d) { // primeiro uso: as posições marcadas e os alertas ligados vão para o motor
       const lancar = Object.entries(ST.hold || {}).filter(([, h]) => num(h[0]) > 0);
-      if (!lancar.length) return;
-      const falhas = [];
+      // Sem preço médio o app não inventa (a cotação de hoje viraria um custo falso no imposto).
+      const semPreco = [], falhas = [];
+      const md = String(ST.obdesde || "").trim().match(/^(\d{4})-(\d{1,2})$/) || String(ST.obdesde || "").trim().match(/^(\d{1,2})\/(\d{4})$/);
+      const mes = md ? (md[1].length === 4 ? md[1] + "-" + md[2].padStart(2, "0") : md[2] + "-" + md[1].padStart(2, "0")) : "";
+      const data = /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) && mes < hoje().slice(0, 7) ? mes + "-01" : hoje();
+      const naoEntendi = !!String(ST.obdesde || "").trim() && !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes);
+      let lancadas = 0;
       for (const [ativo, h] of lancar) {
         const a = garantirAtivo(ativo);
-        let preco = num(h[1]);
-        if (!(preco > 0)) {
-          try { const c = await api("GET", "/api/cotacao/" + encodeURIComponent(ativo)); preco = c.mostrar && c.mostrar.preco; } catch { preco = 0; }
-        }
-        if (!(preco > 0)) { falhas.push(ativo); continue; }
-        try { await api("POST", "/api/lancamentos", { ativo, tipo: "compra", quantidade: num(h[0]), preco, data: hoje(), moeda: moedaDe(a), carteira: carteiraDeLancar() }); }
+        const preco = window.KoiwardBusca ? KoiwardBusca.lerNumero(String(h[1] || "")) : num(h[1]);
+        if (!(preco > 0)) { semPreco.push(ativo); continue; }
+        try { await api("POST", "/api/lancamentos", { ativo, tipo: "compra", quantidade: window.KoiwardBusca ? KoiwardBusca.lerNumero(String(h[0])) : num(h[0]), preco, data, moeda: moedaDe(a), carteira: carteiraDeLancar() }); lancadas++; }
         catch { falhas.push(ativo); }
       }
-      if (falhas.length) toast("Sem preço médio nem cotação para " + falhas.join(", ") + ". Lance em Carteira.");
+      // Alertas sugeridos que ficaram ligados (só os que o motor guarda: abaixo ou acima de um preço).
+      let alertas = 0;
+      const sug = (window.TW.obSug ? window.TW.obSug() : []).filter((x) => x[3] && ST.obal[x[0]] !== 0);
+      for (const [, , , al] of sug) {
+        const cripto = mercado(al.ativo) === "Cripto";
+        try { await api("POST", "/api/alertas", { ativo: cripto && !al.ativo.endsWith("-USD") ? al.ativo + "-USD" : al.ativo, lado: al.lado, limite: al.limite }); alertas++; }
+        catch { falhas.push("alerta de " + al.ativo); }
+      }
+      const partes = [];
+      if (lancadas) partes.push(lancadas + (lancadas > 1 ? " posições lançadas" : " posição lançada"));
+      if (alertas) partes.push(alertas + (alertas > 1 ? " alertas ligados" : " alerta ligado"));
+      if (naoEntendi) partes.push("não entendi o mês, então entraram com a data de hoje (dá para corrigir em Carteira)");
+      if (semPreco.length) partes.push("sem preço médio, ficaram para lançar em Carteira: " + semPreco.join(", "));
+      if (falhas.length) partes.push("o motor não aceitou: " + falhas.join(", "));
+      if (partes.length) toast(partes.join(". ").replace(/^./, (c) => c.toUpperCase()) + ".");
       carregar();
     }
   }, true);

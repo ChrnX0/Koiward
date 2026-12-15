@@ -130,6 +130,9 @@ test("motor: /api/simular-venda usa os lançamentos guardados, não grava nada e
   assert.equal(r.json.data, "2026-12-15");
   assert.equal(r.json.impostoMensal, 1200);
   assert.equal((await pedir("GET", "/api/lancamentos")).json.lancamentos.length, 1); // nada gravado
+  // a folha Lançar manda a data da venda: ontem conta em ontem; data futura vira hoje
+  assert.equal((await pedir("POST", "/api/simular-venda", { ativo: "PETR4", quantidade: 1000, preco: 38, data: "2026-11-30" })).json.data, "2026-11-30");
+  assert.equal((await pedir("POST", "/api/simular-venda", { ativo: "PETR4", quantidade: 1000, preco: 38, data: "2027-01-10" })).json.data, "2026-12-15");
   assert.equal((await pedir("POST", "/api/simular-venda", { ativo: "PETR4", quantidade: 2000, preco: 38 })).status, 400);
   assert.equal((await pedir("POST", "/api/simular-venda", { ativo: "<x>", quantidade: 1, preco: 38 })).status, 400);
 });
