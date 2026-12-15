@@ -329,3 +329,13 @@ Pedido do coordenador para a rodada da madrugada: para cada item barrado por lic
 - ETFs e fundos dos EUA ficam em "Sem setor na SEC (ETFs e outros)"; com a base antiga (sem o código), as ações ficam em "setor ainda não carregado". Motivo: o app não chama ação de ETF por falta de dado.
 - O script pede um arquivo por empresa à SEC, abaixo do limite de 10 por segundo, tenta de novo com espera quando a SEC recusa, e guarda só o código num cache. Motivo: uma recusa no meio não pode perder a rodada inteira, e o cache poupa a SEC nas próximas.
 
+
+## Sem esforço, rodadas 11 e 12 (15/12, madrugada)
+
+- **Desfazer de proventos numa ida só** (`POST /api/proventos/apagar {ids}`). Motivo: a movimentação da B3 traz anos de proventos; um DELETE por vez deixava o Desfazer pela metade se o app fechasse no meio. Os ids que já tinham saído são contados, não dão erro.
+- **Último aporte preso à conta** (`aporteDono` no aparelho). Motivo: o valor fica no aparelho; sem o dono, a próxima conta que entrasse veria o valor da anterior.
+- **Avisos do resumo com prazo e sem escolha velha.** Motivo: um pedido de permissão sem resposta prendia o botão; se o resumo se redesenha no meio, a escolha não é gravada e o app pede o toque de novo.
+- **Código do guardião só com as letras do motor.** Motivo: cada tentativa errada conta no limite de 10 por hora.
+- **Notas em PDF: senha do primeiro arquivo tentada nos outros.** Motivo: a corretora usa a mesma senha (dígitos do CPF) em todas; a senha fica só na memória durante a leitura e some no fim.
+- **Folha repetida entra uma vez.** Motivo: mandar a mesma nota duas vezes (comum ao compartilhar do e-mail) duplicaria as operações. Comparo o texto inteiro da folha, que tem número e data da nota.
+- **Multa e juros do DARF vencido: não fiz.** Motivo: a conta usa a Selic acumulada mês a mês; sem essa série no motor, um número aproximado num documento de imposto engana mais do que ajuda.

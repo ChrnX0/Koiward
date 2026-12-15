@@ -280,6 +280,28 @@ const CENAS = [
     const id = await p.js("const i=document.querySelector('#tw-estresse input');i.value='30';i.dispatchEvent(new Event('input',{bubbles:true}));return i.id");
     await p.js("document.querySelector('#tw-estresse .btn.q[aria-label^=\"Trocar\"]').click()"); await espera(300);
     conferir((await valor("#" + id)) === "-30", "o botão ± troca 30 por −30 sem procurar o sinal no teclado"); }],
+  ["27-completar-na-linha", async () => { await abrirFolha("lanc"); await focar("#nl");
+    await p.js(`const n=document.getElementById('nl');n.value="comprei 100 PETR4\\ncomprei 50 VALE3 a 61,40";n.dispatchEvent(new Event('input',{bubbles:true}));`); await espera(600);
+    conferir(await p.js("return !!document.querySelector('[data-kw-p=\"0\"]') && document.querySelector('[data-kw-lancar-lote]').disabled"), "a linha sem preço ganha o campo de preço, e Lançar espera");
+    await p.js("const i=document.querySelector('[data-kw-p=\"0\"]');i.focus();i.value='38,20';i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))"); await espera(300);
+    const b = await p.js("const b=document.querySelector('[data-kw-lancar-lote]');return (b.disabled?'travado ':'')+b.textContent+(document.activeElement===b?' (foco)':'')");
+    conferir(b === "Lançar as 2 (foco)", "com o preço na linha, Lançar libera e recebe o foco (" + b + ")");
+    conferir((await p.js("return document.getElementById('kw-lote').textContent")).includes("100 × R$ 38,20"), "a linha mostra o preço digitado"); }],
+  ["28-notas-compartilhadas", async () => {
+    // Várias notas em PDF pelo Compartilhar: o sw.js guarda, o app abre a folha de lançar e lê todas juntas.
+    const b64 = (f) => readFileSync(new URL("./fixtures/" + f, import.meta.url)).toString("base64");
+    const via = await p.js(`const pronto=await Promise.race([navigator.serviceWorker.ready.then(()=>1),new Promise(r=>setTimeout(()=>r(0),8000))]);if(!pronto)return 'sw não instalou';for(let i=0;i<30&&!navigator.serviceWorker.controller;i++)await new Promise(r=>setTimeout(r,200));
+      if(!navigator.serviceWorker.controller)return 'sem sw';const arq=(b,n)=>new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],n,{type:'application/pdf'});const fd=new FormData();
+      fd.append('nota',arq('${b64("nota-a.pdf")}','nota-03-12.pdf'));fd.append('nota',arq('${b64("nota-b.pdf")}','nota-05-12.pdf'));fd.append('nota',arq('${b64("nota-a.pdf")}','nota-03-12 (1).pdf'));
+      const r=await fetch('/compartilhar',{method:'POST',body:fd});return r.url`);
+    conferir(String(via).includes("compartilhado=1"), "o service worker recebe as notas (" + via + ")");
+    await p.js("location.href='/?compartilhado=1#carteira'");
+    let lote = "";
+    for (let i = 0; i < 30 && !lote.includes("operações"); i++) { await espera(500); lote = await p.js("return document.getElementById('kw-lote')?.textContent||''"); }
+    conferir(lote.includes("2 notas") && lote.includes("PETR4") && lote.includes("HGLG11"), "as notas compartilhadas abrem já lidas na folha de lançar (" + lote.slice(0, 80) + ")");
+    const msg = await p.js("return document.querySelector('.kw-pdf [role=status]')?.textContent||''");
+    conferir(msg.includes("repetida"), "a nota mandada duas vezes entra uma vez só (" + msg + ")");
+    conferir(!(await p.js("return location.search")), "o endereço fica limpo depois de abrir"); }, { comSW: true }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];

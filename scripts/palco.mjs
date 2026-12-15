@@ -54,7 +54,7 @@ export async function semear({ chamar }) {
   await chamar("POST", "/api/fontes", { catalogo: "brapi-cotacao", chave: "chave-do-palco" });
 }
 
-const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".css": "text/css" };
+const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".pdf": "application/pdf", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".css": "text/css" };
 const FIREBASE_APP = "export function initializeApp(c){return {c}}";
 const FIREBASE_AUTH = `const u={displayName:"Paulo (palco)",email:"palco@koiward.invalid",uid:"paulo"};
 export function getAuth(){return {}}
