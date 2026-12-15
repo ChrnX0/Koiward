@@ -521,7 +521,12 @@
       const r = await api().api("POST", "/api/lancamentos/lote", { lancamentos, origem: loteAtual.origem === "nota" ? "nota" : "app", carteira });
       for (const l of lancamentos) lembrarLancamento({ ...l, carteira });
       TW.fechar();
-      TW.toast(`${r.importados} ${r.importados === 1 ? "operação lançada" : "operações lançadas"}${r.repetidos ? `; ${r.repetidos} já ${r.repetidos === 1 ? "estava" : "estavam"} na carteira e ficaram de fora` : ""}.`);
+      const ids = r.ids || [];
+      // Desfazer tira só o que este lote lançou (o motor confere as posições antes de apagar).
+      TW.toast(`${r.importados} ${r.importados === 1 ? "operação lançada" : "operações lançadas"}${r.repetidos ? `; ${r.repetidos} já ${r.repetidos === 1 ? "estava" : "estavam"} na carteira e ficaram de fora` : ""}.`, ids.length ? async () => {
+        try { const d = await api().api("POST", "/api/lancamentos/desfazer-lote", { ids }); TW.toast(d.apagados === 1 ? "Desfeito: a operação saiu." : `Desfeito: ${d.apagados} operações saíram.`); api().recarregar(); }
+        catch (e) { TW.toast("Não consegui desfazer: " + e.message); }
+      } : null);
       api().recarregar();
     } catch (e) {
       botao.disabled = false; botao.textContent = texto;
@@ -892,7 +897,7 @@
       if (i >= 0 && i < campos.length - 1) campos[i + 1].focus(); else P.querySelector(`[data-kwf-ok="${f}"]`).click();
     });
     focarDepois(caixa.querySelector("input,select") || P.querySelector(`[data-kwf-ok="${f}"]`));
-    KW.formularioAberto = { ler, definir: (id, valor) => { const el = document.getElementById(`${f}-${id}`); if (el) { el.value = valor; } } };
+    KW.formularioAberto = { ler, texto: (id) => document.getElementById(`${f}-${id}`)?.value ?? "", definir: (id, valor) => { const el = document.getElementById(`${f}-${id}`); if (el) { el.value = valor; } } };
     const ok = P.querySelector(`[data-kwf-ok="${f}"]`);
     ok.addEventListener("click", async () => {
       const v = ler();
