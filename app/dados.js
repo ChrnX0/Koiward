@@ -1054,11 +1054,11 @@
       return elem("label", { classe: "field", for: id, estilo: "margin-bottom:0" }, elem("span", { texto: rotulo }), sel);
     };
     // Perguntas que só a pessoa responde: aba, separador decimal, formato das datas, moeda.
-    const perguntas = elem("div", { classe: "two", estilo: "margin-top:12px" });
+    const perguntas = elem("div", { estilo: "display:grid;gap:10px;margin-top:12px" });
     if (previa.abas && previa.abas.length > 1) perguntas.append(seletor("tw-pl-aba", "Aba", previa.abas.map((a) => [a, a]), previa.aba, (v) => { previa = montarPrevia(previa.nome, previa.todas, v, previa.sepCampo); preencherPlanilha(caixa, "#tw-pl-aba"); }));
     if (!previa.decimalAchado) perguntas.append(seletor("tw-pl-decimal", "Números como 1.000 são", [["", "Escolha"], [",", "Mil (vírgula é decimal: 38,50)"], [".", "Um (ponto é decimal: 38.50)"]], previa.decimal ?? "", (v) => { previa.decimal = v || null; preencherPlanilha(caixa, "#tw-pl-decimal"); }));
     if (!previa.formatoAchado) perguntas.append(seletor("tw-pl-formato", "As datas estão como", [["dmy", "Dia/mês/ano (31/01/2026)"], ["mdy", "Mês/dia/ano (01/31/2026)"]], previa.formato, (v) => { previa.formato = v; preencherPlanilha(caixa, "#tw-pl-formato"); }));
-    if (previa.mapa.moeda == null) perguntas.append(seletor("tw-pl-moeda", "Moeda (a planilha não diz)", [["", previa.brasileiro ? "Automática: B3 e cripto em reais, o resto em dólar" : "Automática: B3 em reais, o resto em dólar"], ["BRL", "Tudo em reais"], ["USD", "Tudo em dólar"]], previa.moedaFixa ?? "", (v) => { previa.moedaFixa = v || null; preencherPlanilha(caixa, "#tw-pl-moeda"); }));
+    if (previa.mapa.moeda == null) perguntas.append(seletor("tw-pl-moeda", "Moeda (a planilha não diz)", [["", previa.brasileiro ? "Automática (B3 e cripto em reais)" : "Automática (B3 em reais, resto em dólar)"], ["BRL", "Tudo em reais"], ["USD", "Tudo em dólar"]], previa.moedaFixa ?? "", (v) => { previa.moedaFixa = v || null; preencherPlanilha(caixa, "#tw-pl-moeda"); }));
     if (perguntas.childElementCount) partes.push(perguntas);
     // Colunas: cada campo com a coluna que o Koiward achou; a pessoa troca se errou.
     const opcoes = [["", "Não tem"], ...previa.det.cabecalho.map((c, i) => [String(i), String(c ?? "").trim() || "Coluna " + (i + 1)])];
