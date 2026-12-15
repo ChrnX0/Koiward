@@ -143,10 +143,13 @@
   const quando = (ts) => new Date(ts).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
   const iniciais = (n) => String(n).split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
   const av = (p, s = "s") => `<span class="av ${s}" style="--h:${Number(p?.cor) || 200};border-radius:50%" aria-hidden="true">${esc(iniciais(p?.nome || "?"))}</span>`;
+  // O protótipo só pinta 4 classes; o servidor tem 7. Sem cor, FIIs e renda fixa sumiam no fundo.
+  const COR_EXTRA = { FIIs: "color-mix(in srgb, var(--c1) 55%, var(--c2))", "Renda fixa": "var(--calm)", Outros: "var(--faint)" };
+  const cor = (k) => (CLS[k] && CLS[k].c) || COR_EXTRA[k] || "var(--faint)";
   const cbar = (c) => {
     const e = Object.entries(c || {}).filter((x) => x[1] > 0);
     if (!e.length) return '<p class="note" style="margin-top:4px">Ainda sem retrato.</p>';
-    return `<div class="cbar" role="img" aria-label="${esc(e.map(([k, v]) => k + " " + v + "%").join(", "))}">${e.map(([k, v]) => `<i style="width:${v}%;background:${(CLS[k] || { c: "var(--s3)" }).c}"></i>`).join("")}</div>`;
+    return `<div class="cbar" role="img" aria-label="${esc(e.map(([k, v]) => k + " " + v + "%").join(", "))}">${e.map(([k, v]) => `<i style="width:${v}%;background:${cor(k)}"></i>`).join("")}</div>`;
   };
   const legenda = (c) => `<p class="note" style="margin-top:6px">${Object.entries(c || {}).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} ${v}%`).join(" · ")}</p>`;
   const brTxt = (b) => (b == null ? "sem palpites fechados ainda" : TW.brTxt(b));
@@ -295,7 +298,7 @@
     <div class="grid g3" style="align-items:start">
       <div class="surf"><div class="hd"><h2>${esc(C.nome)}</h2><span class="sub small">${C.pessoas.length} pessoa${C.pessoas.length === 1 ? "" : "s"}</span></div>
         <div class="list">${C.pessoas.map((p) => `<div class="it" style="grid-template-columns:auto minmax(0,1fr) auto">${av(p)}<div><div class="tk">${esc(p.nome)}${p.eu ? ' <span class="note">você</span>' : ""}${p.dono ? ' <span class="tag">criou</span>' : ""}</div>${p.retrato?.classes ? cbar(p.retrato.classes) : `<p class="note">${semRetrato(p)}</p>`}${p.constancia && Object.keys(p.constancia.ultimos || {}).length ? `<div class="row" style="gap:8px;margin-top:6px">${pontos(p.constancia.ultimos)}<span class="note">${p.constancia.meses} ${p.constancia.meses === 1 ? "mês" : "meses"} seguidos</span></div>` : ""}</div>${!p.eu && C.dono ? `<button class="ib" aria-label="Tirar ${esc(p.nome)} do círculo" data-kws="tirar" data-pid="${p.pid}">${ic("x")}</button>` : "<span></span>"}</div>`).join("")}</div>
-        ${progresso}${!comRetrato ? "" : `<div class="row wrap" style="gap:12px;margin-top:10px" aria-hidden="true">${Object.entries(CLS).map(([k, v]) => `<span class="note row" style="gap:5px"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${v.c}"></i>${esc(k)}</span>`).join("")}</div>`}
+        ${progresso}${!comRetrato ? "" : `<div class="row wrap" style="gap:12px;margin-top:10px" aria-hidden="true">${CLASSES_SERVIDOR.filter((k) => C.pessoas.some((p) => p.retrato?.classes?.[k])).map((k) => `<span class="note row" style="gap:5px"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${cor(k)}"></i>${esc(k)}</span>`).join("")}</div>`}
         <p class="note" style="margin-top:8px">${n === 1 ? "Ninguém além de você vê este círculo." : "Ordem por nome. Não há ranking de quem ganhou mais. As bolinhas são meses com aporte; um mês perdido a cada 12 não quebra a sequência."}</p>
         <div class="row wrap" style="gap:8px;margin-top:12px"><button class="btn ${n < 3 ? "" : "sm "}pri" data-kws="convidar" data-id="${C.id}">${ic("plus")}${n === 1 ? "Convidar a primeira pessoa" : "Convidar"}</button><button class="btn sm q" data-kws="sair" data-id="${C.id}">Sair do círculo</button></div></div>
       <div class="surf" style="grid-row:span 2"><div class="hd"><h2>Do círculo</h2><button class="btn sm pri" data-kws="escrever">${ic("plus")}Escrever</button></div><p class="note" style="margin:-4px 0 6px">Chega às 18h. É opinião de cada um, não recomendação.</p><div class="list">${feed}</div></div>
