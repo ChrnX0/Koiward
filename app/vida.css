@@ -358,3 +358,44 @@ th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:60
  .tabs button{transition:color .2s ease,border-color .25s ease}
  .nav a,.side a{transition:color .2s ease}
 }
+
+/* =====================================================================
+   12. Rodada 5 (15/12): carregando com o koi, troca de tela, listas vazias
+   ===================================================================== */
+/* carregando: uma linha d'água fina embaixo do topo e o koi nadando nela (vale em todas as paletas) */
+.carregando{position:absolute;left:0;right:0;bottom:-1px;height:3px;z-index:6;pointer-events:none;opacity:0;transition:opacity .3s ease}
+html[data-estado=loading] .carregando{opacity:1}
+.carregando .agua{position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--acc,var(--c2)),var(--acc2,var(--c2)),transparent);background-size:50% 100%;background-repeat:no-repeat;opacity:.85}
+.carregando .nadador{position:absolute;top:-10px;left:0;width:22px;height:22px;color:var(--ink)}
+.carregando .nadador svg{width:100%;height:100%;transform:rotate(45deg)}
+@media (prefers-reduced-motion:no-preference){
+ html[data-estado=loading] .carregando .agua{animation:corrente 1.4s ease-in-out infinite}
+ @keyframes corrente{from{background-position:-50% 0}to{background-position:150% 0}}
+ /* o koi vai e volta na largura do topo (anima "left" só enquanto carrega, que é pouco tempo) */
+ html[data-estado=loading] .carregando .nadador{animation:nadando 2.8s ease-in-out infinite alternate}
+ @keyframes nadando{from{left:0}to{left:calc(100% - 22px)}}
+}
+/* trocar de tela no computador: a tela velha some enquanto a nova entra com a animação de entrada de sempre.
+   O nome só existe durante a troca (vida.js põe html.vt-tela), para não pegar a transição de tema.
+   O topo ganha nome próprio para ficar por cima, e o grupo não "viaja" quando a página estava rolada. */
+@media (min-width:960px) and (prefers-reduced-motion:no-preference){
+ html.vt-tela main#main{view-transition-name:tela}
+ html.vt-tela header.top{view-transition-name:topo}
+ ::view-transition-group(tela){animation:none}
+ ::view-transition-old(tela){animation:sai-tela .2s cubic-bezier(.23,1,.32,1) both}
+ ::view-transition-new(tela){animation:none}
+ ::view-transition-group(topo),::view-transition-old(topo),::view-transition-new(topo){animation:none}
+ ::view-transition-old(topo){display:none}
+ @keyframes sai-tela{to{opacity:0;transform:translateY(-6px)}}
+}
+/* lista vazia: o koi pensando, em vez de só uma frase */
+.vazio .masc-m{width:96px;margin:0 0 6px -6px}
+/* rede de segurança: campo de texto que uma tela nova criou sem classe ganha o mesmo desenho dos outros
+   (antes aparecia o cinza padrão do navegador, ex.: filtro de empresas da B3) */
+main :is(input:not([type]),input[type=text],input[type=number],input[type=search],input[type=date],input[type=email]):not([class]):not(.field *),main select:not([class]):not(.field select){
+ font:inherit;font-size:16px;color:var(--ink);padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);min-height:46px;-webkit-appearance:none;appearance:none}
+main select:not([class]):not(.field select){appearance:auto}
+main :is(input:not([type]),input[type=text],input[type=number],input[type=search],input[type=date],input[type=email]):not([class]):not(.field *):focus,main select:not([class]):not(.field select):focus{outline:2px solid var(--acc,var(--c2));outline-offset:0;border-color:transparent}
+main :is(input:not([type]),input[type=text],input[type=number],input[type=search],input[type=email]):not([class]):not(.field *)::placeholder{color:var(--faint)}
+/* caixas de marcar e botões de opção na cor da ação, em vez do cinza do navegador */
+html{accent-color:var(--acc,var(--c2))}

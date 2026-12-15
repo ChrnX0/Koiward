@@ -313,6 +313,12 @@ Pedido: "falta cor" valia para as telas além do Início. Só na paleta Lago.
 - **Total da Carteira** com a mesma luz do patrimônio do Início, na cor da tela.
 - **Movimento**: a onda do título se desenha ao entrar na tela; menu e abas trocam de cor com transição. A luz do fundo e o koi-sombra ficam parados com "menos movimento".
 - **Contraste** no claro: todas as cores de tela entre 5,1:1 e 5,5:1 sobre o papel.
+
+### Rodada 5 do design (15/12): carregando, troca de tela e vazios com o koi
+- **Carregando**: uma linha d'água fina na borda do topo, com a corrente andando e o koi nadando de um lado ao outro, enquanto o app busca as cotações. Some sozinha quando os dados chegam. Parada com "menos movimento".
+- **Troca de tela no computador**: a tela velha some em 0,2 s enquanto a nova entra com a entrada de sempre (View Transitions). Só em cliques nos links de tela; voltar e avançar do navegador ficam como antes. A revisão independente mostrou que, na primeira versão, a transição também pegava a troca de tema, "viajava" quando a página estava rolada e somava com a entrada; corrigido (o nome da transição só existe durante a troca de tela, o grupo não anima e o topo fica por cima).
+- **Lista vazia**: o koi pensando acima de "Nenhum ativo nesta lista."
+- **Campos sem estilo**: campos de texto que uma tela nova cria sem classe (ex.: o filtro de empresas da B3) ganham o mesmo desenho dos outros, em vez do cinza do navegador; caixas de marcar na cor da ação.
 ## 15/12/2026: prazo do próximo resultado das empresas (paridade, item 27)
 
 - O calendário mostra o prazo-limite da Resolução CVM 80 (ITR até 45 dias depois do trimestre; DFP até 3 meses depois do fim do ano social), não uma data de divulgação. Motivo: é a única data que sai de dado aberto e estruturado; a data que a empresa marca fica num PDF livre (Calendário de Eventos Corporativos), que o app liga na página da ação em vez de tentar ler.
