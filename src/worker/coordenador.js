@@ -349,10 +349,11 @@ export class Coordenador {
   async salvarIA({ provedor, modelo, chave } = {}) {
     if (this.concessao) throw erro(403, "a chave de IA só é trocada pelo próprio app");
     if (provedor !== "anthropic" && !PROVEDORES_COMPATIVEIS[provedor]) throw erro(400, "provedor não aceito");
-    if (!modelo || !chave) throw erro(400, "modelo e chave obrigatórios");
+    const k = String(chave ?? "").trim();
+    if (!modelo || !k) throw erro(400, "modelo e chave obrigatórios");
     if (!/^[A-Za-z0-9._:\/-]{1,80}$/.test(String(modelo))) throw erro(400, "nome de modelo inválido");
-    if (String(chave).length > 400 || /\s/.test(String(chave).trim())) throw erro(400, "chave inválida");
-    const cifrada = await cifrar(String(chave), { segredoDoWorker: this.env.SEGREDO_COFRE, uid: this.uid, contexto: "ia" });
+    if (k.length > 400 || /\s/.test(k)) throw erro(400, "chave inválida");
+    const cifrada = await cifrar(k, { segredoDoWorker: this.env.SEGREDO_COFRE, uid: this.uid, contexto: "ia" });
     this.sql.exec("INSERT INTO ia_pessoa (id, provedor, modelo, chave) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET provedor = excluded.provedor, modelo = excluded.modelo, chave = excluded.chave",
       provedor, String(modelo), cifrada);
     return { ok: true };
