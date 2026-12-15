@@ -1851,6 +1851,184 @@
     if (chegou && foco) anunciar(r && r.erro ? "Falhou o resumo." : "Resumo pronto.");
   }
 
+  // ---------- números da empresa e fatos relevantes (dados abertos da CVM) ----------
+  // Base pública (app/fundamentos.json e app/fatos.json, montadas por scripts/montar-fundamentos.mjs).
+  // Não pede login nem chave: é o que a empresa declarou à CVM. P/L e P/VP usam a cotação da tela.
+  let fundBase = null, fatosBase = null; // null | "carregando" | objeto | { erro }
+  function lerBaseFund(qual) {
+    const atual = qual === "fatos" ? fatosBase : fundBase;
+    if (atual) return;
+    const marcar = (v) => { if (qual === "fatos") fatosBase = v; else fundBase = v; };
+    marcar("carregando");
+    fetch(qual === "fatos" ? "/fatos.json" : "/fundamentos.json")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("status " + r.status))))
+      .then((j) => marcar(j))
+      .catch((e) => marcar({ erro: e.message || "falha" }))
+      .finally(() => {
+        const c = document.getElementById("tw-fund");
+        if (c) preencherFund(c);
+        const f = document.getElementById("tw-filtro");
+        if (f) preencherFiltro(f);
+      });
+  }
+  function quadroFund() {
+    if (!ST.real || !String(ST.r || "").startsWith("ativo-")) return;
+    const caixa = document.getElementById("tw-fund");
+    if (!caixa || caixa.dataset.pronto) return;
+    caixa.dataset.pronto = "1";
+    preencherFund(caixa);
+  }
+  const linkCvm = (url, texto, rotulo) => {
+    const a = elem("a", { href: url, target: "_blank", rel: "noopener noreferrer", texto, "aria-label": rotulo });
+    return a;
+  };
+  function preencherFund(caixa) {
+    const t = caixa.dataset.t;
+    const K = window.KoiwardFund;
+    if (!K) { caixa.replaceChildren(elem("p", { classe: "sub small", texto: "Os números da empresa não carregaram. Recarregue a página." })); return; }
+    if (A[t] && A[t].m && A[t].m !== "B3") { caixa.closest("[data-fund]")?.setAttribute("hidden", ""); caixa.replaceChildren(); return; }
+    lerBaseFund("fund"); lerBaseFund("fatos");
+    if (fundBase === "carregando") { caixa.replaceChildren(elem("p", { classe: "sub small", role: "status", texto: "Carregando os números que a empresa declarou à CVM…" })); return; }
+    if (fundBase.erro) {
+      caixa.replaceChildren(elem("p", { classe: "sub small", texto: "Não consegui abrir os números das empresas agora. " }), botao("Tentar de novo", () => { fundBase = null; preencherFund(caixa); }));
+      return;
+    }
+    const cnpj = fundBase.t?.[t];
+    const e = cnpj && fundBase.e[cnpj];
+    if (!e) {
+      caixa.replaceChildren(elem("p", { classe: "sub small", texto: "Sem números de " + t + " na base da CVM. Fundos imobiliários, ETFs e BDRs não entregam esses demonstrativos." }));
+      return;
+    }
+    const a = A[t];
+    const preco = a && a.real && a.p > 0 && (a.moedaCot || "BRL") === "BRL" ? a.p : null;
+    const i = K.indicadores(e, preco, t);
+    const partes = [];
+    partes.push(elem("p", { classe: "sub small", texto: e.n + (e.s ? " · " + e.s : "") }));
+    partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:12px", texto: "Resultado em " + K.periodo(e) }));
+    partes.push(numeros([
+      ["Receita", K.grande(e.rec), null, ""],
+      ["Lucro", K.grande(e.luc), e.luc != null && e.luc < 0 ? "prejuízo" : null, ""],
+      ["Margem líquida", K.pct(i.margem), null, ""],
+      e.fin ? null : ["Margem operacional", K.pct(i.margemEbit), "antes de juros e impostos", ""],
+      ["ROE", K.pct(i.roe), "lucro sobre o patrimônio", ""],
+    ]));
+    partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Balanço em " + dataBr(e.ref) }));
+    partes.push(numeros([
+      ["Patrimônio", K.grande(e.pl), "dos donos da empresa", ""],
+      e.fin ? null : ["Dívida líquida", K.grande(i.divLiq), "empréstimos menos caixa", ""],
+      e.fin ? null : ["Dívida líquida / patrimônio", i.divLiqPl == null ? "sem dado" : K.vezes(i.divLiqPl), null, ""],
+      ["Ativo total", K.grande(e.at), null, ""],
+    ]));
+    if (K.ehUnit(t)) partes.push(nota(t + " é uma unit (junta ações de classes diferentes num papel só), então LPA, P/L e P/VP por papel não valem aqui."));
+    else if (i.lpa != null) {
+      partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Por ação" }));
+      partes.push(numeros([
+        ["LPA", i.lpa.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), "lucro por ação", ""],
+        ["VPA", i.vpa == null ? "sem dado" : i.vpa.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), "patrimônio por ação", ""],
+        ["P/L", i.pl != null ? K.vezes(i.pl) : i.plNegativo ? "lucro negativo" : "sem cotação", preco ? "preço " + brl(preco) : null, ""],
+        ["P/VP", i.pvp != null ? K.vezes(i.pvp) : preco ? "sem dado" : "sem cotação", null, ""],
+      ]));
+      partes.push(nota("Por ação divide o total pelas " + e.acoes.toLocaleString("pt-BR") + " ações da empresa (sem as da tesouraria), todas as classes juntas."));
+    }
+    if (e.cresc && (e.cresc.rec != null || e.cresc.luc != null)) {
+      partes.push(elem("h3", { classe: "lbl", estilo: "margin-top:14px", texto: "Crescimento, " + K.periodoCresc(e.cresc) }));
+      partes.push(numeros([
+        ["Receita", K.pctSinal(e.cresc.rec), null, ""],
+        ["Lucro", e.cresc.luc == null ? (e.luc != null ? "sem base" : "sem dado") : K.pctSinal(e.cresc.luc), e.cresc.luc == null ? "o período anterior teve prejuízo ou não há dado" : null, ""],
+      ]));
+    }
+    const fonte = elem("p", { classe: "note", estilo: "margin-top:12px" }, "Números que a empresa declarou à CVM" + (e.doc ? " (" + (e.doc.tipo === "ITR" ? "formulário trimestral" : "demonstrações anuais") + " entregue em " + dataBr(e.doc.data) + "). " : ". "),
+      e.doc ? linkCvm(e.doc.url, "Ver o documento na CVM", "Ver o documento de " + e.n + " no site da CVM") : null,
+      ". Base de dados aberta da CVM, licença ODbL. Não é recomendação de compra ou venda.");
+    partes.push(fonte);
+    // Fatos relevantes
+    const fs = fatosBase && fatosBase.f ? fatosBase.f[cnpj] || [] : null;
+    const fatos = elem("div", { id: "tw-fatos", estilo: "margin-top:18px" }, elem("h3", { classe: "lbl", texto: "Fatos relevantes" }));
+    if (fatosBase === "carregando") fatos.append(elem("p", { classe: "sub small", role: "status", texto: "Carregando…" }));
+    else if (!fs) fatos.append(elem("p", { classe: "sub small", texto: "Não consegui abrir os fatos relevantes agora." }));
+    else if (!fs.length) fatos.append(elem("p", { classe: "sub small", texto: "Nenhum fato relevante desde " + dataBr(fatosBase.desde) + "." }));
+    else {
+      const todos = caixa.dataset.fatosTodos === "1";
+      const lista = elem("ul", { estilo: "list-style:none;padding:0;margin:6px 0 0" },
+        fs.slice(0, todos ? fs.length : 4).map(([d, assunto, url]) => elem("li", { estilo: "padding:8px 0;border-bottom:1px solid var(--line)" },
+          elem("div", { classe: "sub small", texto: dataBr(d) }),
+          linkCvm(url, assunto, assunto + ", " + dataBr(d) + ", abre o documento na CVM"))));
+      fatos.append(lista);
+      if (fs.length > 4 && !todos) fatos.append(botao("Ver os " + fs.length + " desde " + dataBr(fatosBase.desde), () => { caixa.dataset.fatosTodos = "1"; preencherFund(caixa); caixa.querySelector("#tw-fatos li:nth-child(5) a")?.focus(); }, "btn sm q"));
+      fatos.append(nota("Cada link abre o documento original no sistema da CVM. Lista atualizada em " + dataBr(fatosBase.gerado) + "."));
+    }
+    partes.push(fatos);
+    caixa.replaceChildren(...partes);
+  }
+
+  // ---------- filtro de empresas por números (Listas) ----------
+  const FILTRO_PADRAO = { roe: "", margem: "", crescLuc: "", divLiqPl: "", setor: "", ordem: "receita", lucroPositivo: false };
+  let filtroCrit = (() => { try { return { ...FILTRO_PADRAO, ...JSON.parse(localStorage.getItem("kw-filtro") || "{}") }; } catch { return { ...FILTRO_PADRAO }; } })();
+  let filtroMostrar = 20;
+  function quadroFiltro() {
+    if (!ST.real || ST.r !== "listas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-filtro")) return;
+    const caixa = elem("section", { id: "tw-filtro", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-filtro-t" });
+    main.append(caixa);
+    preencherFiltro(caixa);
+  }
+  function preencherFiltro(caixa, focoDepois) {
+    const K = window.KoiwardFund;
+    lerBaseFund("fund");
+    const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-filtro-t", texto: "Filtrar empresas da B3 por números" }));
+    if (!K || fundBase === "carregando" || !fundBase) { caixa.replaceChildren(titulo, elem("p", { classe: "sub small", role: "status", texto: "Carregando a base da CVM…" })); return; }
+    if (fundBase.erro) { caixa.replaceChildren(titulo, elem("p", { classe: "sub small", texto: "Não consegui abrir a base agora. " }), botao("Tentar de novo", () => { fundBase = null; preencherFiltro(caixa); })); return; }
+    const salvar = () => { try { localStorage.setItem("kw-filtro", JSON.stringify(filtroCrit)); } catch { /* sem espaço: segue só na sessão */ } };
+    let espera = null;
+    const campo = (k, rotulo, dica, passo) => {
+      const id = "tw-filtro-" + k;
+      const inp = elem("input", { id, type: "number", inputmode: "decimal", step: passo || "1", value: filtroCrit[k], placeholder: "qualquer", estilo: "width:100%" });
+      inp.addEventListener("input", () => { filtroCrit[k] = inp.value.trim(); salvar(); filtroMostrar = 20; clearTimeout(espera); espera = setTimeout(() => preencherFiltro(caixa, "#" + id), 300); });
+      return elem("label", { classe: "fld", for: id, estilo: "display:grid;gap:4px" }, elem("span", { classe: "small", texto: rotulo }), inp, dica ? elem("span", { classe: "sub small", texto: dica }) : null);
+    };
+    const setor = elem("select", { id: "tw-filtro-setor", estilo: "width:100%" },
+      elem("option", { value: "", texto: "Todos os setores" }), ...K.setores(fundBase).map((s) => elem("option", { value: s, texto: s, selected: filtroCrit.setor === s ? "" : null })));
+    setor.addEventListener("change", () => { filtroCrit.setor = setor.value; salvar(); filtroMostrar = 20; preencherFiltro(caixa, "#tw-filtro-setor"); });
+    const ordem = elem("select", { id: "tw-filtro-ordem", estilo: "width:100%" },
+      [["receita", "Maior receita"], ["roe", "Maior ROE"], ["margem", "Maior margem líquida"], ["crescLuc", "Lucro que mais cresceu"], ["divLiqPl", "Menor dívida líquida / patrimônio"]]
+        .map(([v, n]) => elem("option", { value: v, texto: n, selected: filtroCrit.ordem === v ? "" : null })));
+    ordem.addEventListener("change", () => { filtroCrit.ordem = ordem.value; salvar(); preencherFiltro(caixa, "#tw-filtro-ordem"); });
+    const lucroPos = elem("input", { id: "tw-filtro-lucro", type: "checkbox", checked: filtroCrit.lucroPositivo ? "" : null });
+    lucroPos.addEventListener("change", () => { filtroCrit.lucroPositivo = lucroPos.checked; salvar(); filtroMostrar = 20; preencherFiltro(caixa, "#tw-filtro-lucro"); });
+    const grade = elem("div", { estilo: "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px" },
+      campo("roe", "ROE mínimo (%)"), campo("margem", "Margem líquida mínima (%)"), campo("crescLuc", "Lucro cresceu ao menos (%)"), campo("divLiqPl", "Dívida líquida / patrimônio até", "ex.: 1 = dívida igual ao patrimônio", "0.1"),
+      elem("label", { for: "tw-filtro-setor", estilo: "display:grid;gap:4px" }, elem("span", { classe: "small", texto: "Setor" }), setor),
+      elem("label", { for: "tw-filtro-ordem", estilo: "display:grid;gap:4px" }, elem("span", { classe: "small", texto: "Ordenar por" }), ordem));
+    const res = K.filtrar(fundBase, filtroCrit);
+    const algum = ["roe", "margem", "crescLuc", "divLiqPl", "setor"].some((k) => filtroCrit[k] !== "") || filtroCrit.lucroPositivo;
+    const contagem = elem("p", { classe: "sub small", role: "status", "aria-live": "polite", estilo: "margin-top:10px", texto: res.length + (res.length === 1 ? " empresa" : " empresas") + (algum ? " atendem" : " na base") });
+    const lista = elem("div", { role: "list" }, res.slice(0, filtroMostrar).map(({ e, i }) => {
+      const cod = e.c[0];
+      const det = ["ROE " + K.pct(i.roe), "margem " + K.pct(i.margem), "lucro " + (i.crescLuc == null ? "sem base" : K.pctSinal(i.crescLuc)), e.fin ? null : "dív./patr. " + (i.divLiqPl == null ? "sem dado" : K.vezes(i.divLiqPl))].filter(Boolean).join(" · ");
+      return elem("button", { type: "button", role: "listitem", classe: "hold", estilo: "grid-template-columns:minmax(0,1fr) auto;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;cursor:pointer;padding:10px 0",
+        "aria-label": e.c.join(", ") + ", " + e.n + ". " + det,
+        onclick: () => {
+          const a = garantirAtivo(cod, "BRL");
+          if (e.n && (!a.n || a.n === cod)) a.n = e.n;
+          cotar([cod]).then(() => render());
+          location.hash = "ativo-" + cod.toLowerCase();
+        } },
+        elem("div", {}, elem("div", { classe: "tk", texto: e.c.join(" · ") }), elem("div", { classe: "sub small", texto: e.n })),
+        elem("div", { estilo: "text-align:right" }, elem("div", { estilo: "font-weight:600", texto: K.grande(e.rec) }), elem("div", { classe: "sub small", texto: det })));
+    }));
+    const mais = res.length > filtroMostrar ? botao("Mostrar mais " + Math.min(20, res.length - filtroMostrar), () => { filtroMostrar += 20; preencherFiltro(caixa); caixa.querySelectorAll("[role=listitem]")[filtroMostrar - 20]?.focus(); }, "btn sm q") : null;
+    const limpar = algum ? botao("Limpar filtros", () => { filtroCrit = { ...FILTRO_PADRAO, ordem: filtroCrit.ordem }; salvar(); filtroMostrar = 20; preencherFiltro(caixa, "#tw-filtro-roe"); }, "btn sm q") : null;
+    caixa.replaceChildren(titulo,
+      elem("p", { classe: "sub small", texto: "Só com o que as empresas declararam à CVM (receita na lista: " + "últimos 12 meses ou último ano). Sem preço: P/L e P/VP ficam na página de cada ativo, com a sua cotação." }),
+      grade,
+      elem("label", { for: "tw-filtro-lucro", classe: "row", estilo: "gap:8px;margin-top:10px" }, lucroPos, elem("span", { classe: "small", texto: "Só empresas com lucro" })),
+      elem("div", { classe: "row", estilo: "justify-content:space-between;align-items:center;margin-top:6px" }, contagem, limpar),
+      lista, mais,
+      nota("Os números servem para comparar, não dizem o que comprar. Base aberta da CVM (licença ODbL), atualizada em " + dataBr(fundBase.gerado) + "."));
+    if (focoDepois) caixa.querySelector(focoDepois)?.focus({ preventScroll: true });
+  }
+
   // ---------- comparar ativos na página do ativo ----------
   // Até 3 linhas (o ativo da página e mais 2), em % desde o primeiro dia que todas têm, cada uma na própria moeda.
   // Cores: as 3 primeiras do conjunto categórico validado (azul, laranja, verde-água), sempre nessa ordem;
@@ -3829,7 +4007,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroResumo(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroSimuladas(); quadroEspelho(); quadroDisciplina(); quadroRever(); quadroDolar(); quadroEstresse(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroPrecos(); quadroComparar(); quadroFund(); quadroFiltro(); quadroRazoes(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroIA(); quadroResumo(); quadroConversa(); quadroGuardiao(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a
