@@ -197,3 +197,8 @@ Pedido do Paulo: "facilidade em tudo... auto completar... o sistema tem q trabal
   - **Segunda revisão (15/12):** 4 achados, corrigidos: busca de cotação a cada letra digitada; conferência de moeda que passava quando a cotação falhava; preço digitado guardado sem o arredondamento mostrado; texto do Desfazer para um alerta só.
   - **Revisão independente (15/12):** 6 achados, corrigidos antes de juntar: moeda do preço médio só conferida para cripto; prévia, aviso e limite com arredondamentos diferentes abaixo de 1; "esperando a cotação" para sempre em código fora das listas; o aviso extra da cripto cobria o Desfazer; desfazer pela metade sem atualizar a lista; "tudo ou nada" sem conferir se a limpeza deu certo.
   - **Os tipos que o motor não vigia** ("Cair na semana", zona de compra, "mexer mais que o normal") não aparecem no app de verdade; continuam só no modo de demonstração.
+
+## 15/12/2026: zona de compra e desdobramento (rodada 5 do "sem esforço")
+
+- **Zona de compra vira um alerta "abaixo de" no topo da faixa.** Por quê: o motor guarda alertas de preço; entrar na faixa por cima é cruzar o topo. A faixa em si fica na lista Quero comprar deste aparelho, só para mostrar a distância.
+- **Desdobramento reescreve os lançamentos anteriores à data ex**, com o mesmo custo total. Por quê: é como a B3 e as corretoras mostram o histórico ajustado, e assim preço médio, imposto, histórico e exportação continuam certos sem um tipo novo de lançamento em cada conta. Quantidade e preço são arredondados em 8 casas; desfazer aplica a proporção inversa.

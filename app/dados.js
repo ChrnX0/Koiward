@@ -3402,6 +3402,32 @@
       }
       return;
     }
+    if (d.open === "desd" && usuario && ST.real) { // desdobramento ou grupamento: uma folha e o motor refaz a história
+      ev.stopImmediatePropagation(); ev.preventDefault();
+      const t = String(d.t || "").toUpperCase();
+      const r = await window.KW.formulario({
+        titulo: "Desdobramento ou grupamento de " + t,
+        texto: "Os lançamentos de " + t + " antes da data passam a contar na quantidade nova. O custo total não muda, então o preço médio e o imposto continuam certos.",
+        campos: [
+          { id: "tipo", rotulo: "O que houve", tipo: "escolha", valor: "desd", opcoes: [["desd", "Desdobramento"], ["grup", "Grupamento"]],
+            aoMudar: (v) => { const f = window.KW.formularioAberto; if (f) { f.definir("de", v.tipo === "desd" ? "1" : "10"); f.definir("para", v.tipo === "desd" ? "2" : "1"); } } },
+          { id: "de", rotulo: "Cada", tipo: "numero", valor: "1", obrigatorio: true, validar: (v) => (Number.isInteger(v) && v >= 1 && v <= 1000 ? "" : "Use um número inteiro, como 1 ou 10.") },
+          { id: "para", rotulo: "virou", tipo: "numero", valor: "2", obrigatorio: true, dica: "Ex.: cada 1 virou 2 (desdobramento) ou cada 10 virou 1 (grupamento).",
+            validar: (v, todos) => (!(Number.isInteger(v) && v >= 1 && v <= 1000) ? "Use um número inteiro, como 1 ou 2." : v === todos.de ? "Os dois números iguais não mudam nada." : "") },
+          { id: "data", rotulo: "A partir de (data ex)", tipo: "data", valor: hoje(), obrigatorio: true, dica: "O primeiro dia em que a ação já negociou na quantidade nova." },
+        ],
+        botao: "Aplicar a " + t, erro: "O motor não aceitou",
+        enviar: async (v) => ({ ...v, res: await api("POST", "/api/lancamentos/desdobramento", { ativo: t, de: v.de, para: v.para, data: v.data }) }),
+      });
+      if (!r) return;
+      await depoisDeMudar(t);
+      const fmtQ = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 6 });
+      toast(t + ": " + r.res.ajustados + (r.res.ajustados > 1 ? " lançamentos ajustados" : " lançamento ajustado") + ". Agora você tem " + fmtQ(r.res.quantidade) + ".", async () => {
+        try { await api("POST", "/api/lancamentos/desdobramento", { ativo: t, de: r.para, para: r.de, data: r.data }); toast("Desfeito: " + t + " voltou como era."); depoisDeMudar(t); }
+        catch (e) { toast("Não consegui desfazer: " + e.message); }
+      });
+      return;
+    }
     if (d.zona) { // Zona de compra: vira um alerta de verdade no topo da faixa e o ativo entra em Quero comprar
       ev.stopImmediatePropagation();
       const t = d.zona, b = ev.target.closest("[data-zona]");

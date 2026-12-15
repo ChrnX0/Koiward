@@ -255,6 +255,7 @@ export class Coordenador {
     if (metodo === "GET" && p === "/api/historico") return this.historico();
     if (metodo === "POST" && p === "/api/ir/classe") return this.eDepois(await this.salvarClasse(corpo));
     if (metodo === "POST" && p === "/api/lancamentos/lote") return this.eDepois(await this.importarLancamentos(corpo));
+    if (metodo === "POST" && p === "/api/lancamentos/desdobramento") return this.eDepois(this.desdobrar(corpo));
     if (metodo === "GET" && p === "/api/lancamentos") return { lancamentos: this.listarLancamentos(url.searchParams.get("ativo")) };
     if (metodo === "DELETE" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.eDepois(await this.apagarLancamento(Number(m[1])));
     if (metodo === "PATCH" && (m = p.match(/^\/api\/lancamentos\/(\d{1,12})$/))) return this.eDepois(await this.corrigirLancamento(Number(m[1]), corpo));
@@ -1275,6 +1276,30 @@ export class Coordenador {
    * Refaz a posição de um ativo a partir de todos os lançamentos, em ordem de data.
    * Recusa (sem mudar nada) se, em algum momento, uma venda passar do que havia.
    */
+  /**
+   * Desdobramento (de 1 para 2: cada ação vira duas) ou grupamento (de 10 para 1). Os lançamentos do ativo
+   * antes da data passam a contar na quantidade nova: quantidade × para/de e preço × de/para. O custo total
+   * de cada lançamento não muda, então o preço médio e o imposto continuam certos. Para desfazer, o mesmo com
+   * de e para trocados.
+   */
+  desdobrar(corpo = {}) {
+    const ativo = String(corpo.ativo ?? "").trim().toUpperCase();
+    if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
+    const de = Number(corpo.de), para = Number(corpo.para);
+    if (!Number.isInteger(de) || !Number.isInteger(para) || de < 1 || para < 1 || de > 1000 || para > 1000) throw erro(400, "a proporção vai de 1 a 1.000, em números inteiros");
+    if (de === para) throw erro(400, "de e para iguais não mudam nada");
+    const data = String(corpo.data ?? "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw erro(400, "data deve ser AAAA-MM-DD");
+    const fator = para / de, arred = (v) => Math.round(v * 1e8) / 1e8;
+    const antes = this.listarLancamentos(ativo).filter((l) => l.data < data);
+    if (!antes.length) throw erro(400, `nenhum lançamento de ${ativo} antes de ${data.split("-").reverse().join("/")}`);
+    const novos = this.listarLancamentos(ativo).map((l) => (l.data < data ? { ...l, quantidade: arred(l.quantidade * fator), preco: arred(l.preco / fator) } : l));
+    const pos = this.refazerPosicao(novos); // confere antes de gravar
+    for (const l of novos) if (l.data < data) this.sql.exec("UPDATE lancamentos SET quantidade = ?, preco = ? WHERE id = ?", l.quantidade, l.preco, l.id);
+    this.gravarPosicao(ativo, pos);
+    return { ok: true, ativo, ajustados: antes.length, quantidade: pos.quantidade, precoMedio: pos.precoMedio };
+  }
+
   refazerPosicao(lancamentos) {
     let q = 0, pm = 0, moeda = null;
     for (const l of lancamentos) {
