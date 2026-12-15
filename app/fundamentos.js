@@ -55,7 +55,12 @@
     if (a >= 1e3) return f(a / 1e3, "mil");
     return s + "R$ " + a.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
   }
-  const pct = (x, casas = 1) => (x == null ? "sem dado" : (x * 100).toLocaleString("pt-BR", { maximumFractionDigits: casas, minimumFractionDigits: casas }) + "%");
+  /** 15,3% / −0,02% (perto de zero ganha mais uma casa, para não virar um "-0,0%" sem sentido). */
+  const pct = (x, casas = 1) => {
+    if (x == null || !isFinite(x)) return "sem dado";
+    const v = x * 100, c = Math.abs(v) < 0.1 && v !== 0 ? 2 : casas;
+    return (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: c, minimumFractionDigits: c }) + "%";
+  };
   const pctSinal = (x) => (x == null ? "sem dado" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + "%");
   /** Texto do crescimento do lucro: %, ou se virou prejuízo / saiu dele. */
   const crescLucroTexto = (c) => (!c ? "sem dado" : c.lucSinal === "prejuizo" ? "virou prejuízo" : c.lucSinal === "lucro" ? "saiu do prejuízo" : c.luc == null ? "sem base" : pctSinal(c.luc));

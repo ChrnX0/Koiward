@@ -146,6 +146,7 @@ test("textos: valores grandes, períodos e %", () => {
   assert.equal(K.periodoCresc({ ini: "2025-03-01", fim: "2026-02-28", iniAnt: "2024-03-01", fimAnt: "2025-02-28" }), "mar/2025 a fev/2026 contra mar/2024 a fev/2025");
   assert.equal(K.pct(0.1534), "15,3%");
   assert.equal(K.pctSinal(-33.3), "−33,3%");
+  assert.equal(K.pct(-0.000178), "−0,02%");
 });
 
 test("filtro: critérios em %, empresa sem o dado não passa, ordem escolhida", () => {
