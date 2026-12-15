@@ -306,6 +306,13 @@ Pedido do coordenador para a rodada da madrugada: para cada item barrado por lic
 - A guarda do arquivo vale 30 minutos, é limpa a cada envio e some ao sair da conta. Motivo: duas pessoas no mesmo aparelho não podem ver o extrato uma da outra.
 - Desfazer a importação é tudo ou nada. Motivo: apagar metade deixaria posições que não fecham.
 
+### Rodada 4 do design (15/12): cada tela tem o seu koi
+Pedido: "falta cor" valia para as telas além do Início. Só na paleta Lago.
+- **Uma cor por tela**, usada só para dizer onde você está: título com uma onda embaixo, pontos das seções, item do menu, aba escolhida e a linha principal do gráfico. Início turquesa, Listas lavanda, Carteira azul, Alertas violeta, Círculos sakura (rosa), Ajustes turquesa; na tela de um ativo, a cor da classe dele (Ações BR turquesa, EUA lavanda, Cripto ouro). Botões continuam turquesa, porque a cor da ação é uma só.
+- **Carteira começou em ouro** e a revisão independente mostrou que se confundia com Cripto (ouro no anel) e com o âmbar de "fora do normal"; virou azul. Alertas foi para violeta para não repetir o azul.
+- **Total da Carteira** com a mesma luz do patrimônio do Início, na cor da tela.
+- **Movimento**: a onda do título se desenha ao entrar na tela; menu e abas trocam de cor com transição. A luz do fundo e o koi-sombra ficam parados com "menos movimento".
+- **Contraste** no claro: todas as cores de tela entre 5,1:1 e 5,5:1 sobre o papel.
 ## 15/12/2026: prazo do próximo resultado das empresas (paridade, item 27)
 
 - O calendário mostra o prazo-limite da Resolução CVM 80 (ITR até 45 dias depois do trimestre; DFP até 3 meses depois do fim do ano social), não uma data de divulgação. Motivo: é a única data que sai de dado aberto e estruturado; a data que a empresa marca fica num PDF livre (Calendário de Eventos Corporativos), que o app liga na página da ação em vez de tentar ler.

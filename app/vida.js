@@ -4,6 +4,7 @@
 //    uma onda quando o valor muda de verdade.
 // 3) Na primeira vez que o patrimônio aparece na sessão, o número conta até o valor.
 // 4) Ao trocar de tela, as seções entram uma depois da outra e as barras crescem (o gráfico já se revela pelo index.html).
+// 7) Cada tela tem a cor de um koi (título com onda, pontos, gráfico, abas, menu).
 // 6) O lugar do gráfico sem histórico vira um lago parado, com o koi esperando.
 // 5) Trocar tema ou paleta vira uma transição suave da tela inteira (View Transitions, onde o navegador tem).
 // Não mexe em dado nenhum: só lê o texto que as telas já escreveram. "Menos movimento" desliga 3, 4 e 5.
@@ -114,9 +115,28 @@
     });
   }
 
+  // Cada tela tem o seu koi: o <html> recebe data-tela (e data-classe na tela de um ativo),
+  // e o CSS pinta título, pontos das seções, gráfico, abas e menu com a cor desse koi.
+  function marcarTela() {
+    const s = st();
+    if (!s || !s.r) return;
+    const r = String(s.r);
+    const tela = r.startsWith("ativo") ? "ativo" : r;
+    const html = document.documentElement;
+    if (html.dataset.tela !== tela) html.dataset.tela = tela;
+    let classe = "";
+    if (tela === "ativo") {
+      const t = r.slice(6).toUpperCase();
+      const a = window.TW && window.TW.A && window.TW.A[t];
+      classe = a ? (a.m === "B3" ? "br" : a.m === "EUA" ? "eua" : a.m === "Cripto" ? "cripto" : "") : "";
+    }
+    if ((html.dataset.classe || "") !== classe) { if (classe) html.dataset.classe = classe; else delete html.dataset.classe; }
+  }
+
   let pedido = 0;
   const passar = () => {
     pedido = 0;
+    marcarTela();
     passarNumeros();
     lagoVazio();
   };
@@ -138,10 +158,13 @@
     const b = e.target.closest && e.target.closest("button[data-tema],button[data-paleta]"); // o <html> também tem data-paleta
     if (!b || e.vidaReenvio || !document.startViewTransition || calmo.matches) return;
     e.stopImmediatePropagation(); e.preventDefault();
-    document.startViewTransition(() => {
+    const vt = document.startViewTransition(() => {
       const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
       ev.vidaReenvio = true;
       b.dispatchEvent(ev);
     });
+    // se a tela mudar de tamanho no meio, o navegador desiste da transição; a troca de cor acontece do mesmo jeito
+    const nada = () => {};
+    vt.ready.catch(nada); vt.finished.catch(nada); vt.updateCallbackDone.catch(nada);
   }, true);
 })();
