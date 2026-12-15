@@ -296,7 +296,7 @@
       <div class="surf"><div class="hd"><h2>${esc(C.nome)}</h2><span class="sub small">${C.pessoas.length} pessoa${C.pessoas.length === 1 ? "" : "s"}</span></div>
         <div class="list">${C.pessoas.map((p) => `<div class="it" style="grid-template-columns:auto minmax(0,1fr) auto">${av(p)}<div><div class="tk">${esc(p.nome)}${p.eu ? ' <span class="note">você</span>' : ""}${p.dono ? ' <span class="tag">criou</span>' : ""}</div>${p.retrato?.classes ? cbar(p.retrato.classes) : `<p class="note">${semRetrato(p)}</p>`}${p.constancia && Object.keys(p.constancia.ultimos || {}).length ? `<div class="row" style="gap:8px;margin-top:6px">${pontos(p.constancia.ultimos)}<span class="note">${p.constancia.meses} ${p.constancia.meses === 1 ? "mês" : "meses"} seguidos</span></div>` : ""}</div>${!p.eu && C.dono ? `<button class="ib" aria-label="Tirar ${esc(p.nome)} do círculo" data-kws="tirar" data-pid="${p.pid}">${ic("x")}</button>` : "<span></span>"}</div>`).join("")}</div>
         ${progresso}${!comRetrato ? "" : `<div class="row wrap" style="gap:12px;margin-top:10px" aria-hidden="true">${Object.entries(CLS).map(([k, v]) => `<span class="note row" style="gap:5px"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${v.c}"></i>${esc(k)}</span>`).join("")}</div>`}
-        <p class="note" style="margin-top:8px">${n === 1 ? "Ninguém além de você vê este círculo." : "Ordem por nome."} Não há ranking de quem ganhou mais. As bolinhas são meses com aporte; um mês perdido a cada 12 não quebra a sequência.</p>
+        <p class="note" style="margin-top:8px">${n === 1 ? "Ninguém além de você vê este círculo." : "Ordem por nome. Não há ranking de quem ganhou mais. As bolinhas são meses com aporte; um mês perdido a cada 12 não quebra a sequência."}</p>
         <div class="row wrap" style="gap:8px;margin-top:12px"><button class="btn ${n < 3 ? "" : "sm "}pri" data-kws="convidar" data-id="${C.id}">${ic("plus")}${n === 1 ? "Convidar a primeira pessoa" : "Convidar"}</button><button class="btn sm q" data-kws="sair" data-id="${C.id}">Sair do círculo</button></div></div>
       <div class="surf" style="grid-row:span 2"><div class="hd"><h2>Do círculo</h2><button class="btn sm pri" data-kws="escrever">${ic("plus")}Escrever</button></div><p class="note" style="margin:-4px 0 6px">Chega às 18h. É opinião de cada um, não recomendação.</p><div class="list">${feed}</div></div>
       <div class="grid">${mesDoCirculo(C)}${C.mediana ? comparacao : ""}
@@ -358,7 +358,7 @@
       const fora = navigator.onLine === false;
       return `<h1 style="margin-top:12px">Círculos</h1><div class="surf" style="max-width:560px;margin-top:14px">${masc(fora ? "dormindo" : "pensando")}
         <h2>${fora ? "Sem internet agora" : "Os Círculos não abriram agora"}</h2>
-        <p class="sub small" style="margin:6px 0 4px">${fora ? "Eu tento de novo sozinho quando a conexão voltar." : `O servidor respondeu: ${esc(erroCarga)}.`}</p>
+        <p class="sub small" style="margin:6px 0 4px">${fora ? "Eu tento de novo sozinho quando a conexão voltar." : `Tente de novo daqui a pouco. Detalhe técnico: ${esc(erroCarga)}.`}</p>
         <p class="note" style="margin-bottom:14px">Nada se perde: o que você e os amigos escreveram fica guardado.</p>
         <button class="btn pri" data-kws="recarregar">Tentar de novo</button></div>`;
     }
