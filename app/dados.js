@@ -146,7 +146,9 @@
     try { await cotar(faltam); render(); } finally { cotando = false; }
   }
 
+  const simFolha = { chave: "", r: null, espera: null, pedido: 0 }; // prévia da venda na folha Lançar
   async function carregar() {
+    simFolha.chave = ""; simFolha.r = null; // a carteira mudou: a prévia da venda é refeita
     try {
       const [{ posicoes, avisos: avisosCarteira }, { alertas }, { avisos }, { fontes }] = await Promise.all([
         api("GET", "/api/posicoes?carteira=" + encodeURIComponent(carteiraAtual)), api("GET", "/api/alertas"), api("GET", "/api/avisos"),
@@ -445,21 +447,22 @@
   // Prévia da venda na folha Lançar: a mesma simulação do motor (vendas do mês, prejuízo guardado, DARF),
   // no lugar dos números de exemplo do protótipo. A folha redesenha a prévia a cada tecla; o resultado
   // fica guardado pela combinação, e só a pedida mais nova é escrita.
-  const simFolha = { chave: "", r: null, espera: null, pedido: 0 };
   window.KoiwardApi.simularNaFolha = (ativo, quantidade, preco) => {
+    // Toda chamada nova cancela a anterior: nada antigo é escrito sob outro ativo ou outra quantidade.
+    clearTimeout(simFolha.espera);
+    const meu = ++simFolha.pedido;
     const el = document.getElementById("kw-vsim");
     if (!el || !usuario) return;
     const taxas = num((document.getElementById("ftaxa") || {}).value || "") || 0;
+    const data = (document.getElementById("fdt") || {}).value || hoje();
     const pos = POS[ativo];
     if (!(quantidade > 0) || !(preco > 0) || !pos || !(pos[0] > 0) || quantidade > pos[0] + 1e-9) { el.replaceChildren(); return; }
-    const chave = [ativo, quantidade, preco, taxas].join("|");
+    const chave = [ativo, quantidade, preco, taxas, data].join("|");
     if (simFolha.chave === chave && simFolha.r) { preencherSimulacao(el, simFolha.r); return; }
     el.replaceChildren(elem("p", { classe: "sub small", role: "status", texto: "Calculando o imposto e as vendas do mês…" }));
-    clearTimeout(simFolha.espera);
     simFolha.espera = setTimeout(async () => {
-      const meu = ++simFolha.pedido;
       try {
-        const r = await api("POST", "/api/simular-venda", { ativo, quantidade, preco, taxas });
+        const r = await api("POST", "/api/simular-venda", { ativo, quantidade, preco, taxas, data });
         if (meu !== simFolha.pedido) return;
         simFolha.chave = chave; simFolha.r = r;
         const alvo = document.getElementById("kw-vsim");
@@ -2475,7 +2478,8 @@
       const al = (ST.rAl || []).find((x) => String(x.id) === String(d.alx));
       try {
         await api("DELETE", "/api/alertas/" + encodeURIComponent(d.alx)); await carregar();
-        const desfazer = al ? async () => {
+        // Alerta que já disparou não volta: ligado de novo, avisaria outra vez na hora.
+        const desfazer = al && al.armado !== false ? async () => {
           try { await api("POST", "/api/alertas", { ativo: al.motor || al.ativo, lado: al.lado, limite: +al.limite, ...(al.aceitaDuvida ? { aceitaDuvida: true } : {}) }); toast("Alerta de volta."); carregar(); }
           catch (e) { toast("Não consegui desfazer: " + e.message); }
         } : null;
@@ -2488,7 +2492,10 @@
       const lancar = Object.entries(ST.hold || {}).filter(([, h]) => num(h[0]) > 0);
       // Sem preço médio o app não inventa (a cotação de hoje viraria um custo falso no imposto).
       const semPreco = [], falhas = [];
-      const data = /^\d{4}-\d{2}$/.test(ST.obdesde || "") && ST.obdesde < hoje().slice(0, 7) ? ST.obdesde + "-01" : hoje();
+      const md = String(ST.obdesde || "").trim().match(/^(\d{4})-(\d{1,2})$/) || String(ST.obdesde || "").trim().match(/^(\d{1,2})\/(\d{4})$/);
+      const mes = md ? (md[1].length === 4 ? md[1] + "-" + md[2].padStart(2, "0") : md[2] + "-" + md[1].padStart(2, "0")) : "";
+      const data = /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) && mes < hoje().slice(0, 7) ? mes + "-01" : hoje();
+      const naoEntendi = !!String(ST.obdesde || "").trim() && !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes);
       let lancadas = 0;
       for (const [ativo, h] of lancar) {
         const a = garantirAtivo(ativo);
@@ -2508,6 +2515,7 @@
       const partes = [];
       if (lancadas) partes.push(lancadas + (lancadas > 1 ? " posições lançadas" : " posição lançada"));
       if (alertas) partes.push(alertas + (alertas > 1 ? " alertas ligados" : " alerta ligado"));
+      if (naoEntendi) partes.push("não entendi o mês, então entraram com a data de hoje (dá para corrigir em Carteira)");
       if (semPreco.length) partes.push("sem preço médio, ficaram para lançar em Carteira: " + semPreco.join(", "));
       if (falhas.length) partes.push("o motor não aceitou: " + falhas.join(", "));
       if (partes.length) toast(partes.join(". ").replace(/^./, (c) => c.toUpperCase()) + ".");

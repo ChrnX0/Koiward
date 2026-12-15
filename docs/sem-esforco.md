@@ -35,13 +35,22 @@ Feito:
 - **Perguntas que sobraram são folhas claras**: importar extrato da B3 com uma pergunta só (importar e como separar as corretoras), DARFs pagos, proventos faltando, renda fixa, tirar chave.
 - **Detalhes**: o aviso com Desfazer fica 10 s e não some com o dedo ou o mouse em cima; o foco volta para o botão que abriu a folha; fechar a folha no meio do envio não perde o envio; dica fixa de um campo volta depois de um erro; escolhas funcionam com as setas.
 
+## Rodada 3 (15/12): o modo real não finge
+
+A tela de Fontes em Ajustes, que era a rodada 3, outra frente já tinha feito; não refiz. Conferi o inventário com o código de hoje e ataquei o que ainda mostrava exemplo a quem está logado:
+- **Prévia da venda pelo motor**: na folha Lançar, a venda mostra a mesma simulação do quadro "Antes de vender" (vendas do mês de verdade, isenção, prejuízo guardado, DARF), na data escolhida. Saíram os R$ 14.300 fixos e a história inventada de "Em março você vendeu VALE3".
+- **Novo alerta honesto**: só "abaixo de" e "acima de" (o que o motor guarda); sem Urgente, Repetir, Onde avisar e Motivo; a prévia diz o que acontece de verdade (confere a cada 15 minutos, avisa uma vez e desliga). "Vigiar o dólar" sugere 3% abaixo do dólar de agora. Apagar alerta tem Desfazer (só para o que ainda não disparou).
+- **Primeiro uso de verdade**: o passo das fontes leva à chave da brapi em Ajustes e ao importador da Carteira; o preço médio começa vazio e o mês é perguntado; sem preço médio, o ativo não entra com o preço de hoje (fica para lançar); os alertas sugeridos viram alertas no motor.
+- **Fonte e hora reais** em "De onde vem o preço" e no patrimônio (sem o Caixa de R$ 8.000 e as fontes de exemplo).
+- **Escondido no modo real** o que não salva (marca `data-so-exemplo`): Vendido, Emprestar, Futuro, Opção e Termo; "Por quê?"; Desdobramento; Zona de compra; Por que acompanho; Manter ao vivo; canais, Telegram, resumo, fuso, limite e Silêncio; "O que entra no imposto".
+- **Autocompletar nos Círculos** (tese, palpite, pacto).
+
 ## Próximas rodadas (na ordem)
 
-3. Ajustes > Fontes de verdade (colar, testar e salvar a chave da brapi e das outras fontes); a Agenda e a busca da B3 dependem disso.
-4. Novo alerta honesto: esconder ou ligar o que o motor ainda não guarda (canais, urgência, repetição, motivo).
-5. Primeiro uso: importar o extrato da B3 logo de cara, perguntar desde quando, criar no motor os alertas escolhidos, e o app sugerindo o próximo passo.
-6. O que parece salvar e não salva no modo real (Nova lista, Desdobramento, Zona de compra, Por que acompanho, Silêncio, Telegram): ligar ao motor ou esconder.
-7. Prévia da venda com as vendas do mês de verdade (hoje usa R$ 14.300 fixo).
+8. Ligar ao motor o que foi escondido e vale a pena: Zona de compra (dois alertas), Por que acompanho (nota da conta), Desdobramento.
+9. Peso alvo com os ativos da carteira (hoje lista exemplos), Agenda lançando cada provento na carteira de quem tem o ativo, Aporte sem o 3.000 fixo, classe do DARF já marcada pela busca.
+10. Primeiro uso importando o extrato da B3 ali mesmo, sem ir à Carteira.
+
 
 ---
 

@@ -149,3 +149,11 @@ Pedido do Paulo: "facilidade em tudo... auto completar... o sistema tem q trabal
 - **Desfazer de provento lançado apaga pelo id** que o motor agora devolve (`ids`). Por quê: procurar por ativo, data e valor podia apagar um provento igual que já existia.
 - **Meta vencida pergunta antes** de apagar. Por quê: o motor só cria meta com prazo a partir do mês que vem, então não daria para desfazer.
 - **Aviso com Desfazer fica 10 s e pausa com o dedo ou o mouse em cima.** Por quê: 4,5 s não dava tempo de quem usa teclado ou leitor de tela chegar ao botão.
+
+## 15/12/2026: rodada 3 do "sem esforço" (o modo real não finge)
+
+- **Esconder, não ligar, o que o motor não guarda** (canais, Telegram, Silêncio, Zona de compra, Por que acompanho, Desdobramento, tipos de operação além de compra e venda). Por quê: um controle que parece salvar e não salva é pior que nenhum. Os que valem a pena voltam ligados ao motor na rodada 8.
+- **Primeiro uso não usa a cotação de hoje como preço médio.** Por quê: viraria custo falso no imposto e no resultado. Sem preço médio, o ativo fica para lançar.
+- **Alerta sugerido no primeiro uso é um preço** (10% abaixo do preço médio, ou 5% abaixo do preço de agora). Por quê: o motor só guarda "abaixo de" e "acima de" um valor.
+- **Desfazer de alerta só para alerta que ainda não disparou.** Por quê: ligado de novo, um alerta já disparado avisaria outra vez na hora.
+- **A simulação de venda aceita a data da folha** (até hoje). Por quê: uma venda de ontem conta no mês de ontem.

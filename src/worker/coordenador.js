@@ -1142,7 +1142,8 @@ export class Coordenador {
   async simular(corpo) {
     const ativo = String(corpo?.ativo ?? "").trim().toUpperCase();
     if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
-    const hoje = this.hojeBr();
+    // A folha Lançar manda a data escolhida (uma venda de ontem cai no mês de ontem); sem data ou no futuro, vale hoje.
+    const hoje = /^\d{4}-\d{2}-\d{2}$/.test(String(corpo?.data ?? "")) && String(corpo.data) <= this.hojeBr() ? String(corpo.data) : this.hojeBr();
     const lancamentos = this.listarLancamentos();
     const venda = { ativo, quantidade: Number(corpo.quantidade), preco: Number(corpo.preco), taxas: corpo.taxas == null ? 0 : Number(corpo.taxas), data: hoje };
     const ptax = await this.ptaxDas([...lancamentos, { moeda: lancamentos.find((l) => l.ativo === ativo)?.moeda ?? "BRL", data: hoje }]);
