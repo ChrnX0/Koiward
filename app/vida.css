@@ -21,9 +21,12 @@
  --faint:light-dark(#5F6B69,#84918D);
  /* "saiu do normal" = âmbar; o vermelhão é só do koi (nunca em dado nem botão) */
  --sig:light-dark(#8A5800,#E8B44A);--sigbg:light-dark(#F5E6C3,#28220F);
+ --calm:var(--mute);--calmbg:var(--s2);
+}
+/* cores que as paletas não definem: só valem no padrão Lago, para não mudar as outras 11 */
+:root:not([data-paleta]){
  --up:light-dark(#0E7553,#5CC69F);--upbg:light-dark(#DCEEE4,#0F2A20);
  --dn:light-dark(#B0432B,#EC8A75);--dnbg:light-dark(#F6E0D8,#2E1914);
- --calm:var(--mute);--calmbg:var(--s2);
  --live:light-dark(#0E7553,#5CC69F);
  --delay:light-dark(#3F5E80,#93ADC6);--delaybg:light-dark(#E2EAF2,#152230);
  /* cores das classes (Ações BR, EUA, Cripto, Caixa): tons de lago */
@@ -44,6 +47,7 @@
 body{font-family:var(--f-ui);font-size:15px;letter-spacing:0;font-variant-numeric:normal;font-variation-settings:"opsz" 14}
 .money,.px,td,.kv strong,.pc,.lg,.mid,.retro b,.tn,.step output,.xtra,svg.ch text{font-variant-numeric:tabular-nums}
 .big{font-variant-numeric:proportional-nums lining-nums}
+.big[data-px]{font-variant-numeric:tabular-nums}
 h1,h2,.brand,.big,.mid,.kv strong,.retro b,.ob h1,.tk,.mid{font-family:var(--f-num);font-stretch:normal}
 h1{font-weight:640;letter-spacing:-.035em;font-variation-settings:"opsz" 96,"wdth" 88}
 h2{font-size:17.5px;font-weight:620;letter-spacing:-.018em;font-variation-settings:"opsz" 24}
@@ -53,19 +57,21 @@ h3{font-weight:600}
 .big{font-weight:580;letter-spacing:-.028em;line-height:.95;font-variation-settings:"opsz" 96,"wdth" 86;font-size:54px}
 .mid,.kv strong,.retro b{font-weight:600;letter-spacing:-.025em;font-variation-settings:"opsz" 32,"wdth" 90}
 /* números grandes: R$ pequeno e alto, centavos menores (vida.js separa as partes) */
-.big .vm{font-size:.42em;font-weight:500;letter-spacing:0;vertical-align:.95em;margin-right:.12em;color:var(--mute)}
-.big .vc{font-size:.5em;letter-spacing:-.02em;color:var(--mute)}
+.big .vm{font-size:.42em;font-weight:500;letter-spacing:0;vertical-align:.95em;margin-right:.12em;color:inherit;opacity:.62}
+.big .vc{font-size:.5em;letter-spacing:-.02em;color:inherit;opacity:.62}
 .lbl{font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;color:var(--faint)}
 .sub,.note{color:var(--mute)}
 /* a voz do koi: uma frase, em serifa itálica */
-.verdict{font-family:var(--f-voz);font-style:italic;font-weight:400;font-size:24px;letter-spacing:-.01em;line-height:1.25;font-variation-settings:"opsz" 36;display:flex;align-items:center;gap:4px;margin:6px 0 26px}
+.verdict{font-family:var(--f-voz);font-style:italic;font-weight:400;font-size:24px;letter-spacing:-.01em;line-height:1.25;font-variation-settings:"opsz" 36;margin:6px 0 26px}
 .verdict b{font-weight:500}
 .verdict a{font-family:var(--f-ui);font-style:normal;font-size:14px;font-weight:600;margin-left:8px;color:var(--sig);text-underline-offset:3px}
-.verdict .vd{flex:none;width:9px;height:9px;margin:0 10px 0 4px}
+.verdict .vd{width:9px;height:9px;margin:0 10px 0 4px;vertical-align:.15em}
 
 /* ---------- 3. superfícies: menos caixas, mais água ---------- */
 /* Seção = uma linha fina em cima e respiro. Caixa só onde há camada de verdade. */
 .surf{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:20px 0 6px}
+.surf.sk{background:linear-gradient(90deg,var(--s2),var(--s3),var(--s2));background-size:200% 100%;border-top:0;border-radius:20px}
+.compact .surf{padding:13px 0 4px}.compact .surf.tight{padding:3px 0}
 .surf.tight{padding:6px 0}
 .hd{margin-bottom:12px}
 .hd a,.lk{font-weight:600;color:var(--mute)}
@@ -77,15 +83,18 @@ h3{font-weight:600}
 .set{background:var(--s1);border:0;border-radius:18px;padding:4px 20px}
 .panel .surf{border-top:0;padding:12px 0}
 /* começo e vazios: o koi no centro de uma onda */
-.surf.comeco,.surf:has(>.masc-m){border-top:0;padding:28px 26px 24px;border-radius:24px;background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--s2) 80%,transparent),transparent 60%),var(--s1);position:relative;overflow:hidden}
+.surf.comeco{border-top:0;padding:28px 26px 24px;border-radius:24px;background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--s2) 80%,transparent),transparent 60%),var(--s1);position:relative;overflow:hidden}
+.surf:has(>.masc-m){border-top:0;padding:28px 26px 24px;border-radius:24px;background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--s2) 80%,transparent),transparent 60%),var(--s1);position:relative;overflow:hidden}
 .surf:has(>.masc-m)::after{content:"";position:absolute;right:-90px;top:-90px;width:260px;height:260px;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 18px,var(--onda) 19px 20px,transparent 21px 30px);pointer-events:none}
 .semhist{border-top:1px solid var(--line)!important}
 
 /* ---------- 4. controles ---------- */
 .btn{border-radius:99px;border-color:var(--line);background:transparent;font-weight:600;letter-spacing:-.005em;padding:9px 16px}
-.btn:hover{background:var(--s2);border-color:var(--s3)}
+@media (hover:hover){.btn:hover{background:var(--s2);border-color:var(--s3)}}
+@media (hover:none){.btn:hover{background:transparent;border-color:var(--line)}}
 .btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);box-shadow:0 1px 0 rgb(255 255 255/.25) inset}
-.btn.pri:hover{opacity:1;background:color-mix(in srgb,var(--ink) 88%,var(--bg))}
+@media (hover:hover){.btn.pri:hover{opacity:1;background:color-mix(in srgb,var(--ink) 88%,var(--bg))}}
+@media (hover:none){.btn.pri:hover{background:var(--ink)}}
 .btn.sm{border-radius:99px}
 .chip{background:transparent;font-weight:550}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -99,7 +108,7 @@ h3{font-weight:600}
 :focus-visible{outline-color:var(--ink)}
 .pc{border-radius:99px;padding:2px 9px;font-weight:650}
 .tag{border-radius:99px;padding:1px 8px}
-.tog{background:var(--s3)}.tog::after{background:var(--bg)}.tog:checked{background:var(--ink)}
+.tog{background:var(--s3);box-shadow:inset 0 0 0 1px var(--line)}.tog::after{background:var(--mute)}.tog:checked{background:var(--ink)}.tog:checked::after{background:var(--bg)}
 /* avatares de ativo: seixos redondos com anel, em vez de quadradinhos */
 .av{border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 28%,transparent);font-family:var(--f-num);font-variation-settings:"opsz" 12;letter-spacing:.01em}
 .av.s{border-radius:50%}
@@ -131,13 +140,14 @@ th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:60
  .side{border-right:1px solid var(--line);background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--s1) 70%,transparent))}
  .side .brand{font-size:23px}
  .side a{border-radius:99px;font-weight:550;position:relative}
+ @media (hover:hover){.side a:hover{background:var(--s1)}}
  .side a[aria-current]{background:transparent;color:var(--ink);font-weight:650}
  .side a[aria-current]::before{content:"";position:absolute;left:-14px;top:50%;width:3px;height:18px;margin-top:-9px;border-radius:0 3px 3px 0;background:var(--ink)}
- .side a:hover{background:var(--s1)}
  .side .btn{border-radius:99px}
  .big{font-size:76px}
  h1{font-size:40px}
  .verdict{font-size:30px}
+ .panel{border-radius:28px}
  .blocks{gap:8px 48px}
 }
 
@@ -154,7 +164,7 @@ th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:60
 @media (prefers-reduced-motion:no-preference){
  .masc-s .koimasc,.masc-m .koimasc,.masc-l .koimasc{animation:nado 7s ease-in-out infinite;transform-origin:60% 55%}
  @keyframes nado{0%,100%{transform:translate(0,0) rotate(0)}30%{transform:translate(3px,-1px) rotate(-2.5deg)}65%{transform:translate(-2px,1px) rotate(2deg)}}
- .money:not(.sk){transition:color .6s}
+ .money:not(.sk){transition:color .6s,filter .2s}
 }
 
 /* ---------- 7. entrada (sem login) ---------- */

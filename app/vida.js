@@ -30,7 +30,9 @@
       const lago = el.closest(".homegrid > div");
       if (lago && !lago.classList.contains("lago")) lago.classList.add("lago");
       if (!lago) return;
-      if (ultimoPatrimonio && ultimoPatrimonio !== txt) onda(lago);
+      // só no modo real: na demonstração o preço anda sem redesenhar a tela, e a onda pareceria resposta a um toque
+      const real = typeof ST !== "undefined" && ST ? !!ST.real : true; // ST é "let" do index.html: não fica em window
+      if (real && ultimoPatrimonio && ultimoPatrimonio !== txt) onda(lago);
       ultimoPatrimonio = txt;
     });
   }
