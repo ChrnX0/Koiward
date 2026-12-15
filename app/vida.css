@@ -358,3 +358,29 @@ th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:60
  .tabs button{transition:color .2s ease,border-color .25s ease}
  .nav a,.side a{transition:color .2s ease}
 }
+
+/* =====================================================================
+   12. Rodada 5 (15/12): carregando com o koi, troca de tela, listas vazias
+   ===================================================================== */
+/* carregando: uma linha d'água fina embaixo do topo e o koi nadando nela (vale em todas as paletas) */
+.carregando{position:fixed;left:0;right:0;top:0;height:3px;z-index:60;pointer-events:none;opacity:0;transition:opacity .3s ease}
+html[data-estado=loading] .carregando{opacity:1}
+.carregando .agua{position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--acc,var(--c2)),var(--acc2,var(--c2)),transparent);background-size:50% 100%;background-repeat:no-repeat;opacity:.85}
+.carregando .nadador{position:absolute;top:-3px;left:0;width:22px;height:22px;color:var(--ink)}
+.carregando .nadador svg{width:100%;height:100%;transform:rotate(90deg)}
+@media (prefers-reduced-motion:no-preference){
+ html[data-estado=loading] .carregando .agua{animation:corrente 1.4s ease-in-out infinite}
+ @keyframes corrente{from{background-position:-50% 0}to{background-position:150% 0}}
+ html[data-estado=loading] .carregando .nadador{animation:nadando 2.8s ease-in-out infinite alternate}
+ @keyframes nadando{from{transform:translateX(0)}to{transform:translateX(calc(100vw - 40px))}}
+}
+/* trocar de tela no computador: a tela sai para cima e some, a nova sobe e aparece; menu e topo ficam parados */
+@media (min-width:960px) and (prefers-reduced-motion:no-preference){
+ main#main{view-transition-name:tela}
+ ::view-transition-old(tela){animation:sai-tela .18s cubic-bezier(.23,1,.32,1) both}
+ ::view-transition-new(tela){animation:entra-tela .32s cubic-bezier(.23,1,.32,1) .06s both}
+ @keyframes sai-tela{to{opacity:0;transform:translateY(-6px)}}
+ @keyframes entra-tela{from{opacity:0;transform:translateY(10px)}}
+}
+/* lista vazia: o koi pensando, em vez de só uma frase */
+.vazio .masc-m{width:96px;margin:0 0 6px -6px}

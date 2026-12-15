@@ -4,6 +4,7 @@
 //    uma onda quando o valor muda de verdade.
 // 3) Na primeira vez que o patrimônio aparece na sessão, o número conta até o valor.
 // 4) Ao trocar de tela, as seções entram uma depois da outra e as barras crescem (o gráfico já se revela pelo index.html).
+// 8) Carregando: o koi nada numa linha d'água; no computador, trocar de tela é uma transição.
 // 7) Cada tela tem a cor de um koi (título com onda, pontos, gráfico, abas, menu).
 // 6) O lugar do gráfico sem histórico vira um lago parado, com o koi esperando.
 // 5) Trocar tema ou paleta vira uma transição suave da tela inteira (View Transitions, onde o navegador tem).
@@ -133,10 +134,28 @@
     if ((html.dataset.classe || "") !== classe) { if (classe) html.dataset.classe = classe; else delete html.dataset.classe; }
   }
 
+  // Carregando: em vez de só cinza piscando, o koi nada numa linha d'água logo abaixo do topo.
+  // O vida.js marca html[data-estado] com o estado do app; o CSS mostra a linha só em "loading".
+  function marcarEstado() {
+    const s = st();
+    const html = document.documentElement;
+    const e = s && s.state ? String(s.state) : "";
+    if ((html.dataset.estado || "") !== e) { if (e) html.dataset.estado = e; else delete html.dataset.estado; }
+    if (e === "loading" && !document.querySelector(".carregando")) {
+      const koi = marca();
+      if (!koi) return;
+      const c = document.createElement("div");
+      c.className = "carregando"; c.setAttribute("aria-hidden", "true");
+      c.innerHTML = `<i class="agua"></i><span class="nadador">${koi}</span>`;
+      document.body.append(c);
+    }
+  }
+
   let pedido = 0;
   const passar = () => {
     pedido = 0;
     marcarTela();
+    marcarEstado();
     passarNumeros();
     lagoVazio();
   };
@@ -152,6 +171,26 @@
   addEventListener("DOMContentLoaded", () => { ligarMain(); agendar(); });
   ligarMain();
   agendar();
+
+  // Trocar de tela no computador: a tela velha sai e a nova entra deslizando de leve (View Transitions).
+  // Só para cliques em links internos (#inicio, #carteira...); voltar e avançar do navegador ficam como estão.
+  const largo = matchMedia("(min-width: 960px)");
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a || !document.startViewTransition || calmo.matches || !largo.matches) return;
+    const destino = a.getAttribute("href");
+    if (!/^#[a-z]/.test(destino) || destino === location.hash || a.closest(".sheet")) return;
+    e.preventDefault();
+    const vt = document.startViewTransition(() => new Promise((ok) => {
+      const pronto = () => { removeEventListener("hashchange", pronto); ok(); };
+      addEventListener("hashchange", pronto); // o app redesenha no hashchange dele, que vem antes deste
+      location.hash = destino;
+      setTimeout(pronto, 300); // se o hash não mudar, não trava a tela
+    }));
+    const nada = () => {};
+    vt.ready.catch(nada); vt.finished.catch(nada); vt.updateCallbackDone.catch(nada);
+  });
 
   // Tema e paleta: a tela troca de cor com uma transição. Reenvia o mesmo clique dentro da transição.
   document.addEventListener("click", (e) => {
