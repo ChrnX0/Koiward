@@ -180,6 +180,7 @@
         const Lc = window.TW.LISTS && window.TW.LISTS().find((l) => l.id === "comprar");
         if (Lc) { Lc.alvo = {}; for (const z of zs) Lc.alvo[z.ativo] = [z.de || z.ate, z.ate]; }
       } catch { /* sem zonas, fica o que havia */ }
+      await lerAlvos();
       ST.rAv = avisos || [];
       await Promise.all([cotar(posicoes.map((p) => p.ativo)), atualizarDolar()]);
       // Sem posição e sem ter passado pelo primeiro uso: abre o primeiro uso.
@@ -451,6 +452,57 @@
     filhos.push(nota("Estimativa com os seus lançamentos e a mesma conta do quadro do imposto. O preço de verdade é o da hora da venda. Não é recomendação para vender nem para manter."));
     for (const n of filhos) if (n && n.classList?.contains("note") && /R\$/.test(n.textContent)) n.classList.add("money");
     caixa.replaceChildren(...filhos);
+  }
+
+  // ---------- peso alvo na conta: por classe e, se a pessoa quiser, por ativo com faixa ----------
+  // A conta vale. Alvos deste aparelho só sobem se foram feitos por esta mesma pessoa (dono das listas
+  // daqui) e a conta ainda não tem nenhum; de outra pessoa, saem da tela.
+  const padraoAlvos = () => (window.TW && window.TW.CLS0) || {};
+  function aplicarAlvos(r) {
+    const CLS = window.TW.CLS;
+    if (r && r.classes) { ST.cfg.alvos = { ...r.classes }; for (const c in CLS) CLS[c].alvo = Number(r.classes[c]) || 0; }
+    else { ST.cfg.alvos = null; const p = padraoAlvos(); for (const c in CLS) CLS[c].alvo = p[c] ?? CLS[c].alvo; }
+    ST.cfg.tol = r && r.ativos && Object.keys(r.ativos).length ? JSON.parse(JSON.stringify(r.ativos)) : null;
+    if (window.TW.save) window.TW.save();
+  }
+  async function lerAlvos() {
+    // O dono é lido antes de lerListas(), que o regrava. Sem dono (primeiro login aqui) os alvos do
+    // aparelho sobem, como as listas; de outra pessoa, saem.
+    const dono = ls.ler(LS_DONO), meus = !!usuario && (!dono || dono === usuario.uid);
+    ST.carteiraToda = carteiraAtual === "todas";
+    let r;
+    try { r = await api("GET", "/api/alvos"); } catch { if (!meus) aplicarAlvos(null); return; }
+    if (!r.classes && !Object.keys(r.ativos || {}).length && ST.cfg.alvos && meus) {
+      const corpo = { classes: Object.fromEntries(Object.keys(window.TW.CLS).map((c) => [c, Number(ST.cfg.alvos[c]) || 0])), ativos: ST.cfg.tol || {} };
+      try { r = await api("PUT", "/api/alvos", corpo); } catch { return; }
+    }
+    aplicarAlvos(r);
+  }
+  function lerAlvosDaFolha() {
+    const L = (s) => { const v = String(s || "").trim(); return v ? (window.KoiwardBusca ? KoiwardBusca.lerNumero(v) : num(v)) : null; };
+    const classes = {};
+    for (const i of document.querySelectorAll("[data-alvo]")) {
+      const n = L(i.value) ?? 0;
+      if (!(n >= 0 && n <= 100)) return { erro: ["", "O alvo de " + i.dataset.alvo + " vai de 0 a 100%."] };
+      classes[i.dataset.alvo] = n;
+    }
+    const soma = Object.values(classes).reduce((a, b) => a + b, 0);
+    if (Math.abs(soma - 100) > 0.01) return { erro: ["", "A soma dos alvos por classe precisa dar 100%. Está em " + soma.toLocaleString("pt-BR") + "%."] };
+    // Começa do que a conta tem: ativos fora desta carteira (ou sem campo na folha) não perdem o alvo.
+    const ativos = ST.cfg.tol ? JSON.parse(JSON.stringify(ST.cfg.tol)) : {};
+    for (const i of document.querySelectorAll("[data-tola]")) if (!i.closest("[data-so-exemplo]")) delete ativos[i.dataset.tola];
+    for (const i of document.querySelectorAll("[data-tola]")) {
+      if (i.closest("[data-so-exemplo]")) continue;
+      const t = i.dataset.tola, b = document.querySelector('[data-tolb="' + t + '"]');
+      const alvo = L(i.value), tol = L(b && b.value);
+      if (alvo == null || alvo === 0) continue; // em branco ou zero: sem alvo
+      if (!(alvo > 0 && alvo <= 100)) return { erro: [i, "Use um % entre 0 e 100."] };
+      if (tol != null && !(tol >= 0 && tol <= 50)) return { erro: [b, "A faixa vai de 0 a 50 pontos."] };
+      ativos[t] = { alvo, tol: tol ?? 2 };
+    }
+    const somaA = Object.values(ativos).reduce((a, x) => a + x.alvo, 0);
+    if (somaA > 100.01) return { erro: ["", "Os alvos por ativo somam " + somaA.toLocaleString("pt-BR") + "%: passam de 100%."] };
+    return { classes, ativos };
   }
 
   function depoisDeMudar(ativo) {
@@ -4138,6 +4190,8 @@
       ev.stopImmediatePropagation();
       // As listas ficam guardadas na conta; o aparelho não guarda as de quem saiu.
       if (listasPedidas === listasNaConta) { ls.tirar(LS_LISTAS); ls.tirar(LS_DONO); ls.tirar(LS_PENDENTE); }
+      ST.cfg.alvos = null; ST.cfg.tol = null; if (window.TW.save) window.TW.save(); // os alvos estão na conta
+
       await auth.mod.signOut(auth.instancia); location.reload(); return;
     }
     if (!usuario) return; // sem login, o protótipo segue sozinho, só neste aparelho
@@ -4252,10 +4306,37 @@
       if (!r) return;
       await depoisDeMudar(t);
       const fmtQ = (q) => Number(q).toLocaleString("pt-BR", { maximumFractionDigits: 6 });
-      toast(t + ": " + r.res.ajustados + (r.res.ajustados > 1 ? " lançamentos ajustados" : " lançamento ajustado") + ". Agora você tem " + fmtQ(r.res.quantidade) + ".", async () => {
+      const nAl = (ST.rAl || []).filter((x) => x.ativo === t && x.armado !== false && (x.lado === "abaixo" || x.lado === "acima") && String(x.id) !== String((zonas[t] || {}).alerta)).length + (zonas[t] ? 1 : 0);
+      const aviso = nAl ? " Confira " + (nAl > 1 ? "os " + nAl + " alertas de preço" : "o alerta de preço") + " de " + t + ": " + (nAl > 1 ? "continuam" : "continua") + " no valor de antes." : "";
+      toast(t + ": " + r.res.ajustados + (r.res.ajustados > 1 ? " lançamentos ajustados" : " lançamento ajustado") + ". Agora você tem " + fmtQ(r.res.quantidade) + "." + aviso, async () => {
         try { await api("DELETE", "/api/lancamentos/desdobramento/" + r.res.id); toast("Desfeito: " + t + " voltou como era."); depoisDeMudar(t); }
         catch (e) { toast("Não consegui desfazer: " + e.message); }
       });
+      return;
+    }
+    if ("alvsave" in d && usuario && ST.real) { // alvos guardados na conta, com Desfazer
+      ev.stopImmediatePropagation(); ev.preventDefault();
+      const v = lerAlvosDaFolha();
+      if (v.erro) {
+        const [campo, msg] = v.erro;
+        if (campo && !campo.id) campo.id = "kw-al-" + Math.random().toString(36).slice(2, 7);
+        if (campo && window.KW) window.KW.erroNoCampo(campo.id, msg); else toast(msg);
+        return;
+      }
+      const bt = ev.target.closest("[data-alvsave]");
+      const antes = { classes: ST.cfg.alvos ? { ...ST.cfg.alvos } : null, ativos: ST.cfg.tol ? JSON.parse(JSON.stringify(ST.cfg.tol)) : {} };
+      if (bt) bt.disabled = true;
+      try {
+        aplicarAlvos(await api("PUT", "/api/alvos", v));
+        window.TW.fechar(); render();
+        const n = Object.keys(v.ativos).length;
+        toast("Alvos guardados na sua conta" + (n ? ", com " + n + (n > 1 ? " ativos" : " ativo") + " por faixa" : "") + ".", async () => {
+          try {
+            const r = antes.classes ? await api("PUT", "/api/alvos", antes) : await api("PUT", "/api/alvos", { classes: null, ativos: antes.ativos });
+            aplicarAlvos(r); render(); toast("Alvos de antes de volta.");
+          } catch (e) { toast("Não consegui desfazer: " + e.message); }
+        });
+      } catch (e) { if (bt) bt.disabled = false; toast("O motor não aceitou: " + e.message); }
       return;
     }
     if (d.zona) { // Zona de compra: guardada na conta, com um alerta de verdade no topo da faixa
