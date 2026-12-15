@@ -116,9 +116,11 @@
   }
 
   /** Nota de 0 (não serve) para cima: quanto o item combina com o texto. */
-  function nota(it, q, qj, qPal) {
+  function nota(it, q, qj, qPal, semFuzzy) {
     if (!qj) return 0;
     if (it.tl === qj) return 1000;
+    // raiz da B3 ("vale", "itub"): vem antes do papel americano de mesmo código (VALE, ITUB)
+    if (it.m === "B3" && qj.length === 4 && it.tl.startsWith(qj) && /^\d+$/.test(it.tl.slice(4))) return 990;
     let s = 0;
     if (it.tl.startsWith(qj)) s = 900 - (it.tl.length - qj.length) * 6;
     // nome: começo do nome, começo de uma palavra, todas as palavras digitadas
@@ -126,7 +128,7 @@
     if (s < 660 && qPal.length === 1 && it.palavras.some((p) => p.startsWith(qj))) s = 660 - (it.palavras.findIndex((p) => p.startsWith(qj)) * 4);
     if (s < 640 && qPal.length > 1 && qPal.every((w) => it.palavras.some((p) => p.startsWith(w)))) s = 640;
     if (s < 450 && qj.length >= 3 && it.nj.includes(qj)) s = 450;
-    if (s) return s;
+    if (s || semFuzzy) return s;
     // erro de digitação: "petrobas", "itaú unibancco", "nvidea"
     if (qj.length >= 4) {
       const max = qj.length >= 7 ? 2 : 1;
@@ -179,9 +181,13 @@
     // apelidos ("magalu", "banco do brasil")
     const apelido = APELIDOS[q] || APELIDOS[qj];
     if (apelido) apelido.forEach((t, i) => pegar(achar(t), 780 - i * 10));
-    for (const it of indice?.itens || []) { const s = nota(it, q, qj, qPal); if (s) pegar(it, s, s < 400); }
-    for (const it of extras) { const s = nota(it, q, qj, qPal); if (s) pegar(it, s, s < 400); }
-    for (const t of carteira) if (!porCodigo.has(t)) { const it = achar(t); const s = nota(it, q, qj, qPal); if (s) pegar(it, s, s < 400); }
+    const fora = [...extras, ...[...carteira].filter((t) => !porCodigo.has(t) && !extras.some((e) => e.t === t)).map(achar)];
+    // 1ª volta sem erro de digitação (rápida); a 2ª, mais cara, só quando a 1ª achou pouco
+    for (const semFuzzy of [true, false]) {
+      if (!semFuzzy && vistos.size >= limite) break;
+      for (const it of indice?.itens || []) { if (!semFuzzy && vistos.has(it.t)) continue; const s = nota(it, q, qj, qPal, semFuzzy); if (s) pegar(it, s, s < 400); }
+      for (const it of fora) { if (!semFuzzy && vistos.has(it.t)) continue; const s = nota(it, q, qj, qPal, semFuzzy); if (s) pegar(it, s, s < 400); }
+    }
     return ordenar(vistos, limite);
   }
 

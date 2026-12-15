@@ -832,8 +832,10 @@ export class Coordenador {
     if (tipo === "compra") { pm = (q * pm + quantidade * preco + taxas) / (q + quantidade); q += quantidade; }
     else { if (quantidade > q) throw erro(400, "venda maior que a posição"); q -= quantidade; } // venda não muda o preço médio
     this.sql.exec("INSERT INTO lancamentos (ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", ativo, tipo, quantidade, preco, data, taxas, moeda, origem, carteira);
+    // O id volta para o app poder oferecer "Desfazer" (apaga este lançamento e refaz a posição).
+    const id = this.sql.exec("SELECT last_insert_rowid() AS id").toArray()[0]?.id;
     this.sql.exec("INSERT INTO posicoes (ativo, quantidade, preco_medio, moeda) VALUES (?, ?, ?, ?) ON CONFLICT(ativo) DO UPDATE SET quantidade = excluded.quantidade, preco_medio = excluded.preco_medio, moeda = excluded.moeda", ativo, q, pm, moeda);
-    return { ok: true, ativo, quantidade: q, precoMedio: pm };
+    return { ok: true, id, ativo, quantidade: q, precoMedio: pm };
   }
 
   listarLancamentos(ativo) {

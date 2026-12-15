@@ -42,11 +42,21 @@
   }
 
   // A parte social (app/social.js) fala com o motor pelo mesmo login.
-  window.KoiwardApi = { api: (...a) => api(...a), logado: () => !!usuario && !!ST.real, nome: () => usuario?.displayName || "" };
+  window.KoiwardApi = { api: (...a) => api(...a), logado: () => !!usuario && !!ST.real, nome: () => usuario?.displayName || "",
+    // Para app/facil.js: cotação de um ativo (preço ou 0), carteiras e a carteira de agora, e recarregar a tela.
+    cotacao: async (t) => { const a = garantirAtivo(t); if (!a.real) { a.pede = 0; await cotar([t]); } return a.real ? a.p : 0; },
+    carteiras: () => (Array.isArray(carteiras) ? carteiras : null),
+    pedirCarteiras: () => { if (carteiras === null) { carteiras = "carregando"; return api("GET", "/api/carteiras").then((j) => { carteiras = j.carteiras; return carteiras; }).catch(() => { carteiras = null; return null; }); } return Promise.resolve(Array.isArray(carteiras) ? carteiras : null); },
+    carteiraDeLancar: () => carteiraDeLancar(),
+    recarregar: () => carregar(),
+    esquecerLancamentos: (t) => lancamentosDe.delete(t),
+  };
 
   // Bolsa provável pelo código: 4 letras + número = B3; cripto conhecida; o resto, EUA.
   const CRIPTO = new Set(["BTC", "ETH", "SOL", "ADA", "XRP", "DOGE", "USDT", "USDC"]);
   function mercado(ativo, moeda) {
+    if (moeda === "BRL" && !/^(USD|EUR)BRL$/.test(ativo)) return "B3";
+    if (window.KoiwardBusca) return window.KoiwardBusca.mercadoPeloCodigo(ativo); // conhece B3SA3, cripto e câmbio
     if (CRIPTO.has(ativo) || CRIPTO.has(ativo.replace(/-USD$/, ""))) return "Cripto";
     if (/^(USD|EUR)BRL$/.test(ativo)) return "Câmbio";
     if (moeda === "BRL" || /^[A-Z]{4}\d{1,2}F?$/.test(ativo)) return "B3";
@@ -1583,32 +1593,67 @@
     if (!usuario) return; // sem login, o protótipo segue sozinho, só neste aparelho
 
     if (d.saved === "Operação lançada") {
+      // A folha só fecha quando o motor aceita; se recusar, o que a pessoa digitou fica e o erro diz como resolver.
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
       const tipo = { c: "compra", v: "venda" }[(document.querySelector("[data-tp][aria-pressed=true]") || { dataset: {} }).dataset.tp || "c"];
-      const ativo = (document.getElementById("ftk").value || "").trim().toUpperCase();
-      const quantidade = num(document.getElementById("fq").value), preco = num(document.getElementById("fp").value);
-      const data = document.getElementById("fdt").value;
-      if (!tipo) { ev.stopImmediatePropagation(); toast("Por enquanto, só compra e venda vão para a sua carteira."); return; }
+      const campo = (id) => document.getElementById(id);
+      const ativo = (campo("ftk").value || "").trim().toUpperCase();
+      const quantidade = num(campo("fq").value), preco = num(campo("fp").value);
+      const taxas = campo("ftaxa") && campo("ftaxa").value.trim() ? num(campo("ftaxa").value) : 0;
+      const data = campo("fdt").value;
+      const carteira = (campo("fconta") && campo("fconta").dataset.real && campo("fconta").value) || carteiraDeLancar();
+      const F = window.KW;
+      if (!tipo) { toast("Por enquanto, só compra e venda vão para a sua carteira."); return; }
+      if (!/^[A-Z0-9.\-^=_]{1,24}$/.test(ativo)) return F ? F.erroNoCampo("ftk", "Escolha o ativo na lista ou escreva o código, como PETR4.") : toast("Escolha o ativo.");
+      if (!(quantidade > 0)) return F ? F.erroNoCampo("fq", "Diga a quantidade, maior que zero.") : toast("Diga a quantidade.");
+      if (!(preco > 0)) return F ? F.erroNoCampo("fp", "Diga o preço por unidade, maior que zero.") : toast("Diga o preço.");
+      if (!(taxas >= 0)) return F ? F.erroNoCampo("ftaxa", "As taxas não podem ser negativas. Deixe vazio se não houve.") : toast("Taxas inválidas.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return F ? F.erroNoCampo("fdt", "Escolha a data da operação.") : toast("Escolha a data.");
       const a = garantirAtivo(ativo);
+      const texto = b.textContent;
+      b.disabled = true; b.textContent = "Lançando…";
       try {
-        await api("POST", "/api/lancamentos", { ativo, tipo, quantidade, preco, data, moeda: moedaDe(a), carteira: carteiraDeLancar() });
+        const r = await api("POST", "/api/lancamentos", { ativo, tipo, quantidade, preco, data, taxas, moeda: moedaDe(a), carteira });
         lancamentosDe.delete(ativo);
+        if (F) F.lancou({ ativo, tipo, quantidade, preco, data, taxas, carteira, id: r.id, moeda: moedaDe(a) });
+        else { window.TW.fechar(); toast("Lançado."); }
         carregar();
-      } catch (e) { toast("O motor não aceitou: " + e.message); }
+      } catch (e) {
+        b.disabled = false; b.textContent = texto;
+        if (F) F.erroAoLancar(e, { ativo, tipo, quantidade, carteira });
+        else toast("O motor não aceitou: " + e.message);
+      }
       return;
     }
     if (d.saved === "Alerta criado") {
+      ev.stopImmediatePropagation();
+      ev.preventDefault();
       const lado = (document.querySelector("#alk [aria-pressed=true]") || { dataset: {} }).dataset.alk || "abaixo";
-      const ativo = (document.getElementById("alt").value || "").trim().toUpperCase();
+      let ativo = (document.getElementById("alt").value || "").trim().toUpperCase();
+      if (ativo === "USD" || ativo === "DOLAR" || ativo === "DÓLAR") ativo = "USDBRL"; // "Vigiar o dólar" escrevia USD
       const limite = num(document.getElementById("alv").value);
-      if (lado !== "abaixo" && lado !== "acima") { ev.stopImmediatePropagation(); toast("Por enquanto, o motor avisa só acima ou abaixo de um preço."); return; }
+      const F = window.KW;
+      if (lado !== "abaixo" && lado !== "acima") { toast("Por enquanto, o motor avisa só acima ou abaixo de um preço. Escolha uma dessas duas."); return; }
+      if (!ativo) return F ? F.erroNoCampo("alt", "Escolha o ativo na lista, ou USD para o dólar.") : toast("Escolha o ativo.");
+      if (!(limite > 0)) return F ? F.erroNoCampo("alv", "Diga o preço do aviso, maior que zero.") : toast("Diga o preço.");
       const ehCripto = garantirAtivo(ativo).m === "Cripto";
+      const texto = b.textContent;
+      b.disabled = true; b.textContent = "Criando…";
       try {
         // Cripto aparece em dólar no app, então o alerta também é em dólar (BTC-USD no motor).
-        await api("POST", "/api/alertas", { ativo: ehCripto && !ativo.endsWith("-USD") ? ativo + "-USD" : ativo, lado, limite });
-        if (ehCripto && !temChaveCripto) setTimeout(() => toast("Sem a sua chave do CoinGecko, este alerta só avisa com o Koiward aberto."), 1600);
-        if (ativo === "USDBRL") setTimeout(() => toast("Com o app fechado, o alerta do dólar usa a PTAX do dia útil anterior (Ipeadata)."), 1600);
+        const r = await api("POST", "/api/alertas", { ativo: ehCripto && !ativo.endsWith("-USD") ? ativo + "-USD" : ativo, lado, limite });
+        window.TW.fechar();
+        const desfazer = r && r.id ? async () => { try { await api("DELETE", "/api/alertas/" + encodeURIComponent(r.id)); toast("Alerta desfeito."); carregar(); } catch (e2) { toast("Não consegui desfazer: " + e2.message); } } : null;
+        toast("Alerta criado: " + ativo.replace(/-USD$/, "") + (lado === "acima" ? " acima de " : " abaixo de ") + limite.toLocaleString("pt-BR") + ".", desfazer);
+        if (ehCripto && !temChaveCripto) setTimeout(() => toast("Sem a sua chave do CoinGecko, este alerta só avisa com o Koiward aberto."), 4800);
+        if (ativo === "USDBRL") setTimeout(() => toast("Com o app fechado, o alerta do dólar usa a PTAX do dia útil anterior (Ipeadata)."), 4800);
         carregar();
-      } catch (e) { toast("O motor não aceitou o alerta: " + e.message); }
+      } catch (e) {
+        b.disabled = false; b.textContent = texto;
+        if (F) F.erroNaFolha("Não consegui criar o alerta: " + e.message + ".", "Tentar de novo", () => b.click());
+        else toast("O motor não aceitou o alerta: " + e.message);
+      }
       return;
     }
     if (d.alx) { // apagar um alerta real
