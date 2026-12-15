@@ -48,7 +48,7 @@
     carteiras: () => (Array.isArray(carteiras) ? carteiras : null),
     pedirCarteiras: () => { if (carteiras === null) { carteiras = "carregando"; return api("GET", "/api/carteiras").then((j) => { carteiras = j.carteiras; return carteiras; }).catch(() => { carteiras = null; return null; }); } return Promise.resolve(Array.isArray(carteiras) ? carteiras : null); },
     carteiraDeLancar: () => carteiraDeLancar(),
-    recarregar: () => carregar(),
+    recarregar: () => { lancamentosDe.clear(); return carregar(); }, // facil.js mudou lançamentos: a lista por ativo é lida de novo
     esquecerLancamentos: (t) => lancamentosDe.delete(t),
   };
 
@@ -396,12 +396,16 @@
       finally { if (meu === pedido) resultado.removeAttribute("aria-busy"); }
     }
     // Depois de simular: lançar a mesma venda sem digitar de novo, ou simular só o que cabe na isenção.
-    const dec = (v) => String(+(+v).toFixed(8)).replace(".", ",");
+    const dec = (v) => (+v).toFixed(8).replace(/\.?0+$/, "").replace(".", ",");
     function acoesDaSimulacao(r) {
       const fila = elem("div", { classe: "row", estilo: "gap:8px;flex-wrap:wrap;margin-top:12px" });
       const lancar = elem("button", { classe: "btn sm", type: "button", texto: "Lançar esta venda" });
       lancar.dataset.open = "lanc"; lancar.dataset.t = ativo;
-      lancar.dataset.nl = "vendi " + dec(est.q) + " " + ativo + " a " + dec(est.p);
+      const frase = "vendi " + dec(est.q) + " " + ativo + " a " + dec(est.p);
+      const lida = window.KW && window.KW.parseNL ? window.KW.parseNL(frase) : null;
+      if (lida && String(lida.t || "").toUpperCase() === ativo) lancar.dataset.nl = frase; // código que o parser não lê (ex.: "O", "BRK.B"): só o ativo
+      // As taxas simuladas entram no campo de taxas, que a frase não leva.
+      lancar.addEventListener("click", () => { if (est.t > 0) setTimeout(() => { const ft = document.getElementById("ftaxa"); if (ft && !ft.value) { ft.value = dec(est.t); ft.dispatchEvent(new Event("input", { bubbles: true })); } }, 300); });
       fila.append(lancar);
       const i = r.isencao;
       if (i && i.estoura && i.cabe > 0) {
@@ -913,7 +917,8 @@
           ev.target.disabled = true;
           try {
             await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); ir = null; calendario = null; render();
-            toast("DARF " + d.codigo + " de " + mesNome(d.mes) + " marcado como pago.", async () => {
+            // Desfazer apaga a marcação; se já havia um pagamento antes (só faltava a diferença), não oferece, para não perdê-lo.
+            toast("DARF " + d.codigo + " de " + mesNome(d.mes) + " marcado como pago.", d.diferenca ? null : async () => {
               try { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo, pago: false }); ir = null; calendario = null; render(); toast("Voltou para a pagar."); }
               catch (e) { toast("Não consegui desfazer: " + e.message); }
             });
@@ -933,15 +938,22 @@
           if (!(await window.KW.confirmar({ titulo: "Marcar " + vencidos.length + " DARFs vencidos como pagos?", texto: "Só marque se você já pagou. O Koiward não paga nem emite DARF.", botao: "Já paguei os " + vencidos.length }))) return;
           ev.target.disabled = true;
           const feitos = [];
+          const desfazer = async () => {
+            const volta = feitos.filter((d) => !d.diferenca);
+            let n = 0;
+            try { for (const d of volta) { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo, pago: false }); n++; } toast(n > 1 ? "Voltaram para a pagar." : "Voltou para a pagar."); }
+            catch (e) { toast("Desfiz " + n + " de " + volta.length + ". Não consegui o resto: " + e.message); }
+            finally { ir = null; calendario = null; render(); }
+          };
           try {
             for (const d of vencidos) { await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo }); feitos.push(d); }
             ir = null; calendario = null; render();
-            toast(feitos.length + " DARFs marcados como pagos.", async () => {
-              try { for (const d of feitos) await api("POST", "/api/darf/pago", { mes: d.mes, codigo: d.codigo, pago: false }); ir = null; calendario = null; render(); toast("Voltaram para a pagar."); }
-              catch (e) { toast("Não consegui desfazer: " + e.message); }
-            });
+            toast(feitos.length + " DARFs marcados como pagos.", feitos.some((d) => !d.diferenca) ? desfazer : null);
           }
-          catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
+          catch (e) {
+            ir = null; calendario = null; render();
+            toast((feitos.length ? feitos.length + " de " + vencidos.length + " marcados; o resto o motor não aceitou: " : "O motor não aceitou: ") + e.message, feitos.some((d) => !d.diferenca) ? desfazer : null);
+          }
         }, "btn sm")) : null));
       if (darfs.some((d) => !d.vencido)) caixa.append(nota("Os que ainda vão vencer ganham aviso no celular 3 dias antes e no dia, às 10h, se os avisos estiverem ligados. O Koiward não emite nem paga DARF."));
     } else caixa.append(elem("p", { classe: "sub", texto: "Nenhum DARF a pagar pelos seus lançamentos." }));
@@ -1868,16 +1880,28 @@
     });
   }
   async function simularCompraSim(s) {
-    let precoPosto = null; // o preço de agora que o app pôs no campo
+    let precoPosto = null, textoPosto = null, escolha = 0; // o preço de agora que o app pôs no campo
     const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
     const r = await window.KW.formulario({ titulo: "Simular compra em " + s.nome, texto: "Nada é comprado de verdade. Serve para acompanhar a ideia daqui para a frente.",
       campos: [
         { id: "ativo", rotulo: "Ativo", tipo: "ativo", obrigatorio: true, placeholder: "Ex.: TAEE11, AAPL, BTC", faltou: "Escolha o ativo.",
           aoEscolher: async (it) => { // o preço de agora já entra; a pessoa troca se quiser outro
+            const f = window.KW.formularioAberto, meu = ++escolha;
+            if (!f) return;
+            const campoPreco = () => f.texto("preco");
+            const doApp = () => textoPosto != null && campoPreco() === textoPosto;
+            if (doApp()) f.definir("preco", ""); // o preço que o app pôs para o ativo anterior sai
+            if (campoPreco().trim() && !doApp()) { precoPosto = textoPosto = null; return; } // a pessoa escreveu um preço: fica
+            precoPosto = textoPosto = null;
             const t = String(it.t).toUpperCase().replace(/-USD$/, "");
             if (!(A[t] && A[t].real)) { try { await cotar([t]); } catch { /* fica vazio */ } }
-            const a = A[t], f = window.KW.formularioAberto;
-            if (f && a && a.real && a.p > 0) { f.definir("preco", a.p.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: a.p < 1 ? 8 : 2 })); precoPosto = a.p; }
+            if (meu !== escolha || window.KW.formularioAberto !== f || String(campoPreco()).trim()) return; // outra escolha, outra folha ou a pessoa digitou
+            const a = A[t];
+            if (a && a.real && a.p > 0) {
+              textoPosto = a.p.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: a.p < 1 ? 8 : 2 });
+              f.definir("preco", textoPosto);
+              precoPosto = window.KoiwardBusca ? KoiwardBusca.lerNumero(textoPosto) : num(textoPosto); // o número que o campo devolve
+            }
           } },
         { id: "quantidade", rotulo: "Quantidade", tipo: "numero", obrigatorio: true, placeholder: "100", validar: (v) => (v > 0 ? "" : "A quantidade precisa ser maior que zero.") },
         { id: "preco", rotulo: "Preço por unidade", tipo: "dinheiro", dica: "Vem com o preço de agora. Para uma data passada, escreva o preço daquele dia. Na moeda da cotação: B3 em reais; EUA e cripto em dólar." },

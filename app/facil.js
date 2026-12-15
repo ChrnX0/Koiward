@@ -897,7 +897,7 @@
       if (i >= 0 && i < campos.length - 1) campos[i + 1].focus(); else P.querySelector(`[data-kwf-ok="${f}"]`).click();
     });
     focarDepois(caixa.querySelector("input,select") || P.querySelector(`[data-kwf-ok="${f}"]`));
-    KW.formularioAberto = { ler, definir: (id, valor) => { const el = document.getElementById(`${f}-${id}`); if (el) { el.value = valor; } } };
+    KW.formularioAberto = { ler, texto: (id) => document.getElementById(`${f}-${id}`)?.value ?? "", definir: (id, valor) => { const el = document.getElementById(`${f}-${id}`); if (el) { el.value = valor; } } };
     const ok = P.querySelector(`[data-kwf-ok="${f}"]`);
     ok.addEventListener("click", async () => {
       const v = ler();
