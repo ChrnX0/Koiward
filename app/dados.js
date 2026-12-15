@@ -2279,7 +2279,7 @@
         try {
           // Cada provento vai para a carteira que tinha o ativo; se mais de uma tinha, o valor é dividido pela quantidade de cada.
           const { lancamentos: ls = [] } = await api("GET", "/api/lancamentos");
-          const porCarteira = new Map();
+          const lista = [];
           for (const x of a.faltando) {
             const ate = x.dataCom || x.pagamento;
             const qtd = new Map();
@@ -2287,17 +2287,21 @@
             const donas = [...qtd].filter(([, q]) => q > 1e-9);
             const total = donas.reduce((t, [, q]) => t + q, 0);
             const partes = donas.length > 1 && total > 0 ? donas : [[donas[0] ? donas[0][0] : "principal", total || 1]];
-            let resto = Math.round(x.liquido * 100);
-            partes.forEach(([c, q], i) => {
-              const centavos = i === partes.length - 1 ? resto : Math.round((x.liquido * 100 * q) / (total || 1));
-              resto -= centavos;
-              if (centavos <= 0) return;
-              if (!porCarteira.has(c)) porCarteira.set(c, []);
-              porCarteira.get(c).push({ ativo: x.ativo, tipo: x.tipo, data: x.pagamento, valor: centavos / 100, quantidade: partes.length > 1 ? q : x.quantidade, moeda: "BRL" });
-            });
+            // Partes pelo acumulado: nunca negativas e somam exatamente o total.
+            const N = Math.round(x.liquido * 100), T = partes.reduce((t, [, q]) => t + q, 0) || 1;
+            let acumulado = 0, antes = 0;
+            for (const [c, q] of partes) {
+              acumulado += q;
+              const ate = Math.round((N * acumulado) / T), centavos = ate - antes;
+              antes = ate;
+              if (centavos > 0) lista.push({ ativo: x.ativo, tipo: x.tipo, data: x.pagamento, valor: centavos / 100, quantidade: partes.length > 1 ? q : x.quantidade, moeda: "BRL", carteira: c });
+            }
           }
-          for (const [carteira, lista] of porCarteira) await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi", carteira });
-          agendaProv = null; proventos = null; historico = null; render(); toast("Proventos lançados" + (porCarteira.size > 1 ? ", cada um na carteira que tinha o ativo." : "."));
+          // Um pedido só: ou entram todas as partes, ou nenhuma.
+          const r = await api("POST", "/api/proventos/lote", { proventos: lista, origem: "brapi" });
+          const varias = new Set(lista.map((x) => x.carteira)).size > 1;
+          agendaProv = null; proventos = null; historico = null; render();
+          toast("Proventos lançados" + (varias ? ", cada um na carteira que tinha o ativo" : "") + (r.repetidos ? ". " + r.repetidos + (r.repetidos > 1 ? " já estavam lançados" : " já estava lançado") : "") + ".");
         }
         catch (e) { ev.target.disabled = false; toast("O motor não aceitou: " + e.message); }
       }, "btn sm pri");
