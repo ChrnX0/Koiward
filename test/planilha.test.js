@@ -151,3 +151,13 @@ test("resumo por ativo", () => {
   const r = P.resumoPorAtivo([{ ativo: "PETR4", tipo: "compra", quantidade: 100, preco: 38, taxas: 2, moeda: "BRL" }, { ativo: "PETR4", tipo: "venda", quantidade: 40, preco: 41, taxas: 0, moeda: "BRL" }]);
   assert.deepEqual(limpo(r), [{ ativo: "PETR4", moeda: "BRL", quantidade: 60, comprado: 3802, operacoes: 2 }]);
 });
+
+test("datas que leem diferente como dia/mês e mês/dia esperam a escolha do formato", () => {
+  const linhas = P.lerCsv("Date,Ticker,Type,Quantity,Price\n01/02/2026,AAPL,Buy,10,190\n05/05/2026,MSFT,Buy,2,410");
+  const det = P.detectar(linhas);
+  const r = P.converter(linhas, { linhaCabecalho: det.linhaCabecalho, mapa: det.mapa, formatoData: null, decimal: ".", moedaPadrao, hoje: "2026-12-15" });
+  assert.deepEqual(limpo(r.lancamentos.map((l) => l.ativo)), ["MSFT"]); // 05/05 é igual nos dois jeitos
+  assert.match(r.problemas[0].motivo, /escolha o formato/);
+  const mdy = P.converter(linhas, { linhaCabecalho: det.linhaCabecalho, mapa: det.mapa, formatoData: "mdy", decimal: ".", moedaPadrao, hoje: "2026-12-15" });
+  assert.equal(mdy.lancamentos.find((l) => l.ativo === "AAPL").data, "2026-01-02");
+});

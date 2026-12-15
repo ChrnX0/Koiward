@@ -1057,7 +1057,7 @@
     const perguntas = elem("div", { estilo: "display:grid;gap:10px;margin-top:12px" });
     if (previa.abas && previa.abas.length > 1) perguntas.append(seletor("tw-pl-aba", "Aba", previa.abas.map((a) => [a, a]), previa.aba, (v) => { previa = montarPrevia(previa.nome, previa.todas, v, previa.sepCampo); preencherPlanilha(caixa, "#tw-pl-aba"); }));
     if (!previa.decimalAchado) perguntas.append(seletor("tw-pl-decimal", "Números como 1.000 são", [["", "Escolha"], [",", "Mil (vírgula é decimal: 38,50)"], [".", "Um (ponto é decimal: 38.50)"]], previa.decimal ?? "", (v) => { previa.decimal = v || null; preencherPlanilha(caixa, "#tw-pl-decimal"); }));
-    if (!previa.formatoAchado) perguntas.append(seletor("tw-pl-formato", "As datas estão como", [["dmy", "Dia/mês/ano (31/01/2026)"], ["mdy", "Mês/dia/ano (01/31/2026)"]], previa.formato, (v) => { previa.formato = v; preencherPlanilha(caixa, "#tw-pl-formato"); }));
+    if (!previa.formatoAchado) perguntas.append(seletor("tw-pl-formato", "As datas estão como", [["", "Escolha"], ["dmy", "Dia/mês/ano (31/01/2026)"], ["mdy", "Mês/dia/ano (01/31/2026)"]], previa.formato ?? "", (v) => { previa.formato = v || null; preencherPlanilha(caixa, "#tw-pl-formato"); }));
     if (previa.mapa.moeda == null) perguntas.append(seletor("tw-pl-moeda", "Moeda (a planilha não diz)", [["", previa.brasileiro ? "Automática (B3 e cripto em reais)" : "Automática (B3 em R$, resto em US$)"], ["BRL", "Tudo em reais"], ["USD", "Tudo em dólar"]], previa.moedaFixa ?? "", (v) => { previa.moedaFixa = v || null; preencherPlanilha(caixa, "#tw-pl-moeda"); }));
     if (perguntas.childElementCount) partes.push(perguntas);
     // Colunas: cada campo com a coluna que o Koiward achou; a pessoa troca se errou.
@@ -1098,6 +1098,9 @@
     avisos.push("Operações iguais às que já estão no Koiward não entram de novo. Vão para a carteira " + nomeDaCarteira(carteiraDeLancar()) + ".");
     partes.push(nota(avisos.join(" ")));
     let pode = ls.length > 0 && ls.length <= 5000;
+    // Pergunta sem resposta trava o botão: importar só a parte que não depende dela deixaria a carteira pela metade.
+    const semResposta = (!previa.decimalAchado && previa.decimal == null) || (!previa.formatoAchado && previa.formato == null);
+    if (semResposta) { pode = false; partes.push(elem("p", { classe: "small", estilo: "margin-top:8px", texto: "Responda às perguntas do começo para importar." })); }
     if (ls.length > 5000) partes.push(elem("p", { classe: "small", role: "alert", estilo: "color:var(--dn);margin-top:8px", texto: "Cabem até 5.000 operações por vez. Divida a planilha por ano e importe uma parte de cada vez." }));
     // Sem coluna de compra ou venda, tudo com quantidade positiva vira compra: a pessoa precisa saber.
     if (previa.mapa.tipo == null && ls.length) {
@@ -1139,7 +1142,7 @@
     if (Object.keys(det.mapa).length < 2) throw new Error("não reconheci as colunas; a primeira linha precisa ter os títulos (Data, Ativo, Quantidade, Preço…)");
     const cab = det.cabecalho.map((c) => String(c ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()).join(" ");
     const brasileiro = sepCampo === ";" || /data|ativo|quantidade|preco|corretora|operacao/.test(cab);
-    previa = { nome, todas, abas: nomes.length > 1 || sepCampo === null ? nomes : null, aba: escolhida, linhas, det, mapa: { ...det.mapa }, sepCampo, brasileiro, formato: "dmy", decimal: null, moedaFixa: null, entendiSemTipo: false };
+    previa = { nome, todas, abas: nomes.length > 1 || sepCampo === null ? nomes : null, aba: escolhida, linhas, det, mapa: { ...det.mapa }, sepCampo, brasileiro, formato: null, decimal: null, moedaFixa: null, entendiSemTipo: false };
     reavaliar();
     return previa;
   }

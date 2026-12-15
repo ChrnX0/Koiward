@@ -221,7 +221,11 @@
       }
       let t = null;
       if (tem("tipo")) { t = tipo(col(l, "tipo")); if (!t) { fora("não é compra nem venda (" + String(col(l, "tipo") ?? "").slice(0, 30) + ")", ignoradas); continue; } }
-      const dia = data(col(l, "data"), formatoData);
+      if (formatoData === null) { // formato ainda não escolhido: só passa data que lê igual nos dois jeitos
+        const r = /^(\d{1,2})[/.-](\d{1,2})[/.-]\d{2,4}/.exec(String(col(l, "data") ?? "").trim());
+        if (r && +r[1] !== +r[2]) { fora("data que pode ser dia/mês ou mês/dia: escolha o formato acima"); continue; }
+      }
+      const dia = data(col(l, "data"), formatoData ?? "dmy");
       if (!dia) { fora("data que não entendi (" + String(col(l, "data") ?? "").slice(0, 20) + ")"); continue; }
       if (dia > hoje) { fora("data no futuro (" + dia.split("-").reverse().join("/") + "): dia e mês trocados?"); continue; }
       if (decimal === null && ["quantidade", "preco", "total"].some((c) => ambiguo(col(l, c)))) { fora("número que pode ser mil ou decimal: escolha o separador acima"); continue; }
