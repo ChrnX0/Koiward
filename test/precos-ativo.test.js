@@ -13,6 +13,12 @@ const BRAPI = { results: [{ symbol: "PETR4", historicalDataPrice: [
 ] }] };
 const GECKO = { prices: [[1789603200000, 392346, 1], [1797292800000, 263789, 1], [1797298470000, 262934, 1], [null, 5]] };
 
+// Formato da documentação do Massive (barras diárias); ainda sem chamada real com chave.
+// t de 12/12 às 21h em Nova York (época nova, 02h UTC de 13/12) e de 14/12 à meia-noite de lá (época antiga, 05h UTC).
+const MASSIVE = { ticker: "AAPL", status: "OK", results: [{ o: 1, h: 1, l: 1, c: 251.2, v: 1, t: Date.UTC(2026, 11, 13, 2) }, { c: 249.9, t: Date.UTC(2026, 11, 14, 5) }, { c: -1, t: 1 }] };
+
+const PREV = { ticker: "AAPL", status: "OK", resultsCount: 1, results: [{ T: "AAPL", c: 249.9, o: 1, h: 1, l: 1, v: 1, t: Date.UTC(2026, 11, 14, 5) }] };
+
 function coordenador(resposta = {}) {
   const pedidos = [];
   const env = { SEGREDO_COFRE: "c".repeat(40), __relogio: () => Date.UTC(2026, 11, 15, 12),
@@ -22,6 +28,7 @@ function coordenador(resposta = {}) {
       const st = resposta[u.hostname] ?? 200;
       if (u.hostname === "brapi.dev") return { ok: st === 200, status: st, json: async () => BRAPI };
       if (u.hostname === "api.coingecko.com") return { ok: st === 200, status: st, json: async () => GECKO };
+      if (u.hostname === "api.massive.com") return { ok: st === 200, status: st, json: async () => (u.pathname.endsWith("/prev") ? PREV : MASSIVE) };
       return { ok: false, status: 404, json: async () => ({}) };
     } };
   const co = new Coordenador({ storage: { sql: criarSqlDeTeste(), setAlarm: async () => {}, deleteAlarm: async () => {} } }, env);
@@ -38,7 +45,8 @@ test("sem chave, nada sai e o app sabe qual chave falta; ativo sem fonte também
   const r = (await pedir("GET", "/api/precos?ativo=PETR4&periodo=3m")).json;
   assert.equal(r.semChave, true); assert.equal(r.fonte, "brapi"); assert.deepEqual(r.pontos, []);
   assert.equal((await pedir("GET", "/api/precos?ativo=BTC&periodo=3m")).json.fonte, "coingecko");
-  assert.equal((await pedir("GET", "/api/precos?ativo=AAPL&periodo=3m")).json.semFonte, true);
+  assert.equal((await pedir("GET", "/api/precos?ativo=AAPL&periodo=3m")).json.fonte, "massive");
+  assert.equal((await pedir("GET", "/api/precos?ativo=USDBRL&periodo=3m")).json.semFonte, true);
   assert.equal(pedidos.length, 0);
   assert.equal((await pedir("GET", "/api/precos?ativo=PETR4&periodo=2d")).status, 400);
   assert.equal((await pedir("GET", "/api/precos?ativo=" + encodeURIComponent("<x>"))).status, 400);
@@ -112,4 +120,27 @@ test("fonte que não responde vira erro sem a chave; chave nova apaga o \"fora d
   const antes = pedidos.length;
   await pedir("GET", "/api/precos?ativo=VALE3&periodo=1a");
   assert.equal(pedidos.length, antes + 1); // perguntou de novo com a chave nova
+});
+
+test("ações dos EUA pelo Massive: chave na consulta, dia do pregão certo nas duas épocas do horário da barra, 5 anos nem é perguntado", async () => {
+  const { pedir, pedidos } = coordenador();
+  await pedir("POST", "/api/fontes", { catalogo: "massive-eua", chave: "massive-da-ana" });
+  pedidos.length = 0;
+  const r = (await pedir("GET", "/api/precos?ativo=AAPL&periodo=3m")).json;
+  assert.equal(pedidos[0].url, "https://api.massive.com/v2/aggs/ticker/AAPL/range/1/day/2026-09-16/2026-12-15?adjusted=false&sort=asc&limit=5000&apiKey=massive-da-ana");
+  assert.deepEqual(r.pontos, [["2026-12-13", 251.2], ["2026-12-14", 249.9]]);
+  assert.equal(r.moeda, "USD"); assert.equal(r.fonte, "massive");
+  assert.equal((await pedir("GET", "/api/precos?ativo=AAPL&periodo=5a")).json.foraDoPlano, true);
+  assert.equal(pedidos.length, 1);
+});
+
+test("cotação dos EUA pelo Massive: fechamento anterior em dólar, a mesma resposta vale 1 hora", async () => {
+  const { pedir, pedidos } = coordenador();
+  await pedir("POST", "/api/fontes", { catalogo: "massive-eua", chave: "massive-da-ana" });
+  pedidos.length = 0;
+  const c = (await pedir("GET", "/api/cotacao/AAPL")).json;
+  assert.equal(c.mostrar?.preco, 249.9); assert.equal(c.mostrar?.moeda, "USD");
+  assert.equal(pedidos[0].url, "https://api.massive.com/v2/aggs/ticker/AAPL/prev?adjusted=false&apiKey=massive-da-ana");
+  await pedir("GET", "/api/cotacao/AAPL");
+  assert.equal(pedidos.filter((p) => p.url.includes("/prev")).length, 1);
 });

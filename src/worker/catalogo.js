@@ -15,8 +15,9 @@ import bcbCambio from "../../fontes/bcb-cambio.json" with { type: "json" };
 import ipeaCambio from "../../fontes/ipea-cambio.json" with { type: "json" };
 import coingeckoUsd from "../../fontes/coingecko-usd.json" with { type: "json" };
 import coingeckoBrl from "../../fontes/coingecko-brl.json" with { type: "json" };
+import massiveEua from "../../fontes/massive-eua.json" with { type: "json" };
 
-export const CATALOGO = new Map([brapiCotacao, brapiMcp, coinpaprikaBrl, coinpaprikaUsd, bcbCambio, ipeaCambio, coingeckoUsd, coingeckoBrl]
+export const CATALOGO = new Map([brapiCotacao, brapiMcp, coinpaprikaBrl, coinpaprikaUsd, bcbCambio, ipeaCambio, coingeckoUsd, coingeckoBrl, massiveEua]
   .map((f) => [f.id, f]));
 
 /**
