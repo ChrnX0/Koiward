@@ -171,7 +171,7 @@
       carteiras = null;
       metas = null;
       espelho = null;
-      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; window.KoiwardRF = null;
+      rendaFixa = null; formRF = false; editarRF = false; calendario = null; calendarioTodos = false; taxas = null; taxasRefeito = false; window.KoiwardRF = null;
       declaracao = null;
       agendaProv = null;
       disciplina = null;
@@ -1434,6 +1434,122 @@
     caixa.replaceChildren(...filhos);
   }
 
+  // ---------- raio-x de taxas ----------
+  // O que a pessoa paga de taxa por ano e quanto isso vira em 10 anos (conta no motor).
+  let taxas = null;
+  function quadroTaxas() {
+    if (!usuario || !ST.real || ST.r !== "carteira" || carteiraAtual !== "todas") return;
+    const main = document.getElementById("main");
+    if (!main || main.querySelector("#tw-taxas")) return;
+    const caixa = elem("section", { id: "tw-taxas", classe: "surf", estilo: "margin-top:14px", "aria-labelledby": "tw-taxas-t" });
+    main.append(caixa);
+    if (taxas === null) buscarTaxas();
+    preencherTaxas(caixa);
+  }
+  let taxasRefeito = false, taxasPedido = 0, taxasFoco = null;
+  // Valor de hoje, em reais, de cada ativo que tem taxa anual declarada: o motor não guarda preço.
+  const valoresDasTaxas = (anuais) => {
+    const com = new Set((anuais || []).map((c) => c.ativo));
+    return window.TW.totais().r.filter((x) => com.has(x.t) && !x.ign && x.v > 0 && A[x.t]?.real).map((x) => x.t + ":" + (Math.round(x.v * 100) / 100).toFixed(2)).join(",");
+  };
+  function buscarTaxas() {
+    const pedido = ++taxasPedido; // só a resposta do pedido mais novo é desenhada
+    taxas = "carregando";
+    const desenhar = () => { const atual = document.getElementById("tw-taxas"); if (atual) preencherTaxas(atual); };
+    const pedir = (valores) => api("GET", "/api/taxas" + (valores ? "?valores=" + encodeURIComponent(valores) : ""));
+    pedir("").then(async (j) => {
+      // Só pede de novo, com os valores, se houver ativo com taxa anual e valor na tela.
+      const valores = valoresDasTaxas(j.anuais);
+      return valores ? pedir(valores) : j;
+    }).then((j) => { if (pedido === taxasPedido) { taxas = j; desenhar(); } })
+      .catch((e) => { if (pedido === taxasPedido) { taxas = { erro: e.message }; desenhar(); } });
+    desenhar();
+  }
+
+  function preencherTaxas(caixa) {
+    // A cotação de um ativo com taxa anual chegou depois da busca: busca de novo, uma vez.
+    if (taxas && taxas.anuais && !taxasRefeito && taxas.anuais.some((c) => c.valor == null && A[c.ativo]?.real)) { taxasRefeito = true; buscarTaxas(); }
+    const t = taxas;
+    if (t === "carregando" || t === null) { carregando(caixa, "Raio-X de taxas"); caixa.querySelector("h2").id = "tw-taxas-t"; return; }
+    const titulo = elem("div", { classe: "hd" }, elem("h2", { id: "tw-taxas-t", texto: "Raio-X de taxas", tabindex: "-1" }));
+    if (t.erro) {
+      caixa.replaceChildren(titulo, elem("div", { classe: "banner off", role: "alert", estilo: "align-items:center;justify-content:space-between;flex-wrap:wrap" },
+        elem("span", { texto: "Não consegui montar o raio-x: " + t.erro }), botao("Tentar de novo", () => { taxas = null; render(); })));
+      return;
+    }
+    // Porcentagem pequena não vira "0%": taxa de ETF tem três casas (0,035%).
+    const pctTxt = (v, casas = 2) => (v > 0 && v < 0.01 ? "menos de 0,01%" : v.toLocaleString("pt-BR", { maximumFractionDigits: casas }) + "%");
+    const c2 = (v) => Math.round(v * 100) / 100;
+    const u = t.pagas.ultimos12;
+    const anuaisComValor = t.anuais.filter((c) => c.valor > 0);
+    const semCotacao = t.anuais.filter((c) => c.valor == null);
+    // Cada linha arredondada a centavos; o total é a soma do que está na tela.
+    const linhas = [];
+    if (u.taxas > 0) linhas.push(["Taxas das operações", c2(u.taxas), "nos últimos 12 meses: " + u.operacoes + (u.operacoes === 1 ? " operação, " : " operações, ") + pctTxt(u.pct) + " do valor negociado"]);
+    if (t.tesouro.anual > 0) linhas.push(["Custódia do Tesouro Direto", c2(t.tesouro.anual), "0,20% ao ano sobre " + brl(t.tesouro.base) + (t.tesouro.selicIsento > 0 ? "; " + brl(t.tesouro.selicIsento) + " do Tesouro Selic são isentos" : "")]);
+    for (const c of anuaisComValor) linhas.push([c.ativo, c2((c.valor * c.pct) / 100), pctTxt(c.pct, 3) + " ao ano sobre " + brl(c.valor) + ", como você informou"]);
+    const totalAno = c2(linhas.reduce((s2, l) => s2 + l[1], 0));
+    const filhos = [titulo];
+    const semTaxaLancada = t.pagas.operacoes > 0 && t.pagas.operacoesComTaxa === 0;
+    if (!(totalAno > 0)) {
+      filhos.push(elem("p", { classe: "sub", estilo: "margin-top:2px", texto: semTaxaLancada
+        ? "Nenhum dos seus lançamentos tem taxa. Se a sua corretora cobra corretagem ou emolumentos, lance a taxa junto da operação (em Corrigir, nos lançamentos)."
+        : t.pagas.operacoes ? "Nenhuma taxa nos seus lançamentos dos últimos 12 meses."
+        : "Quando você lançar operações com taxa, ou disser a taxa anual de um ETF ou fundo, o custo aparece aqui." }));
+      if (semCotacao.length) filhos.push(elem("p", { classe: "sub small", texto: "A taxa anual de " + semCotacao.map((c) => c.ativo).join(", ") + " entra quando houver posição com cotação." }));
+    } else {
+      filhos.push(
+        elem("p", { classe: "sub small", texto: "Você paga por ano, hoje" }),
+        elem("p", { classe: "mid money", estilo: "margin:2px 0 10px", texto: brl(totalAno) }));
+      if (semCotacao.length) filhos.push(elem("p", { classe: "sub small", estilo: "margin:-6px 0 10px", texto: "Sem contar " + semCotacao.map((c) => c.ativo).join(", ") + ", que ainda não tem cotação." }));
+      for (const [nome, valor, sub] of linhas) filhos.push(elem("div", { classe: "lg", estilo: "grid-template-columns:minmax(0,1fr) auto" },
+        elem("span", {}, nome, elem("span", { classe: "sub small money", estilo: "display:block", texto: sub })),
+        elem("b", { classe: "money", estilo: "font-variant-numeric:tabular-nums", texto: brl(valor) })));
+      const p = t.projecao;
+      if (p.total > 0) {
+        filhos.push(elem("p", { classe: "money", estilo: "margin-top:12px", texto: "Em 10 anos, pagando o mesmo e com o dinheiro rendendo " +
+          (t.cdiAnual != null ? pctTxt(t.cdiAnual * 100, 1) + " ao ano (o CDI dos últimos 12 meses)" : "nada (sem o CDI agora)") +
+          ", essas taxas custam cerca de " + brl(p.total) + ": o que pagaria mais o que esse dinheiro teria rendido." }),
+          elem("p", { classe: "sub small", texto: "Os 12 meses que passaram podem ter mais operações que os próximos: montar a carteira costuma custar mais que mantê-la." }));
+      }
+      if (semTaxaLancada) filhos.push(nota("Nenhum dos seus lançamentos tem taxa. Se a corretora cobra, lance a taxa junto da operação para o raio-x ficar certo."));
+    }
+    // Taxa anual de ETF ou fundo, dita pela pessoa (está na lâmina do produto).
+    const posicoes = window.TW.totais().r.filter((x) => !x.ign && x.v > 0).map((x) => x.t).sort();
+    if (posicoes.length || t.anuais.length) {
+      filhos.push(elem("h3", { estilo: "margin-top:18px", texto: "Taxa anual de ETF ou fundo" }),
+        elem("p", { classe: "sub small", texto: "Só a taxa anual de administração (no exterior, expense ratio), que está na lâmina ou no site do produto. Não inclua taxa de performance nem imposto (come-cotas). O Koiward não tem essa informação." }));
+    }
+    if (posicoes.length) {
+      const sel = elem("select", { id: "tw-taxas-ativo", "aria-label": "Ativo" }, posicoes.map((a) => elem("option", { value: a, texto: a })));
+      const pct = elem("input", { id: "tw-taxas-pct", inputmode: "decimal", autocomplete: "off", placeholder: "0,23", "aria-label": "Taxa anual, em % ao ano" });
+      const guardar = botao("Guardar", async () => {
+        const v = num(pct.value);
+        if (!(v >= 0 && v <= 5)) { toast("A taxa anual vai de 0% a 5% ao ano."); pct.focus(); return; }
+        try { await api("POST", "/api/taxas/anual", { ativo: sel.value, pct: v }); taxasFoco = "#tw-taxas-pct"; taxas = null; render(); toast(v ? "Taxa anual guardada." : "Taxa anual tirada."); }
+        catch (e) { toast("O motor não aceitou: " + e.message); }
+      }, "btn sm");
+      filhos.push(elem("div", { estilo: "display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:8px;align-items:end;margin-top:8px" },
+        elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: "Ativo" }), sel),
+        elem("label", { classe: "field", estilo: "margin:0" }, elem("span", { texto: "% ao ano" }), pct),
+        guardar));
+    }
+    for (const c of t.anuais) filhos.push(elem("div", { classe: "row between", estilo: "margin-top:8px" },
+      elem("span", { classe: "small", texto: c.ativo + ": " + pctTxt(c.pct, 3) + " ao ano" + (c.valor == null ? " (sem posição com cotação agora)" : "") }),
+      botao("Tirar", async () => { try { await api("POST", "/api/taxas/anual", { ativo: c.ativo, pct: 0 }); taxasFoco = "#tw-taxas-pct"; taxas = null; render(); } catch (e) { toast("O motor não aceitou: " + e.message); } }, "btn sm q", "Tirar a taxa anual de " + c.ativo)));
+    if (t.pagas.porAno.length > 1 || (t.pagas.porAno.length === 1 && t.pagas.porAno[0].taxas > 0)) {
+      const det = elem("details", { estilo: "margin-top:14px" }, elem("summary", { classe: "sub small", texto: "Taxas das operações, ano a ano" }));
+      for (const a of t.pagas.porAno) det.append(elem("div", { classe: "row between small", estilo: "margin-top:6px" },
+        elem("span", { texto: a.ano + ": " + a.operacoes + (a.operacoes === 1 ? " operação" : " operações") }),
+        elem("span", { classe: "money", texto: brl(a.taxas) + " (" + pctTxt(a.pct) + ")" })));
+      filhos.push(det);
+    }
+    for (const a of t.avisos || []) filhos.push(nota(a));
+    filhos.push(nota("Taxas das operações como você lançou; custódia do Tesouro pela tarifa da B3 (Tesouro Renda+ e Educa+ têm regra própria e ficam fora). Mostra o custo; não é recomendação de trocar de corretora nem de produto."));
+    caixa.replaceChildren(...filhos);
+    if (taxasFoco) { const f = taxasFoco; taxasFoco = null; focar(caixa, f); }
+  }
+
   // ---------- calendário único ----------
   // DARF, vencimentos da renda fixa, datas-com e pagamentos de proventos e o prazo da declaração,
   // nos próximos 120 dias, num lugar só. O .ics leva as datas para o calendário do celular.
@@ -1661,6 +1777,7 @@
   // Fica fora do total e da rentabilidade da carteira, que vêm dos lançamentos de ações e cripto.
   let rendaFixa = null, formRF = false, editarRF = false;
   const TIPOS_RF = { cdb: "CDB", lci: "LCI", lca: "LCA", "tesouro-selic": "Tesouro Selic", "tesouro-ipca": "Tesouro IPCA+", "tesouro-pre": "Tesouro Prefixado",
+    "tesouro-renda": "Tesouro Renda+", "tesouro-educa": "Tesouro Educa+",
     poupanca: "Poupança", rdb: "RDB", lc: "Letra de Câmbio", lcd: "LCD", lh: "Letra Hipotecária", debenture: "Debênture", cri: "CRI", cra: "CRA", lf: "Letra Financeira", outro: "Outro" };
   function quadroRendaFixa() {
     if (!usuario || !ST.real || ST.r !== "carteira") return;
@@ -1712,7 +1829,7 @@
         const dir2 = t.venceu ? "valor no vencimento" : t.ir || t.iof ? "líquido " + brl(t.liquido) : t.isento ? "isento de IR" : null;
         const apagar = botao("Apagar", async () => {
           if (!(await window.KW.confirmar({ titulo: "Apagar " + quem + "?", texto: "Some da carteira e do histórico. Para voltar, é preciso lançar de novo.", botao: "Apagar", perigo: true }))) return;
-          try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; calendario = null; render(); toast(quem + " apagado."); } catch (e) { toast("O motor não aceitou: " + e.message); }
+          try { await api("DELETE", "/api/renda-fixa/" + t.id); rendaFixa = null; calendario = null; taxas = null; render(); toast(quem + " apagado."); } catch (e) { toast("O motor não aceitou: " + e.message); }
         }, "btn sm q", "Apagar " + quem);
         lista.append(linha(t.nome, sub, brl(t.bruto), dir2, editarRF ? apagar : null));
       }
@@ -1764,7 +1881,7 @@
     let taxaAutomatica = false; // o 100 do Tesouro Selic, que sai se o tipo mudar
     const ajustar = () => {
       const t = tipo.value, tesouro = t.startsWith("tesouro");
-      if (tesouro) indexador.value = { "tesouro-selic": "cdi", "tesouro-ipca": "ipca", "tesouro-pre": "pre" }[t];
+      if (tesouro) indexador.value = { "tesouro-selic": "cdi", "tesouro-ipca": "ipca", "tesouro-pre": "pre", "tesouro-renda": "ipca", "tesouro-educa": "ipca" }[t];
       mostrar(cEmissor, !tesouro); mostrar(cIndex, !tesouro && t !== "poupanca"); mostrar(cTaxa, t !== "poupanca"); mostrar(cVenc, t !== "poupanca");
       const i = indexador.value;
       cTaxa.firstChild.textContent = t === "tesouro-selic" ? "Quanto da Selic" : i === "cdi" ? "Percentual do CDI" : i === "ipca" ? "Juro acima do IPCA (% ao ano)" : "Taxa fixa (% ao ano)";
@@ -1805,7 +1922,7 @@
       enviar.disabled = true; enviar.textContent = "Adicionando…";
       try {
         await api("POST", "/api/renda-fixa", { tipo: t, nome, emissor: tesouro ? "Tesouro Nacional" : poup ? emissor.value.trim() || null : emissor.value.trim(), indexador: idx, taxa: tx, aplicado: valor, data: data.value, vencimento: vencimento || null, carteira: carteiraDeLancar() });
-        formRF = false; rendaFixa = null; calendario = null; render(); toast("Título adicionado.");
+        formRF = false; rendaFixa = null; calendario = null; taxas = null; render(); toast("Título adicionado.");
       } catch (e) { enviar.disabled = false; enviar.textContent = "Adicionar"; falha("O motor não aceitou: " + e.message); }
     });
     ajustar();
@@ -2280,7 +2397,7 @@
   }
 
   const principal = document.getElementById("main");
-  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroDolar(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
+  if (principal) new MutationObserver(() => { seletorCarteira(); quadroBusca(); quadroHistorico(); quadroProventos(); quadroAgenda(); quadroCalendario(); quadroMetas(); quadroRendaFixa(); quadroEspelho(); quadroDisciplina(); quadroDolar(); quadroTaxas(); quadroLancamentos(); quadroSimular(); quadroImportar(); quadroPlanilha(); quadroIR(); quadroDeclaracao(); quadroExportar(); quadroFontes(); quadroApagarConta(); }).observe(principal, { childList: true });
 
   // ---------- avisos no celular (Web Push) ----------
   // Só aparece se o navegador aceita push, a chave pública está no config e a

@@ -815,5 +815,138 @@
 ]
 ],
 "chamada": "(()=>{previa=null;montarPrevia('minha-planilha.csv',{x:KoiwardPlanilha.lerCsv(\"Date,Ticker,Quantity,Price\\n01/02/2026,VOO,1.000,500\\n03/04/2026,AAPL,10,190\\n05/06/2026,MSFT,2,410\")},'x',',');preencherPlanilha(document.querySelector('.surf'))})()"
+},
+{
+"nome": "taxas",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"taxas": {
+"pagas": {
+"porAno": [
+{
+"ano": "2026",
+"taxas": 312.4,
+"volume": 184300,
+"operacoes": 38,
+"pct": 0.1695
+},
+{
+"ano": "2025",
+"taxas": 198,
+"volume": 90200,
+"operacoes": 22,
+"pct": 0.2195
+}
+],
+"ultimos12": {
+"taxas": 296.2,
+"volume": 171000,
+"operacoes": 35,
+"pct": 0.1732
+},
+"operacoes": 60,
+"operacoesComTaxa": 58,
+"semDolar": []
+},
+"tesouro": {
+"valor": 35000,
+"base": 25000,
+"selicIsento": 10000,
+"anual": 50
+},
+"anuais": [
+{
+"ativo": "IVVB11",
+"pct": 0.23,
+"valor": 32000
+},
+{
+"ativo": "VOO",
+"pct": 0.03,
+"valor": 18000
+}
+],
+"cdiAnual": 0.1465,
+"porAno": 346.2,
+"projecao": {
+"anos": 10,
+"r": 0.1465,
+"deAnual": 6962.57,
+"porPct": [
+{
+"nome": "IVVB11",
+"valor": 32000,
+"pct": 0.23,
+"custo": 2729.1
+},
+{
+"nome": "VOO",
+"valor": 18000,
+"pct": 0.03,
+"custo": 211.3
+}
+],
+"total": 9902.97
+},
+"avisos": []
+}
+},
+"chamada": "(()=>{window.A={\"IVVB11\": {\"m\": \"B3\", \"real\": 1}, \"PETR4\": {\"m\": \"B3\", \"real\": 1}, \"VOO\": {\"m\": \"EUA\", \"real\": 1}};window.TW={totais:()=>({\"r\": [{\"t\": \"IVVB11\", \"v\": 32000, \"ign\": 0}, {\"t\": \"PETR4\", \"v\": 40000, \"ign\": 0}, {\"t\": \"VOO\", \"v\": 18000, \"ign\": 0}], \"byc\": {\"Caixa\": 0}})};const c=document.createElement('div');preencherTaxas(c);return c})()"
+},
+{
+"nome": "taxas-vazio",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+]
+],
+"globais": {
+"taxas": {
+"pagas": {
+"porAno": [
+{
+"ano": "2026",
+"taxas": 0,
+"volume": 10000,
+"operacoes": 3,
+"pct": 0
+}
+],
+"ultimos12": {
+"taxas": 0,
+"volume": 10000,
+"operacoes": 3,
+"pct": 0
+},
+"operacoes": 3,
+"operacoesComTaxa": 0,
+"semDolar": []
+},
+"tesouro": {
+"valor": 0,
+"base": 0,
+"selicIsento": 0,
+"anual": 0
+},
+"anuais": [],
+"cdiAnual": 0.1465,
+"porAno": 0,
+"projecao": {
+"anos": 10,
+"r": 0.1465,
+"deAnual": 0,
+"porPct": [],
+"total": 0
+},
+"avisos": []
+}
+},
+"chamada": "(()=>{window.A={\"IVVB11\": {\"m\": \"B3\", \"real\": 1}, \"PETR4\": {\"m\": \"B3\", \"real\": 1}, \"VOO\": {\"m\": \"EUA\", \"real\": 1}};window.TW={totais:()=>({\"r\": [{\"t\": \"IVVB11\", \"v\": 32000, \"ign\": 0}, {\"t\": \"PETR4\", \"v\": 40000, \"ign\": 0}, {\"t\": \"VOO\", \"v\": 18000, \"ign\": 0}], \"byc\": {\"Caixa\": 0}})};const c=document.createElement('div');preencherTaxas(c);return c})()"
 }
 ]

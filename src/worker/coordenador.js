@@ -27,6 +27,7 @@ import { bensEDireitos, rendimentos, rendaFixaNaDeclaracao } from "../motor/decl
 import { TIPOS as TIPOS_RF, INDEXADORES, indexadorPadrao, isentoPadrao, avaliar as avaliarRF, fgc } from "../motor/renda-fixa.js";
 import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, disciplinado, indiceDoCdi, precoEmDegraus } from "../motor/rentabilidade.js";
 import { simularVenda } from "../motor/simular-venda.js";
+import { taxasPagas, custodiaTesouro, projecao as projecaoTaxas } from "../motor/taxas.js";
 import { montarCalendario, ics as calendarioIcs } from "../motor/calendario.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
@@ -74,6 +75,7 @@ export class Coordenador {
       CREATE TABLE IF NOT EXISTS renda_fixa (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, tipo TEXT NOT NULL, emissor TEXT, indexador TEXT NOT NULL,
         taxa REAL NOT NULL, aplicado REAL NOT NULL, data TEXT NOT NULL, vencimento TEXT, isento INTEGER NOT NULL, carteira TEXT NOT NULL DEFAULT 'principal', criada INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS darf_pagos (chave TEXT PRIMARY KEY, valor REAL NOT NULL, pago_em INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS custos_anuais (ativo TEXT PRIMARY KEY, pct REAL NOT NULL);
       CREATE TABLE IF NOT EXISTS darf_lembretes (chave TEXT PRIMARY KEY, quando INTEGER NOT NULL, titulo TEXT NOT NULL, ate INTEGER NOT NULL, enviado INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS cache_externo (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, buscado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS historico (data TEXT PRIMARY KEY, valor REAL NOT NULL, investido REAL NOT NULL, atualizado INTEGER NOT NULL);
@@ -214,6 +216,8 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/darf/pago") return this.marcarDarf(corpo);
     if (metodo === "POST" && p === "/api/simular-venda") return this.simular(corpo);
     if (metodo === "GET" && p === "/api/calendario") return this.calendario();
+    if (metodo === "GET" && p === "/api/taxas") return this.taxas(url.searchParams.get("valores"));
+    if (metodo === "POST" && p === "/api/taxas/anual") return this.custoAnual(corpo);
     if (metodo === "GET" && p === "/api/declaracao") return this.declaracao(url.searchParams.get("ano"));
     if (metodo === "GET" && p === "/api/proventos") return this.listarProventos();
     if (metodo === "GET" && p === "/api/proventos/agenda") return this.agendaProventos();
@@ -519,6 +523,7 @@ export class Coordenador {
       historico: this.sql.exec("SELECT data, valor, investido FROM historico ORDER BY data").toArray(),
       alertas: this.listarAlertas(),
       listas: this.listarListas(),
+      taxasAnuais: this.sql.exec("SELECT ativo, pct FROM custos_anuais ORDER BY ativo").toArray(),
     };
   }
 
@@ -1112,6 +1117,55 @@ export class Coordenador {
     await this.guardarLembretes(darfs);
     return { ...apuracao, darfs, isencaoDoMes: isencaoDoMes(apuracao, hoje),
       aviso: "Estimativa do Koiward a partir dos seus lançamentos. Confira antes de pagar qualquer DARF." };
+  }
+
+  /**
+   * Raio-X de taxas. `valores` traz o valor de hoje (em reais, calculado no aparelho) dos ativos
+   * que têm taxa anual declarada: "IVVB11:12000,VOO:8000". O motor não guarda preço.
+   */
+  async taxas(valores) {
+    const hoje = this.hojeBr(), avisos = [];
+    const lancamentos = this.listarLancamentos();
+    const ptax = await this.ptaxDas(lancamentos);
+    const pagas = taxasPagas(lancamentos, ptax, hoje);
+    if (pagas.semDolar.length) avisos.push(`Sem o dólar de alguma data de ${pagas.semDolar.join(", ")}: essas taxas ficaram de fora.`);
+    let rf = null;
+    try { rf = await this.rendaFixa(); } catch { avisos.push("Não consegui ler a renda fixa agora; a custódia do Tesouro ficou de fora."); }
+    const tesouro = custodiaTesouro(rf?.titulos ?? []);
+    // O valor do Tesouro vem da marcação na curva: se faltou índice lá, a custódia herda o aviso.
+    if (tesouro.anual > 0) for (const a of rf?.avisos ?? []) avisos.push("Renda fixa: " + a);
+    const valorDe = new Map();
+    for (const par of String(valores ?? "").split(",").slice(0, 200)) {
+      const [a, v] = par.split(":");
+      const ativo = String(a ?? "").trim().toUpperCase(), txt = String(v ?? "").trim();
+      if (!/^\d+(\.\d+)?$/.test(txt)) continue; // "IVVB11:" ou lixo: sem valor, não zero
+      const num = Number(txt);
+      if (ATIVO.test(ativo) && num < 1e13) valorDe.set(ativo, num);
+    }
+    const anuais = this.sql.exec("SELECT ativo, pct FROM custos_anuais ORDER BY ativo").toArray().map((c) => ({ ...c, valor: valorDe.get(c.ativo) ?? null }));
+    let cdiAnual = null;
+    try {
+      const desde = new Date(Date.parse(hoje) - 365 * DIA).toISOString().slice(0, 10);
+      cdiAnual = cdiAnualEntre((await this.indices(desde, hoje)).cdi ?? {}, desde, hoje);
+    } catch { /* sem CDI: projeção sem rendimento, com aviso */ }
+    if (cdiAnual == null) avisos.push("Sem o CDI agora: a projeção conta as taxas sem o rendimento que o dinheiro teria.");
+    const porAno = pagas.ultimos12.taxas + tesouro.anual;
+    const proj = projecaoTaxas({ porAno, percentuais: anuais.filter((c) => c.valor > 0).map((c) => ({ nome: c.ativo, valor: c.valor, pct: c.pct })), r: cdiAnual ?? 0, anos: 10 });
+    return { pagas, tesouro, anuais, cdiAnual, porAno: Math.round(porAno * 100) / 100, projecao: proj, avisos };
+  }
+
+  /** Taxa anual que a pessoa diz que um ETF ou fundo cobra (0 apaga). */
+  custoAnual(corpo) {
+    const ativo = String(corpo?.ativo ?? "").trim().toUpperCase(), pct = corpo?.pct;
+    if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
+    if (typeof pct !== "number" || !Number.isFinite(pct) || pct < 0 || pct > 5) throw erro(400, "a taxa anual vai de 0% a 5%");
+    if (pct === 0) this.sql.exec("DELETE FROM custos_anuais WHERE ativo = ?", ativo);
+    else {
+      const ja = this.sql.exec("SELECT 1 FROM custos_anuais WHERE ativo = ?", ativo).toArray().length;
+      if (!ja && this.sql.exec("SELECT COUNT(*) AS n FROM custos_anuais").one().n >= 200) throw erro(400, "limite de 200 taxas anuais");
+      this.sql.exec("INSERT INTO custos_anuais (ativo, pct) VALUES (?, ?) ON CONFLICT(ativo) DO UPDATE SET pct = excluded.pct", ativo, pct);
+    }
+    return { ok: true };
   }
 
   /** As datas que mexem com o dinheiro da pessoa nos próximos 120 dias, e o .ics para o celular. */

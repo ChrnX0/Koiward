@@ -107,6 +107,7 @@
         ...(d.alertas || []).map((a) => [a.ativo, a.lado === "acima" ? "passar de" : a.lado === "abaixo" ? "cair abaixo de" : a.lado, a.limite, a.armado ? "sim" : "não"])] },
       { nome: "Listas", arquivo: "listas", linhas: [["Lista", "Ativo"],
         ...(d.listas || []).flatMap((l) => ((l.itens || []).length ? l.itens : [""]).map((t) => [l.nome, t]))] },
+      { nome: "Taxas anuais", arquivo: "taxas-anuais", linhas: [["Ativo", "% ao ano"], ...(d.taxasAnuais || []).map((c) => [c.ativo, c.pct])] },
     ];
   }
 
