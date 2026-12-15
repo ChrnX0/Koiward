@@ -10,7 +10,11 @@
 (() => {
   const RE = /^\s*(R\$|US\$|\$)\s?([\d.]+)(,\d+)?\s*$/;
   const calmo = matchMedia("(prefers-reduced-motion: reduce)");
-  const st = () => (typeof ST !== "undefined" && ST ? ST : null); // ST é "let" do index.html: não fica em window
+  // O script do index.html fica dentro de um bloco { }: ST, MASC e KOIMARK não são globais.
+  // O que ele mostra para fora fica em window.TW (ST e MASC); a marca do koi eu copio da própria tela.
+  const st = () => (window.TW && window.TW.ST) || null;
+  const masc = (humor) => (window.TW && window.TW.MASC && window.TW.MASC[humor]) || "";
+  const marca = () => { const m = document.querySelector(".koimark"); return m ? m.outerHTML : ""; };
   const esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
   let ultimoPatrimonio = ""; // as telas redesenham o <main> inteiro, então guardo o texto, não o elemento
 
@@ -53,10 +57,11 @@
   }
 
   function sombra(lago) {
-    if (lago.querySelector(":scope > .sombra") || typeof KOIMARK === "undefined") return;
+    const koi = marca();
+    if (lago.querySelector(":scope > .sombra") || !koi) return;
     const s = document.createElement("span");
     s.className = "sombra"; s.setAttribute("aria-hidden", "true");
-    s.innerHTML = KOIMARK; // o mesmo koi da marca, só que como sombra na água
+    s.innerHTML = koi; // o mesmo koi da marca, só que como sombra na água
     lago.prepend(s);
   }
 
@@ -65,7 +70,8 @@
       partes(el);
       const lago = el.closest(".homegrid > div");
       if (!lago) return;
-      if (!lago.classList.contains("lago")) { lago.classList.add("lago"); sombra(lago); contar(el); }
+      if (!lago.classList.contains("lago")) { lago.classList.add("lago"); contar(el); }
+      sombra(lago);
       const txt = el.dataset.vtxt;
       // só no modo real: na demonstração o preço anda sem redesenhar a tela, e a onda pareceria resposta a um toque
       const real = st() ? !!st().real : true;
@@ -96,7 +102,7 @@
         for (let x = -100; x < 700; x += 100) d += ` Q${x + 25} ${y - a} ${x + 50} ${y} T${x + 100} ${y}`;
         return d;
       };
-      const koi = typeof MASC !== "undefined" ? MASC.pensando : "";
+      const koi = masc("pensando");
       const w = document.createElement("div");
       w.className = "lagoa"; w.setAttribute("aria-hidden", "true");
       w.innerHTML = `<svg viewBox="0 0 400 120" preserveAspectRatio="xMidYMid slice"><g class="ondas o1"><path d="${onda(54, 7)}"/></g><g class="ondas o2"><path d="${onda(76, 5)}"/></g><g class="ondas o3"><path d="${onda(96, 4)}"/></g></svg><span class="lagoa-koi">${koi}</span>`;
