@@ -20,34 +20,47 @@ mkdirSync(saida, { recursive: true });
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- navegador ----------
+// O Edge sem janela às vezes para de responder (nenhuma CPU, nenhuma resposta) no meio de uma cena.
+// Quando isso acontece, o navegador é aberto de novo e a cena roda mais uma vez, do zero.
 const PORTA_CDP = 9333;
-const perfil = mkdtempSync(join(tmpdir(), "palco-edge-"));
-const nav = spawn(navegador, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
-  `--remote-debugging-port=${PORTA_CDP}`, `--user-data-dir=${perfil}`, "about:blank"], { stdio: "ignore" });
-let alvo = null;
-for (let i = 0; i < 50 && !alvo; i++) {
-  await espera(200);
-  try { alvo = (await (await fetch(`http://127.0.0.1:${PORTA_CDP}/json/list`)).json()).find((t) => t.type === "page"); } catch { /* ainda abrindo */ }
-}
-if (!alvo) throw new Error("o navegador não abriu a porta de depuração");
-const ws = new WebSocket(alvo.webSocketDebuggerUrl);
-await new Promise((ok, falha) => { ws.onopen = ok; ws.onerror = falha; });
-let nId = 0;
+let nav = null, ws = null, perfil = null, nId = 0;
 const pendentes = new Map();
 const dialogos = [];
-ws.onmessage = (m) => {
-  const d = JSON.parse(m.data);
-  // Uma janela do navegador (alert/confirm) trava a página: registra e fecha, para a cena falhar em vez de travar.
-  if (d.method === "Page.javascriptDialogOpening") { dialogos.push(d.params.message); ws.send(JSON.stringify({ id: ++nId, method: "Page.handleJavaScriptDialog", params: { accept: false } })); return; }
-  if (d.id && pendentes.has(d.id)) { const p = pendentes.get(d.id); pendentes.delete(d.id); clearTimeout(p.relogio); d.error ? p.falha(new Error(d.error.message)) : p.ok(d.result); }
-};
 const cdp = (method, params = {}) => new Promise((ok, falha) => {
   const id = ++nId;
   const relogio = setTimeout(() => { pendentes.delete(id); falha(new Error(method + " sem resposta em 20 s")); }, 20000);
   pendentes.set(id, { ok, falha, relogio }); ws.send(JSON.stringify({ id, method, params }));
 });
-await cdp("Page.enable"); await cdp("Runtime.enable");
-await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "window.__erros=[];addEventListener('error',e=>window.__erros.push(e.message));addEventListener('unhandledrejection',e=>window.__erros.push(String(e.reason)))" });
+async function abrirNavegador() {
+  perfil = mkdtempSync(join(tmpdir(), "palco-edge-"));
+  nav = spawn(navegador, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+    `--remote-debugging-port=${PORTA_CDP}`, `--user-data-dir=${perfil}`, "about:blank"], { stdio: "ignore" });
+  let alvo = null;
+  for (let i = 0; i < 50 && !alvo; i++) {
+    await espera(200);
+    try { alvo = (await (await fetch(`http://127.0.0.1:${PORTA_CDP}/json/list`)).json()).find((t) => t.type === "page"); } catch { /* ainda abrindo */ }
+  }
+  if (!alvo) throw new Error("o navegador não abriu a porta de depuração");
+  ws = new WebSocket(alvo.webSocketDebuggerUrl);
+  await new Promise((ok, falha) => { ws.onopen = ok; ws.onerror = falha; });
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    // Uma janela do navegador (alert/confirm) trava a página: registra e fecha, para a cena falhar em vez de travar.
+    if (d.method === "Page.javascriptDialogOpening") { dialogos.push(d.params.message); ws.send(JSON.stringify({ id: ++nId, method: "Page.handleJavaScriptDialog", params: { accept: false } })); return; }
+    if (d.id && pendentes.has(d.id)) { const p = pendentes.get(d.id); pendentes.delete(d.id); clearTimeout(p.relogio); d.error ? p.falha(new Error(d.error.message)) : p.ok(d.result); }
+  };
+  await cdp("Page.enable"); await cdp("Runtime.enable");
+  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "window.__erros=[];addEventListener('error',e=>window.__erros.push(e.message));addEventListener('unhandledrejection',e=>window.__erros.push(String(e.reason)))" });
+}
+async function fecharNavegador() {
+  for (const [, x] of pendentes) clearTimeout(x.relogio);
+  pendentes.clear();
+  try { ws.close(); } catch { /* já fechado */ }
+  try { nav.kill(); } catch { /* já saiu */ }
+  await espera(800);
+  try { rmSync(perfil, { recursive: true, force: true }); } catch { /* o Edge às vezes segura o perfil por um instante */ }
+}
+await abrirNavegador();
 
 const p = {
   async ir(url, { largura, altura, celular }) {
@@ -102,7 +115,9 @@ Emolumentos 0,25`;
 const CENAS = [
   ["01-lancar-abre", async () => { await abrirFolha("lanc"); }],
   ["02-lancar-digitando-petro", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); conferir((await texto(".kw-ac:not([hidden]) .kw-op .tk")).startsWith("PETR4"), "digitar 'petro' sugere PETR4 primeiro"); }],
-  ["03-lancar-escolheu-petr4", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); await p.tecla("Enter"); await espera(700);
+  ["03-lancar-escolheu-petr4", async () => { await abrirFolha("lanc"); await focar("#ftk"); await p.escrever("petro"); await p.tecla("Enter");
+    // a cotação chega pela rede do palco: espera até 3 s
+    await p.js("for(let i=0;i<30&&document.getElementById('fp')?.value!=='38,55';i++)await new Promise(r=>setTimeout(r,100))");
     conferir(await valor("#ftk") === "PETR4", "Enter escolhe PETR4"); conferir(await valor("#fp") === "38,55", "preço vem da cotação (38,55)"); await espera(300);
     conferir(await p.js("return document.activeElement?.id") === "fq", "o cursor pula para a quantidade"); }],
   ["04-lancar-frase", async () => { await abrirFolha("lanc"); await focar("#nl"); await p.escrever("comprei 100 itub4 a 30,10 ontem"); await espera(400);
@@ -144,6 +159,31 @@ const CENAS = [
     await p.escrever("Viagem"); await p.tecla("Enter"); await p.escrever("20.000"); await p.tecla("Enter"); await p.tecla("Enter"); await p.escrever("500"); await p.tecla("Enter"); await p.tecla("Enter"); await espera(1200);
     const t = await p.js("return document.getElementById('toast')?.textContent||''");
     conferir(t.includes("Meta criada"), "Enter vai de campo em campo e cria a meta (" + t + ")"); }],
+  ["15-venda-simulada", async () => { await abrirFolha("lanc", "WEGE3"); await espera(700);
+    await p.js(`document.querySelector('[data-tp="v"]').click()`); await focar("#fq"); await p.escrever("20"); await espera(1800);
+    const t = await p.js("return document.getElementById('prev-ir')?.textContent||''");
+    conferir(t.includes("Sobra para você"), "a prévia da venda vem do motor (" + t.slice(0, 60) + ")");
+    conferir(!(await p.js("return document.getElementById('prev')?.textContent||''")).includes("14.300"), "a prévia não usa as vendas de exemplo"); }],
+  ["16-alerta-honesto", async () => { await abrirFolha("newalert", "PETR4"); await espera(600);
+    conferir(await p.js("return [...document.querySelectorAll('#alk .chip')].filter(c=>c.offsetParent).length") === 2, "só os dois tipos de alerta que o motor guarda");
+    conferir(await p.js("return !document.getElementById('alu').closest('.sw').offsetParent && !document.getElementById('alm').offsetParent"), "Urgente e Motivo não aparecem");
+    conferir((await p.js("return document.getElementById('alp')?.textContent||''")).includes("confere a cada 15 minutos"), "a prévia diz o que o alerta faz de verdade"); }],
+  ["17-primeiro-uso", async () => { await espera(800);
+    const t0 = await p.js("return document.getElementById('main')?.textContent||document.body.textContent");
+    conferir(t0.includes("Colar a chave") && !t0.includes("Alpaca"), "primeiro uso: chave da brapi de verdade, sem fonte de exemplo");
+    const prox = () => p.js("document.querySelector('.obnav .btn.pri').click();await new Promise(r=>setTimeout(r,400))");
+    await prox(); await focar("#obq"); await p.escrever("petro"); await espera(400);
+    await p.js("document.querySelector('[data-pick=PETR4]').click()"); await prox();
+    await p.js("document.querySelector('[data-have=PETR4]').click();await new Promise(r=>setTimeout(r,300))");
+    conferir(await valor("[data-hp=PETR4]") === "", "o preço médio começa vazio (não usa o de hoje)");
+    await focar("[data-hq=PETR4]"); await p.escrever("100"); await focar("[data-hp=PETR4]"); await p.escrever("30,00");
+    await p.js("const d=document.getElementById('obdesde');d.value='2025-03';d.dispatchEvent(new Event('input',{bubbles:true}))"); await prox();
+    conferir((await p.js("return document.body.textContent")).includes("PETR4 ficar abaixo de R$ 27,00"), "o alerta sugerido é um preço que o motor guarda");
+    await prox(); await p.js("document.querySelector('[data-obdone]').click()"); await espera(2500);
+    const toastT = await p.js("return document.getElementById('toast')?.textContent||''");
+    conferir(toastT.includes("1 posição lançada") && toastT.includes("1 alerta ligado"), "concluir lança a posição e liga o alerta (" + toastT + ")");
+    const l = await p.js("const r=await KoiwardApi.api('GET','/api/lancamentos');return JSON.stringify(r.lancamentos.map(x=>[x.ativo,x.data,x.preco]))");
+    conferir(l.includes('["PETR4","2025-03-01",30]'), "a posição entra com o mês e o preço médio que a pessoa disse (" + l + ")"); }, { vazio: true }],
   ["12-atalhos", async () => { await p.js("document.activeElement&&document.activeElement.blur()"); await p.tecla("?"); await espera(400);
     conferir((await p.js("return document.getElementById('shp')?.textContent||''")).includes("Atalhos de teclado"), "? mostra os atalhos"); }, { soComputador: true }],
 ];
@@ -155,21 +195,31 @@ for (const [nome, passos, op = {}] of CENAS) {
   if (so && !nome.includes(so)) continue;
   for (const [tam, medida] of TAMANHOS) {
     if (op.soComputador && tam === "cel") continue;
-    const palco = criarPalco();
-    await semear(palco);
-    const srv = await servir(palco, ++porta);
-    try {
-      dialogos.length = 0;
-      await p.ir(`http://127.0.0.1:${porta}/#inicio`, medida);
-      if (testar) console.log(`# ${nome} (${tam})`);
-      await passos();
-      conferir(!dialogos.length, "nenhuma janela do navegador apareceu" + (dialogos.length ? ": " + dialogos.join(" | ") : ""));
-      await p.foto(`${nome}-${tam}`);
-    } catch (e) { console.log(`FALHOU: ${nome} (${tam}) quebrou: ${e.message}`); falhas++; }
-    srv.close();
+    for (let tentativa = 1; tentativa <= 2; tentativa++) {
+      const palco = criarPalco();
+      if (!op.vazio) await semear(palco);
+      const srv = await servir(palco, ++porta);
+      const antes = falhas;
+      let travou = false;
+      try {
+        dialogos.length = 0;
+        await p.ir(`http://127.0.0.1:${porta}/#inicio`, medida);
+        if (testar) console.log(`# ${nome} (${tam})` + (tentativa > 1 ? " de novo, com o navegador aberto outra vez" : ""));
+        await passos();
+        conferir(!dialogos.length, "nenhuma janela do navegador apareceu" + (dialogos.length ? ": " + dialogos.join(" | ") : ""));
+        await p.foto(`${nome}-${tam}`);
+      } catch (e) {
+        travou = /sem resposta/.test(e.message) && tentativa === 1;
+        if (!travou) { console.log(`FALHOU: ${nome} (${tam}) quebrou: ${e.message}`); falhas++; }
+      }
+      srv.close();
+      if (!travou) break;
+      console.log(`# o navegador parou de responder em ${nome} (${tam}); abrindo de novo`);
+      falhas = antes;
+      await fecharNavegador(); await abrirNavegador();
+    }
   }
 }
-ws.close(); nav.kill();
-try { rmSync(perfil, { recursive: true, force: true }); } catch { /* o Edge às vezes segura o perfil por um instante */ }
+await fecharNavegador();
 console.log(testar ? (falhas ? `${falhas} falha(s)` : "tudo certo") : "fotos em " + saida);
 process.exit(falhas ? 1 : 0);

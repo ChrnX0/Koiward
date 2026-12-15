@@ -207,6 +207,8 @@ export class Coordenador {
     if (metodo === "POST" && p === "/api/fontes/testar") return this.testarFonte(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/fontes\/([a-z0-9-]{1,60})$/))) return this.tirarFonte(m[1]);
     if (metodo === "POST" && p === "/api/ia") return this.salvarIA(corpo);
+    if (metodo === "GET" && p === "/api/ia") return this.estadoIA();
+    if (metodo === "DELETE" && p === "/api/ia") return this.tirarIA();
     if (metodo === "GET" && p === "/api/alertas") return { alertas: this.listarAlertas() };
     if (metodo === "POST" && p === "/api/alertas") return this.criarAlerta(corpo);
     if (metodo === "DELETE" && (m = p.match(/^\/api\/alertas\/([^/]+)$/))) { this.motor().alertas.apagar(decodeURIComponent(m[1])); return { ok: true }; }
@@ -370,11 +372,27 @@ export class Coordenador {
   }
 
   async salvarIA({ provedor, modelo, chave } = {}) {
+    if (this.concessao) throw erro(403, "a chave de IA só é trocada pelo próprio app");
     if (provedor !== "anthropic" && !PROVEDORES_COMPATIVEIS[provedor]) throw erro(400, "provedor não aceito");
-    if (!modelo || !chave) throw erro(400, "modelo e chave obrigatórios");
-    const cifrada = await cifrar(String(chave), { segredoDoWorker: this.env.SEGREDO_COFRE, uid: this.uid, contexto: "ia" });
+    const k = String(chave ?? "").trim();
+    if (!modelo || !k) throw erro(400, "modelo e chave obrigatórios");
+    if (!/^[A-Za-z0-9._:\/-]{1,80}$/.test(String(modelo))) throw erro(400, "nome de modelo inválido");
+    if (k.length > 400 || /\s/.test(k)) throw erro(400, "chave inválida");
+    const cifrada = await cifrar(k, { segredoDoWorker: this.env.SEGREDO_COFRE, uid: this.uid, contexto: "ia" });
     this.sql.exec("INSERT INTO ia_pessoa (id, provedor, modelo, chave) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET provedor = excluded.provedor, modelo = excluded.modelo, chave = excluded.chave",
       provedor, String(modelo), cifrada);
+    return { ok: true };
+  }
+
+  /** Qual IA a pessoa ligou, sem a chave (ela nunca volta para a tela). */
+  estadoIA() {
+    const l = this.sql.exec("SELECT provedor, modelo FROM ia_pessoa WHERE id = 1").toArray()[0];
+    return { ia: l ? { provedor: l.provedor, modelo: l.modelo } : null, reserva: !!(this.env.AI && this.env.MODELO_RESERVA) };
+  }
+
+  tirarIA() {
+    if (this.concessao) throw erro(403, "a chave de IA só é tirada pelo próprio app");
+    this.sql.exec("DELETE FROM ia_pessoa WHERE id = 1");
     return { ok: true };
   }
 
@@ -1498,7 +1516,8 @@ export class Coordenador {
   async simular(corpo) {
     const ativo = String(corpo?.ativo ?? "").trim().toUpperCase();
     if (!ATIVO.test(ativo)) throw erro(400, "ativo inválido");
-    const hoje = this.hojeBr();
+    // A folha Lançar manda a data escolhida (uma venda de ontem cai no mês de ontem); sem data ou no futuro, vale hoje.
+    const hoje = /^\d{4}-\d{2}-\d{2}$/.test(String(corpo?.data ?? "")) && String(corpo.data) <= this.hojeBr() ? String(corpo.data) : this.hojeBr();
     const lancamentos = this.listarLancamentos();
     const venda = { ativo, quantidade: Number(corpo.quantidade), preco: Number(corpo.preco), taxas: corpo.taxas == null ? 0 : Number(corpo.taxas), data: hoje };
     const ptax = await this.ptaxDas([...lancamentos, { moeda: lancamentos.find((l) => l.ativo === ativo)?.moeda ?? "BRL", data: hoje }]);
