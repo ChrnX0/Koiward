@@ -29,7 +29,7 @@ import { fluxosDosLancamentos, ptaxDe, comparar, twr, periodos, tir, twrAnual, d
 import { simularVenda } from "../motor/simular-venda.js";
 import { taxasPagas, custodiaTesouro, projecao as projecaoTaxas } from "../motor/taxas.js";
 import { montarCalendario, ics as calendarioIcs } from "../motor/calendario.js";
-import { TABELAS_GUARDIAO, novoCodigo, hashCodigo, limparNome, VALIDADE_CONVITE, MAX_GUARDIOES, MAX_ACOMPANHA, MAX_TENTATIVAS } from "./guardiao.js";
+import { TABELAS_GUARDIAO, novoCodigo, hashCodigo, limparNome, VALIDADE_CONVITE, MAX_GUARDIOES, MAX_ACOMPANHA, PRAZO_LIBERAR, GUARDA_ENCERRADOS } from "./guardiao.js";
 import { assinaturaDaFerramenta, hostPermitido, listaDeDominios, mascarar } from "../motor/seguranca-mcp.js";
 
 const SEG = 1000;
@@ -92,6 +92,7 @@ export class Coordenador {
       catch { this.sql.exec(`ALTER TABLE ${t} ADD COLUMN carteira TEXT NOT NULL DEFAULT 'principal'`); } // só falta em banco antigo
     }
     this.sql.exec(TABELAS_GUARDIAO);
+    this.retratos = new Map(); // guardião -> { ate, dados }: leitura repetida em minutos não refaz a conta
     // Notas (a razão de cada compra ou venda) ganharam revisão: "continua valendo" ou "mudou".
     // Coluna a coluna: se uma migração parar no meio, a próxima abertura completa o que faltou.
     for (const [col, def] of [["estado", "TEXT NOT NULL DEFAULT 'ativa'"], ["revista", "TEXT"], ["tipo", "TEXT"], ["lancamento", "INTEGER"]]) {
@@ -101,6 +102,7 @@ export class Coordenador {
     // LCD e LH passaram a ser isentas por padrão em 15/12/2026; corrige as cadastradas antes disso.
     this.sql.exec("UPDATE renda_fixa SET isento = 1 WHERE tipo IN ('lcd', 'lh') AND isento = 0 AND criada < ?", Date.UTC(2026, 11, 15, 6));
     this.uid = this.sql.exec("SELECT uid FROM dono").toArray()[0]?.uid ?? null;
+    this.limparGuardioes();
     this.pedidos = new PedidosPendentes(this.sql);
   }
 
@@ -178,7 +180,7 @@ export class Coordenador {
     try {
       const url = new URL(request.url);
       // Cofre apagado (ou que nunca existiu) não renasce porque alguém tentou ler como guardião.
-      if (this.uid === null && /^\/interno\/guardiao\/(aceitar|leitura|sair)$/.test(url.pathname)) return Response.json({ erro: "não encontrado" }, { status: 404 });
+      if (this.uid === null && /^\/interno\/guardiao\/(aceitar|leitura|sair|esquecer-dona)$/.test(url.pathname.replace(/\/+$/, ""))) return Response.json({ erro: "não encontrado" }, { status: 404 });
       this.conferirDono(request.headers.get("x-koiward-uid"));
       const corpo = ["POST", "PUT", "PATCH", "DELETE"].includes(request.method) ? await lerJson(request) : null;
       // Pedido do MCP com token OAuth: a concessão precisa existir (a pessoa pode ter revogado).
@@ -270,7 +272,11 @@ export class Coordenador {
     if (metodo === "POST" && p === "/interno/guardiao/aceitar") return this.aceitarGuardiao(corpo);
     if (metodo === "POST" && p === "/interno/guardiao/leitura") return this.leituraGuardiao(corpo);
     if (metodo === "POST" && p === "/interno/guardiao/sair") return this.sairGuardiao(corpo);
-    if (metodo === "POST" && p === "/interno/guardiao/tentativa") return this.tentativaGuardiao();
+    if (metodo === "POST" && p === "/interno/guardiao/vaga") {
+      if (this.sql.exec("SELECT COUNT(*) AS n FROM acompanho").one().n >= MAX_ACOMPANHA) throw erro(400, `até ${MAX_ACOMPANHA} carteiras acompanhadas`);
+      return { ok: true };
+    }
+    if (metodo === "POST" && p === "/interno/guardiao/esquecer-dona") { this.sql.exec("DELETE FROM acompanho WHERE dono_uid = ?", String(corpo?.dono)); return { ok: true }; }
     if (metodo === "POST" && p === "/interno/guardiao/acompanhar") return this.acompanhar(corpo);
     if (metodo === "POST" && p === "/interno/guardiao/lista") return { lista: this.sql.exec("SELECT id, dono_uid AS dono, nome_dono AS nomeDono, desde FROM acompanho ORDER BY id").toArray() };
     if (metodo === "POST" && p === "/interno/guardiao/esquecer") {
@@ -569,6 +575,8 @@ export class Coordenador {
       listas: this.listarListas(),
       taxasAnuais: this.sql.exec("SELECT ativo, pct FROM custos_anuais ORDER BY ativo").toArray(),
       notas: this.listarNotas(),
+      guardioes: this.listarGuardioes().map((g) => ({ nome: g.nome, email: g.email, estado: g.estado, liberado: g.liberado, ultimoAcesso: g.ultimoAcesso, encerrado: g.encerrado })),
+      acompanho: this.sql.exec("SELECT nome_dono AS nomeDono, desde FROM acompanho ORDER BY id").toArray(),
     };
   }
 
@@ -591,17 +599,31 @@ export class Coordenador {
     this.sql.exec("UPDATE guardioes SET estado = 'encerrado', encerrado = ?, encerrado_por = 'prazo' WHERE estado = 'convidado' AND expira < ?", agora, agora);
     const ativos = this.sql.exec("SELECT COUNT(*) AS n FROM guardioes WHERE estado IN ('convidado', 'aceito', 'liberado')").one().n;
     if (ativos >= MAX_GUARDIOES) throw erro(400, `até ${MAX_GUARDIOES} pessoas por carteira, contando convites em aberto`);
-    const codigo = novoCodigo(), hash = await hashCodigo(codigo, this.env.SEGREDO_COFRE), expira = agora + VALIDADE_CONVITE;
-    await this.compartilhadoGuardiao("registrar", { hash, dono: this.uid, expira });
-    this.sql.exec("INSERT INTO guardioes (codigo_hash, nome_dono, estado, criado, expira) VALUES (?, ?, 'convidado', ?, ?)", hash, nome, agora, expira);
+    // A linha entra antes de qualquer espera: dois pedidos juntos não passam os dois pela contagem.
+    const codigo = novoCodigo(), expira = agora + VALIDADE_CONVITE;
+    this.sql.exec("INSERT INTO guardioes (nome_dono, estado, criado, expira) VALUES (?, 'convidado', ?, ?)", nome, agora, expira);
+    const id = this.sql.exec("SELECT last_insert_rowid() AS id").one().id;
+    try {
+      const hash = await hashCodigo(codigo, this.env.SEGREDO_COFRE);
+      this.sql.exec("UPDATE guardioes SET codigo_hash = ? WHERE id = ?", hash, id);
+      await this.compartilhadoGuardiao("registrar", { hash, dono: this.uid, expira });
+    } catch (e) { this.sql.exec("DELETE FROM guardioes WHERE id = ?", id); throw e; }
     return { ok: true, codigo, expira: new Date(expira).toISOString() };
+  }
+
+  /** Prazos: aceito sem liberar por 7 dias encerra; encerrado some depois de 30 dias, com nome e e-mail. Roda a cada abertura do cofre. */
+  limparGuardioes() {
+    const agora = this.agora();
+    this.sql.exec("UPDATE guardioes SET estado = 'encerrado', encerrado = ?, encerrado_por = 'prazo' WHERE estado = 'aceito' AND aceito < ?", agora, agora - PRAZO_LIBERAR);
+    this.sql.exec("DELETE FROM guardioes WHERE (estado = 'encerrado' AND encerrado < ?) OR (estado = 'convidado' AND expira < ?)", agora - GUARDA_ENCERRADOS, agora - 7 * 24 * 3600000);
   }
 
   listarGuardioes() {
     const agora = this.agora();
-    // Encerrados ficam 30 dias na lista (para a dona ver o que aconteceu) e depois somem, com nome e e-mail.
-    this.sql.exec("DELETE FROM guardioes WHERE (estado = 'encerrado' AND encerrado < ?) OR (estado = 'convidado' AND expira < ?)", agora - 30 * 24 * 3600000, agora - 7 * 24 * 3600000);
-    return this.sql.exec("SELECT id, nome_dono, estado, guardiao_nome, guardiao_email, criado, expira, aceito, liberado, ultimo_acesso, encerrado, encerrado_por FROM guardioes WHERE estado != 'encerrado' OR encerrado > ? ORDER BY id DESC LIMIT 20", agora - 30 * 24 * 3600000)
+    this.limparGuardioes();
+    // Quem ainda pode ler aparece sempre; o resto, só os 20 mais novos.
+    return this.sql.exec(`SELECT id, nome_dono, estado, guardiao_nome, guardiao_email, criado, expira, aceito, liberado, ultimo_acesso, encerrado, encerrado_por FROM guardioes
+      WHERE estado IN ('aceito', 'liberado') OR id IN (SELECT id FROM guardioes WHERE estado NOT IN ('aceito', 'liberado') ORDER BY id DESC LIMIT 20) ORDER BY id DESC`)
       .toArray().map((g) => ({
         id: g.id, estado: g.estado === "convidado" && g.expira < agora ? "expirou" : g.estado, nomeDono: g.nome_dono,
         nome: g.guardiao_nome, email: g.guardiao_email, criado: g.criado, expira: g.expira, aceito: g.aceito,
@@ -622,6 +644,7 @@ export class Coordenador {
     if (!g) throw erro(404, "não encontrado");
     if (g.estado === "encerrado") return { ok: true };
     this.sql.exec("UPDATE guardioes SET estado = 'encerrado', encerrado = ?, encerrado_por = ?, codigo_hash = NULL WHERE id = ?", this.agora(), por, id);
+    this.retratos.clear();
     if (g.estado === "convidado" && g.codigo_hash) await this.compartilhadoGuardiao("apagar", { hash: g.codigo_hash }).catch(() => {}); // expira sozinho em 48 h
     return { ok: true };
   }
@@ -643,36 +666,37 @@ export class Coordenador {
     const g = this.sql.exec("SELECT id, nome_dono, estado, liberado FROM guardioes WHERE guardiao_uid = ? AND estado IN ('aceito', 'liberado')", String(guardiaoUid)).toArray()[0];
     if (!g) return { estado: "encerrado" };
     if (g.estado === "aceito") return { estado: "aguardando", nomeDono: g.nome_dono };
-    this.sql.exec("UPDATE guardioes SET ultimo_acesso = ? WHERE id = ?", this.agora(), g.id);
+    const agora = this.agora();
+    this.sql.exec("UPDATE guardioes SET ultimo_acesso = ? WHERE id = ?", agora, g.id);
+    const guardado = this.retratos.get(guardiaoUid);
+    if (guardado && guardado.ate > agora) return guardado.dados;
+    // Tudo o que é síncrono antes da única espera (o dólar dos DARFs); depois, confere de novo se ainda vale.
     const hoje = this.hojeBr(), avisos = [];
     const foto = this.sql.exec("SELECT data, valor FROM historico ORDER BY data DESC LIMIT 1").toArray()[0] ?? null;
+    const posicoes = this.listarPosicoes().map((p) => ({ ativo: p.ativo, quantidade: p.quantidade }));
+    // Da renda fixa, só o tipo e o vencimento: o nome é texto livre da dona.
+    const rendaFixa = this.sql.exec("SELECT tipo, vencimento FROM renda_fixa WHERE vencimento IS NOT NULL AND vencimento >= ? ORDER BY vencimento LIMIT 10", hoje).toArray()
+      .map((r) => ({ tipo: TIPOS_RF[r.tipo] ?? "Renda fixa", vencimento: r.vencimento }));
+    const lancamentos = this.listarLancamentos(), pagos = this.darfsPagos(), classes = this.classesSalvas();
     let darfs = null;
     try {
-      const lancamentos = this.listarLancamentos();
-      const apuracao = apurarIR(lancamentos, { classes: this.classesSalvas(), ptax: await this.ptaxDas(lancamentos) });
-      darfs = darfsPendentes(apuracao, this.darfsPagos(), hoje).map((d) => ({ mes: d.mes, valor: d.valor, vence: d.vence, vencido: d.vencido, oQue: d.oQue }));
+      const apuracao = apurarIR(lancamentos, { classes, ptax: await this.ptaxDas(lancamentos) });
+      darfs = darfsPendentes(apuracao, pagos, hoje).map((d) => ({ mes: d.mes, valor: d.valor, vence: d.vence, vencido: d.vencido, oQue: d.oQue }));
     } catch { avisos.push("Não consegui calcular os DARFs agora."); }
-    return {
-      estado: "liberado", nomeDono: g.nome_dono, desde: g.liberado, lidoEm: this.agora(),
-      posicoes: this.listarPosicoes().map((p) => ({ ativo: p.ativo, quantidade: p.quantidade })),
-      foto, darfs,
-      rendaFixa: this.sql.exec("SELECT nome, vencimento FROM renda_fixa WHERE vencimento IS NOT NULL AND vencimento >= ? ORDER BY vencimento LIMIT 10", hoje).toArray(),
-      avisos,
-    };
+    const ainda = this.sql.exec("SELECT 1 FROM guardioes WHERE id = ? AND estado = 'liberado' AND guardiao_uid = ?", g.id, String(guardiaoUid)).toArray().length;
+    if (!ainda) return { estado: "encerrado" };
+    const dados = { estado: "liberado", nomeDono: g.nome_dono, desde: g.liberado, lidoEm: agora, posicoes, foto, darfs, rendaFixa, avisos };
+    this.retratos.set(guardiaoUid, { ate: agora + 5 * 60 * 1000, dados });
+    return dados;
   }
 
   /** Interno: a pessoa de confiança deixa de acompanhar. */
-  sairGuardiao({ guardiaoUid } = {}) {
-    this.sql.exec("UPDATE guardioes SET estado = 'encerrado', encerrado = ?, encerrado_por = 'guardiao' WHERE guardiao_uid = ? AND estado IN ('aceito', 'liberado')", this.agora(), String(guardiaoUid));
-    return { ok: true };
-  }
-
-  /** Interno, no cofre de quem acompanha: limita códigos errados por hora. */
-  tentativaGuardiao() {
-    const agora = this.agora();
-    this.sql.exec("DELETE FROM tentativas_guardiao WHERE ts < ?", agora - 3600000);
-    if (this.sql.exec("SELECT COUNT(*) AS n FROM tentativas_guardiao").one().n >= MAX_TENTATIVAS) throw erro(429, "muitas tentativas; tente de novo em uma hora");
-    this.sql.exec("INSERT INTO tentativas_guardiao (ts) VALUES (?)", agora);
+  sairGuardiao({ guardiaoUid, apagou } = {}) {
+    const uid = String(guardiaoUid);
+    this.sql.exec("UPDATE guardioes SET estado = 'encerrado', encerrado = ?, encerrado_por = 'guardiao' WHERE guardiao_uid = ? AND estado IN ('aceito', 'liberado')", this.agora(), uid);
+    // Conta apagada: some também quem era, aqui no cofre da dona.
+    if (apagou) this.sql.exec("UPDATE guardioes SET guardiao_uid = NULL, guardiao_nome = 'Conta apagada', guardiao_email = NULL WHERE guardiao_uid = ?", uid);
+    this.retratos.delete(uid);
     return { ok: true };
   }
 
@@ -1826,7 +1850,12 @@ export class Coordenador {
     for (const a of this.sql.exec("SELECT dono_uid FROM acompanho").toArray()) {
       const ns = this.env.COORDENADOR;
       if (ns) await ns.get(ns.idFromName(a.dono_uid)).fetch(new Request("https://interno/interno/guardiao/sair", {
-        method: "POST", headers: { "x-koiward-uid": a.dono_uid, "content-type": "application/json" }, body: JSON.stringify({ guardiaoUid: uid }) })).catch(() => {});
+        method: "POST", headers: { "x-koiward-uid": a.dono_uid, "content-type": "application/json" }, body: JSON.stringify({ guardiaoUid: uid, apagou: true }) })).catch(() => {});
+    }
+    for (const g of this.sql.exec("SELECT guardiao_uid FROM guardioes WHERE estado IN ('aceito', 'liberado') AND guardiao_uid IS NOT NULL").toArray()) {
+      const ns = this.env.COORDENADOR;
+      if (ns) await ns.get(ns.idFromName(g.guardiao_uid)).fetch(new Request("https://interno/interno/guardiao/esquecer-dona", {
+        method: "POST", headers: { "x-koiward-uid": g.guardiao_uid, "content-type": "application/json" }, body: JSON.stringify({ dono: uid }) })).catch(() => {});
     }
     await this.ctx.storage.deleteAlarm?.();
     if (typeof this.ctx.storage.deleteAll === "function") await this.ctx.storage.deleteAll();

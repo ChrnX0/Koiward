@@ -39,20 +39,31 @@ export class Compartilhado {
     // Índice do modo guardião: hash do código do convite -> quem convidou (ver guardiao.js).
     // Só o Worker e os Coordenadores chegam aqui; nenhuma rota de fora leva a este objeto.
     this.sql.exec("CREATE TABLE IF NOT EXISTS guardiao_indice (hash TEXT PRIMARY KEY, dono TEXT NOT NULL, expira INTEGER NOT NULL)");
+    // Tentativas de código: aqui, e não no cofre de cada pessoa, para apagar a conta não zerar a conta.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS guardiao_tentativas (uid TEXT NOT NULL, ts INTEGER NOT NULL, falhou INTEGER NOT NULL)");
     this.buscando = null; // pedidos que chegam juntos esperam a mesma busca
     this.buscandoSerie = {};
   }
 
-  indiceGuardiao(acao, { hash, dono, expira } = {}) {
+  indiceGuardiao(acao, { hash, dono, expira, uid } = {}) {
     if (!/^[0-9a-f]{64}$/.test(String(hash))) return { erro: "hash inválido" };
     const agora = this.agora();
     this.sql.exec("DELETE FROM guardiao_indice WHERE expira < ?", agora);
+    if (acao === "tentar") {
+      // Limite por pessoa (10 por hora) e de erros somando todo mundo (1.000 por hora).
+      this.sql.exec("DELETE FROM guardiao_tentativas WHERE ts < ?", agora - 3600000);
+      if (typeof uid !== "string" || !uid) return { erro: "sem pessoa" };
+      if (this.sql.exec("SELECT COUNT(*) AS n FROM guardiao_tentativas WHERE uid = ?", uid).one().n >= 10
+        || this.sql.exec("SELECT COUNT(*) AS n FROM guardiao_tentativas WHERE falhou = 1").one().n >= 1000) return { limite: true };
+      const achado = this.sql.exec("SELECT dono FROM guardiao_indice WHERE hash = ?", hash).toArray()[0]?.dono ?? null;
+      this.sql.exec("INSERT INTO guardiao_tentativas (uid, ts, falhou) VALUES (?, ?, ?)", uid, agora, achado ? 0 : 1);
+      return { dono: achado };
+    }
     if (acao === "registrar") {
       if (typeof dono !== "string" || !dono || !(expira > agora)) return { erro: "convite inválido" };
       this.sql.exec("INSERT OR REPLACE INTO guardiao_indice (hash, dono, expira) VALUES (?, ?, ?)", hash, dono, expira);
       return { ok: true };
     }
-    if (acao === "achar") return { dono: this.sql.exec("SELECT dono FROM guardiao_indice WHERE hash = ?", hash).toArray()[0]?.dono ?? null };
     if (acao === "apagar") { this.sql.exec("DELETE FROM guardiao_indice WHERE hash = ?", hash); return { ok: true }; }
     return { erro: "ação desconhecida" };
   }

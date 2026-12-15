@@ -89,6 +89,7 @@
 
   /** As tabelas do Koiward a partir da resposta do motor (GET /api/exportar). */
   function tabelas(d) {
+    const dia = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : "");
     const nomeCart = Object.fromEntries((d.carteiras || []).map((c) => [c.id, c.nome]));
     return [
       { nome: "Lançamentos", arquivo: "lancamentos", linhas: [["Data", "Ativo", "Tipo", "Quantidade", "Preço", "Taxas", "Moeda", "Carteira", "Origem"],
@@ -111,6 +112,9 @@
       { nome: "Razões", arquivo: "razoes", linhas: [["Anotada em", "Ativo", "Razão", "Operação", "Data da operação", "Quem anotou", "Situação", "Revista em"],
         ...(d.notas || []).map((n) => [n.anotadaEm || "", n.ativo, n.texto, n.tipo || "", n.data || "", n.origem === "app" ? "você" : n.origem || "",
           n.estado === "mudou" ? "mudou" : "valendo", n.revista || ""])] },
+      { nome: "Modo guardião", arquivo: "guardiao", linhas: [["Lado", "Pessoa", "E-mail", "Situação", "Desde", "Última leitura"],
+        ...(d.guardioes || []).map((g) => ["acompanha você", g.nome || "", g.email || "", g.estado, dia(g.liberado), dia(g.ultimoAcesso)]),
+        ...(d.acompanho || []).map((a) => ["você acompanha", a.nomeDono, "", "aceito", dia(a.desde), ""])] },
     ];
   }
 

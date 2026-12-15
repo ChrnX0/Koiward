@@ -2688,7 +2688,7 @@
   // retrato só de leitura. O que o retrato leva e o que nunca leva está em src/worker/guardiao.js.
   let guardioes = null, acompanho = null, codigoNovo = null, guardiaoFoco = null;
   const dataHora = (ms) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  const MOSTRA = "o que você tem (ativo e quantidade), o total da última foto da carteira, os DARFs em aberto e os vencimentos da renda fixa";
+  const MOSTRA = "o que você tem (ativo e quantidade), o total da última foto da carteira, os DARFs em aberto (valor e vencimento) e quando vence cada título de renda fixa (só o tipo e a data)";
   function buscarGuardiao() {
     guardioes = "carregando"; acompanho = "carregando";
     const desenhar = () => { const c = document.getElementById("tw-guardiao"); if (c) preencherGuardiao(c); };
@@ -2738,7 +2738,7 @@
           const recusar = botao("Recusar", () => acaoGuardiao(recusar, () => api("DELETE", "/api/guardiao/" + g.id), "h2"), "btn sm q");
           filhos.push(linhaG(elem("div", { classe: "banner sig", estilo: "display:block;margin:0" },
             elem("b", { texto: quem + " aceitou o seu convite" }),
-            elem("p", { classe: "small", estilo: "margin-top:4px", texto: g.email ? "Login com o e-mail " + g.email + ". Libere só se reconhecer a pessoa e o e-mail." : "O login dessa pessoa não tem e-mail. Libere só se tiver certeza de quem é." }),
+            elem("p", { classe: "small", estilo: "margin-top:4px", texto: g.email ? "Login com o e-mail " + g.email + ", confirmado pelo Google. Libere só se reconhecer a pessoa e o e-mail." : "O login dessa pessoa não tem um e-mail confirmado. Libere só se tiver certeza de quem é." }),
             elem("p", { classe: "small", estilo: "margin-top:4px", texto: "Ao liberar, ela passa a ver " + MOSTRA + "." }),
             botoesG(liberar, recusar))));
         } else if (g.estado === "liberado") {
@@ -2796,17 +2796,17 @@
       else partes.push(elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: "Nenhuma posição na carteira." }));
       if (c.darfs && c.darfs.length) for (const d of c.darfs) partes.push(elem("p", { classe: "small money" + (d.vencido ? " dn" : ""), estilo: "margin-top:6px", texto: "DARF de " + d.oQue + ": " + brl(d.valor) + (d.vencido ? ", venceu em " : ", vence em ") + dataBr(d.vence) + "." }));
       else if (c.darfs) partes.push(elem("p", { classe: "sub small", estilo: "margin-top:6px", texto: "Nenhum DARF em aberto." }));
-      for (const r of c.rendaFixa || []) partes.push(elem("p", { classe: "small", estilo: "margin-top:4px", texto: r.nome + " vence em " + dataBr(r.vencimento) + "." }));
+      for (const r of c.rendaFixa || []) partes.push(elem("p", { classe: "small", estilo: "margin-top:4px", texto: r.tipo + " vence em " + dataBr(r.vencimento) + "." }));
       for (const a of c.avisos || []) partes.push(nota(a));
       partes.push(botoesG(sair));
       filhos.push(linhaG(...partes));
     }
     if (!acompanho?.erro && !(acompanho || []).length) filhos.push(elem("p", { classe: "sub small", texto: "Nenhuma por enquanto." }));
     // Aceitar um código.
-    const cod = elem("input", { id: "tw-guardiao-cod", autocomplete: "off", autocapitalize: "characters", placeholder: "KG-XXXX-XXXX", maxlength: "14" });
+    const cod = elem("input", { id: "tw-guardiao-cod", autocomplete: "off", autocapitalize: "characters", placeholder: "KG-XXXX-XXXX-XXXX", maxlength: "20" });
     const meuNome = elem("input", { id: "tw-guardiao-meu", autocomplete: "off", maxlength: "40", value: (usuario.displayName || "").split(" ").slice(0, 2).join(" ") });
     const aceitar = botao("Aceitar", async () => {
-      if (!/^\s*kg[\s-]*[a-z0-9]{4}[\s-]*[a-z0-9]{4}\s*$/i.test(cod.value)) { toast("O código tem o formato KG-XXXX-XXXX."); cod.focus(); return; }
+      if (!/^\s*kg[\s-]*[a-z0-9]{4}[\s-]*[a-z0-9]{4}[\s-]*[a-z0-9]{4}\s*$/i.test(cod.value)) { toast("O código tem o formato KG-XXXX-XXXX-XXXX."); cod.focus(); return; }
       const r = await acaoGuardiao(aceitar, () => api("POST", "/api/guardiao/aceitar", { codigo: cod.value, nome: meuNome.value }), "h2");
       if (r) toast("Pronto. Falta " + r.nomeDono + " liberar o acesso.");
     }, "btn sm");

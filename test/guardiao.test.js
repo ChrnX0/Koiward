@@ -15,11 +15,11 @@ const CERT = readFileSync(new URL("certificado-de-teste.pem", dir), "utf8");
 const PROJETO = "koiward-teste";
 let agora = Date.UTC(2026, 11, 15, 15, 0);
 
-function token(sub, email) {
+function token(sub, email, verificado = true) {
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
   const s = Math.floor(agora / 1000);
   const corpo = `${b64({ alg: "RS256", kid: "k1", typ: "JWT" })}.${b64({
-    aud: PROJETO, iss: `https://securetoken.google.com/${PROJETO}`, sub, email, iat: s - 10, auth_time: s - 10, exp: s + 3600 })}`;
+    aud: PROJETO, iss: `https://securetoken.google.com/${PROJETO}`, sub, email, email_verified: verificado, iat: s - 10, auth_time: s - 10, exp: s + 3600 })}`;
   return `${corpo}.${createSign("RSA-SHA256").update(corpo).sign(PRIVADA).toString("base64url")}`;
 }
 
@@ -36,19 +36,20 @@ function ambiente() {
   const comp = new Compartilhado({ storage: { sql: criarSqlDeTeste() } }, env);
   env.COMPARTILHADO = { idFromName: (n) => n, get: () => comp };
   const worker = criarWorker({ obterChaves: async () => new Map([["k1", await chaveDoCertificado(CERT)]]) });
-  const como = (sub, email) => async (metodo, caminho, corpo) => {
+  const como = (sub, email, verificado) => async (metodo, caminho, corpo) => {
     const r = await worker.fetch(new Request(`https://koiward.exemplo${caminho}`, { method: metodo,
-      headers: { authorization: `Bearer ${token(sub, email)}`, "content-type": "application/json" }, body: corpo === undefined ? undefined : JSON.stringify(corpo) }), env);
+      headers: { authorization: `Bearer ${token(sub, email, verificado)}`, "content-type": "application/json" }, body: corpo === undefined ? undefined : JSON.stringify(corpo) }), env);
     return { status: r.status, json: await r.json() };
   };
-  return { ana: como("ana", "ana@exemplo.com"), bia: como("bia", "bia@exemplo.com"), caio: como("caio", "caio@exemplo.com"), objetos };
+  return { ana: como("ana", "ana@exemplo.com"), bia: como("bia", "bia@exemplo.com"), caio: como("caio", "caio@exemplo.com"),
+    dani: como("dani", "ana.filha@exemplo.com", false), objetos };
 }
 
 test("guardião: código no formato certo, sem letras ambíguas, e normalização", () => {
-  for (let i = 0; i < 50; i++) assert.match(novoCodigo(), /^KG-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
-  assert.equal(normalizarCodigo(" kg abcd efgh "), "KG-ABCD-EFGH");
-  assert.equal(normalizarCodigo("KG-ABCD-EFG0"), null); // 0 não existe no alfabeto
-  assert.equal(normalizarCodigo("KG-ABCD"), null);
+  for (let i = 0; i < 50; i++) assert.match(novoCodigo(), /^KG-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
+  assert.equal(normalizarCodigo(" kg abcd efgh jkmn "), "KG-ABCD-EFGH-JKMN");
+  assert.equal(normalizarCodigo("KG-ABCD-EFGH-JKM0"), null); // 0 não existe no alfabeto
+  assert.equal(normalizarCodigo("KG-ABCD-EFGH"), null);
 });
 
 test("guardião: convidar, aceitar, só ler depois de liberado, e o retrato não leva o que é privado", async () => {
@@ -60,7 +61,7 @@ test("guardião: convidar, aceitar, só ler depois de liberado, e o retrato não
   assert.match(codigo, /^KG-/);
   // A própria dona não aceita o próprio convite.
   assert.equal((await ana("POST", "/api/guardiao/aceitar", { codigo })).status, 400);
-  assert.equal((await bia("POST", "/api/guardiao/aceitar", { codigo: "KG-AAAA-AAAA" })).status, 404);
+  assert.equal((await bia("POST", "/api/guardiao/aceitar", { codigo: "KG-AAAA-AAAA-AAAA" })).status, 404);
   const aceito = await bia("POST", "/api/guardiao/aceitar", { codigo: codigo.toLowerCase(), nome: "Bia (filha)" });
   assert.equal(aceito.status, 200);
   assert.equal(aceito.json.nomeDono, "Ana Souza");
@@ -76,9 +77,9 @@ test("guardião: convidar, aceitar, só ler depois de liberado, e o retrato não
   vejo = (await bia("GET", "/api/guardiao/acompanho")).json.carteiras[0];
   assert.equal(vejo.estado, "liberado");
   assert.deepEqual(vejo.posicoes, [{ ativo: "PETR4", quantidade: 100 }]);
-  assert.deepEqual(vejo.rendaFixa.map((r) => r.vencimento), ["2028-01-02"]);
+  assert.deepEqual(vejo.rendaFixa, [{ tipo: "CDB", vencimento: "2028-01-02" }]);
   const texto = JSON.stringify(vejo);
-  for (const proibido of ["segredo da Ana", "precoMedio", "\"preco\"", "lancamentos", "ana@exemplo.com", "\"dono\"", "aplicado"]) assert.ok(!texto.includes(proibido), proibido);
+  for (const proibido of ["segredo da Ana", "precoMedio", "\"preco\"", "lancamentos", "ana@exemplo.com", "\"dono\"", "aplicado", "Banco X"]) assert.ok(!texto.includes(proibido), proibido);
   assert.ok((await ana("GET", "/api/guardiao")).json.guardioes[0].ultimoAcesso > 0);
   // Bia não consegue mudar nada na carteira da Ana: as rotas dela vão para o próprio cofre.
   await bia("POST", "/api/lancamentos", { ativo: "VALE3", tipo: "compra", quantidade: 1, preco: 1, data: "2026-12-01", moeda: "BRL" });
@@ -105,12 +106,11 @@ test("guardião: convite vence em 48 h, quem acompanha pode sair, limites e tent
   // Até 3 ativos por carteira.
   for (let i = 0; i < 3; i++) assert.equal((await ana("POST", "/api/guardiao/convite", { nome: "Ana" })).status, 200);
   assert.equal((await ana("POST", "/api/guardiao/convite", { nome: "Ana" })).status, 400);
-  // 10 códigos por hora por pessoa: o 11º é recusado mesmo certo.
-  for (let i = 0; i < 9; i++) await caio("POST", "/api/guardiao/aceitar", { codigo: "KG-AAAA-AAAA" });
-  const ultimo = (await ana("GET", "/api/guardiao")).json; // só para não deixar lixo de convite
-  assert.ok(ultimo.guardioes.length >= 3);
-  assert.equal((await caio("POST", "/api/guardiao/aceitar", { codigo: "KG-AAAA-AAAA" })).status, 404); // 10ª tentativa ainda vale
-  assert.equal((await caio("POST", "/api/guardiao/aceitar", { codigo: "KG-AAAA-AAAA" })).status, 429);
+  // 10 códigos por hora por pessoa (formato errado conta); apagar a conta não zera a contagem.
+  for (let i = 0; i < 9; i++) await caio("POST", "/api/guardiao/aceitar", { codigo: i % 2 ? "lixo" : "KG-AAAA-AAAA-AAAA" });
+  assert.equal((await caio("POST", "/api/guardiao/aceitar", { codigo: "KG-AAAA-AAAA-AAAA" })).status, 404); // 10ª ainda vale
+  assert.equal((await caio("DELETE", "/api/conta", { confirmar: "APAGAR" })).status, 200);
+  assert.equal((await caio("POST", "/api/guardiao/aceitar", { codigo: "KG-AAAA-AAAA-AAAA" })).status, 429);
 });
 
 test("guardião: apagar a conta da dona encerra a leitura sem recriar o cofre dela", async () => {
@@ -120,8 +120,7 @@ test("guardião: apagar a conta da dona encerra a leitura sem recriar o cofre de
   const g = (await ana("GET", "/api/guardiao")).json.guardioes[0];
   await ana("POST", `/api/guardiao/${g.id}/liberar`);
   assert.equal((await ana("DELETE", "/api/conta", { confirmar: "APAGAR" })).status, 200);
-  const vejo = (await bia("GET", "/api/guardiao/acompanho")).json.carteiras[0];
-  assert.equal(vejo.estado, "encerrado");
+  assert.equal((await bia("GET", "/api/guardiao/acompanho")).json.carteiras.length, 0);
   assert.equal(objetos.get("ana").uid, null);
 });
 
@@ -131,5 +130,25 @@ test("guardião: quem acompanha apaga a própria conta e a dona vê o acesso enc
   await bia("POST", "/api/guardiao/aceitar", { codigo });
   assert.equal((await bia("DELETE", "/api/conta", { confirmar: "APAGAR" })).status, 200);
   const g = (await ana("GET", "/api/guardiao")).json.guardioes[0];
-  assert.deepEqual([g.estado, g.encerradoPor], ["encerrado", "guardiao"]);
+  assert.deepEqual([g.estado, g.encerradoPor, g.nome, g.email], ["encerrado", "guardiao", "Conta apagada", null]);
+});
+
+test("guardião: e-mail não confirmado pelo Google não aparece para a dona; aceito sem liberar vence em 7 dias", async () => {
+  const { ana, dani } = ambiente();
+  const { codigo } = (await ana("POST", "/api/guardiao/convite", { nome: "Ana" })).json;
+  assert.equal((await dani("POST", "/api/guardiao/aceitar", { codigo, nome: "Filha" })).status, 200);
+  let g = (await ana("GET", "/api/guardiao")).json.guardioes[0];
+  assert.deepEqual([g.estado, g.email], ["aceito", null]);
+  agora += 8 * 24 * 3600000;
+  g = (await ana("GET", "/api/guardiao")).json.guardioes[0];
+  assert.deepEqual([g.estado, g.encerradoPor], ["encerrado", "prazo"]);
+  assert.equal((await dani("GET", "/api/guardiao/acompanho")).json.carteiras[0].estado, "encerrado");
+});
+
+test("guardião: a dona apaga a conta e a carteira sai da lista de quem acompanhava", async () => {
+  const { ana, bia } = ambiente();
+  const { codigo } = (await ana("POST", "/api/guardiao/convite", { nome: "Ana" })).json;
+  await bia("POST", "/api/guardiao/aceitar", { codigo });
+  await ana("DELETE", "/api/conta", { confirmar: "APAGAR" });
+  assert.equal((await bia("GET", "/api/guardiao/acompanho")).json.carteiras.length, 0);
 });
