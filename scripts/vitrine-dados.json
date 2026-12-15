@@ -948,5 +948,75 @@
 }
 },
 "chamada": "(()=>{window.A={\"IVVB11\": {\"m\": \"B3\", \"real\": 1}, \"PETR4\": {\"m\": \"B3\", \"real\": 1}, \"VOO\": {\"m\": \"EUA\", \"real\": 1}};window.TW={totais:()=>({\"r\": [{\"t\": \"IVVB11\", \"v\": 32000, \"ign\": 0}, {\"t\": \"PETR4\", \"v\": 40000, \"ign\": 0}, {\"t\": \"VOO\", \"v\": 18000, \"ign\": 0}], \"byc\": {\"Caixa\": 0}})};const c=document.createElement('div');preencherTaxas(c);return c})()"
+},
+{
+"nome": "precos-b3",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"  // ---------- gráfico de preço na página do ativo",
+"  // ---------- peças comuns dos quadros da carteira"
+]
+],
+"chamada": "(()=>{const pts=[];let dt=Date.UTC(2026,8,16);for(let i=0;i<61;i++){while([0,6].includes(new Date(dt).getUTCDay()))dt+=864e5;pts.push([new Date(dt).toISOString().slice(0,10),+(48.65-(9.1*i/60)+Math.sin(i/3.1)*1.4+Math.sin(i*1.7)*.35).toFixed(2)]);dt+=864e5};window.POS=window.POS||{};window.POS.PETR4=[100,44.2];const c=document.createElement('div');c.id='tw-precos';c.dataset.t='PETR4';document.querySelector('.surf').append(c);periodoPor.brapi='3m';precosCache.clear();precosCache.set(chavePrecos('PETR4','3m').k,{ativo:'PETR4',periodo:'3m',fonte:'brapi',moeda:'BRL',pontos:pts});preencherPrecos(c)})()"
+},
+{
+"nome": "precos-sem-chave",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"  // ---------- gráfico de preço na página do ativo",
+"  // ---------- peças comuns dos quadros da carteira"
+]
+],
+"chamada": "(()=>{const pts=[];let dt=Date.UTC(2026,8,16);for(let i=0;i<61;i++){while([0,6].includes(new Date(dt).getUTCDay()))dt+=864e5;pts.push([new Date(dt).toISOString().slice(0,10),+(48.65-(9.1*i/60)+Math.sin(i/3.1)*1.4+Math.sin(i*1.7)*.35).toFixed(2)]);dt+=864e5};window.POS=window.POS||{};const c=document.createElement('div');c.id='tw-precos';c.dataset.t='PETR4';document.querySelector('.surf').append(c);periodoPor.brapi='3m';precosCache.clear();precosCache.set(chavePrecos('PETR4','3m').k,{ativo:'PETR4',periodo:'3m',fonte:'brapi',pontos:[],semChave:true});preencherPrecos(c)})()"
+},
+{
+"nome": "precos-plano",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"  // ---------- gráfico de preço na página do ativo",
+"  // ---------- peças comuns dos quadros da carteira"
+]
+],
+"chamada": "(()=>{const pts=[];let dt=Date.UTC(2026,8,16);for(let i=0;i<61;i++){while([0,6].includes(new Date(dt).getUTCDay()))dt+=864e5;pts.push([new Date(dt).toISOString().slice(0,10),+(48.65-(9.1*i/60)+Math.sin(i/3.1)*1.4+Math.sin(i*1.7)*.35).toFixed(2)]);dt+=864e5};window.POS=window.POS||{};const c=document.createElement('div');c.id='tw-precos';c.dataset.t='PETR4';document.querySelector('.surf').append(c);periodoPor.brapi='1a';precosCache.clear();precosCache.set(chavePrecos('PETR4','1a').k,{ativo:'PETR4',periodo:'3m',fonte:'brapi',pontos:[],foraDoPlano:true});preencherPrecos(c)})()"
+},
+{
+"nome": "precos-carregando",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"  // ---------- gráfico de preço na página do ativo",
+"  // ---------- peças comuns dos quadros da carteira"
+]
+],
+"chamada": "(()=>{const pts=[];let dt=Date.UTC(2026,8,16);for(let i=0;i<61;i++){while([0,6].includes(new Date(dt).getUTCDay()))dt+=864e5;pts.push([new Date(dt).toISOString().slice(0,10),+(48.65-(9.1*i/60)+Math.sin(i/3.1)*1.4+Math.sin(i*1.7)*.35).toFixed(2)]);dt+=864e5};window.POS=window.POS||{};const c=document.createElement('div');c.id='tw-precos';c.dataset.t='PETR4';document.querySelector('.surf').append(c);periodoPor.brapi='3m';precosCache.clear();precosCache.set(chavePrecos('PETR4','3m').k,'carregando');preencherPrecos(c)})()"
+},
+{
+"nome": "precos-erro",
+"trechos": [
+[
+"  // ---------- peças comuns",
+"  // ---------- espelho das decisões"
+],
+[
+"  // ---------- gráfico de preço na página do ativo",
+"  // ---------- peças comuns dos quadros da carteira"
+]
+],
+"chamada": "(()=>{const pts=[];let dt=Date.UTC(2026,8,16);for(let i=0;i<61;i++){while([0,6].includes(new Date(dt).getUTCDay()))dt+=864e5;pts.push([new Date(dt).toISOString().slice(0,10),+(48.65-(9.1*i/60)+Math.sin(i/3.1)*1.4+Math.sin(i*1.7)*.35).toFixed(2)]);dt+=864e5};window.POS=window.POS||{};const c=document.createElement('div');c.id='tw-precos';c.dataset.t='PETR4';document.querySelector('.surf').append(c);periodoPor.brapi='3m';precosCache.clear();precosCache.set(chavePrecos('PETR4','3m').k,{erro:'a brapi respondeu HTTP 500',status:502});preencherPrecos(c)})()"
 }
 ]
